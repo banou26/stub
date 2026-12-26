@@ -112,6 +112,7 @@ const amazon = (html: string, { url = DETAIL, surfaces = EPISODE_SURFACE, idle =
 
   const handed: { element: Element, episode: ReturnType<typeof makeRemoteVideo> }[] = []
   const frame = {
+    requestPermissions: vi.fn(async (_permissions: { category: string, reason: string }[], _options: { hosts: string[] }) => [{ allow: true }]),
     goto: vi.fn(async (_url: string, _options?: GotoOptions) => {}),
     evaluate: vi.fn(realm.evaluate),
     addStyleTag: vi.fn(async (_options: { content: string }) => {}),
@@ -238,16 +239,30 @@ describe('attaching the Prime Video frame', () => {
   }
 
   // Play and the page reads run as page code, so one Evaluation card is all the player asks
-  test('asks upfront for Evaluation alone, with a reason the lib accepts', async () => {
-    lib.attachFrame.mockReturnValue(new Promise(() => {}))
+  test('only the regional storefront needs evaluation access, even with every playback domain attached', async () => {
+    const page = amazon(SIGNED_IN_PAGE)
+    lib.attachFrame.mockResolvedValue(page.frame)
     render()
-    await vi.waitFor(() => expect(lib.attachFrame).toHaveBeenCalled(), { timeout: 5_000 })
-    const [{ permissions }] = lib.attachFrame.mock.calls[0]! as [{ permissions: { category: string, reason: string }[] }]
+    await vi.waitFor(() => expect(page.frame.requestPermissions).toHaveBeenCalledOnce(), { timeout: 5_000 })
+    expect(lib.attachFrame.mock.calls[0]![0]).not.toHaveProperty('permissions')
+    const [permissions, selection] = page.frame.requestPermissions.mock.calls[0]!
+    expect(selection.hosts).toEqual(['www.amazon.co.jp'])
     expect(permissions.map(({ category }) => category)).toEqual(['evaluation'])
     expect(permissions[0]!.reason).toMatch(/Play/)
     expect(permissions[0]!.reason).toMatch(/quality/)
     expect(permissions[0]!.reason).toMatch(/frames/)
     expect(permissions[0]!.reason.length).toBeLessThanOrEqual(100)
+  })
+
+  test('declining the storefront stops before navigation or a second question', async () => {
+    const page = amazon(SIGNED_IN_PAGE)
+    page.frame.requestPermissions.mockResolvedValueOnce([{ allow: false }])
+    lib.attachFrame.mockResolvedValue(page.frame)
+    const host = render()
+    await vi.waitFor(() => expect(host.querySelector('.overlay')?.textContent).toContain('Retry'))
+    expect(page.frame.requestPermissions).toHaveBeenCalledOnce()
+    expect(page.frame.goto).not.toHaveBeenCalled()
+    expect(page.frame.evaluate).not.toHaveBeenCalled()
   })
 })
 

@@ -49,6 +49,9 @@ export const PRIME_PLAYER_REASON = 'Press Play on the episode, see whether you a
 /** The Prime Video site of a viewer in `country`, as a bare domain: `amazon.de`, `primevideo.com`. */
 export const primeSiteFor = (country: string) => PRIME_SITES[country] ?? 'primevideo.com'
 
+/** The storefront on which the player reads the page. Delivery hosts do not need evaluation access. */
+export const primePermissionHost = (site: string) => 'www.' + site
+
 /** The site a Prime Video link is on, as `primeSiteFor` names it: `watch.amazon.de` is `amazon.de`. Undefined for no url. */
 export const primeSiteOf = (url: string) => URL.parse(url)?.hostname.replace(/^(www|watch|app)\./, '')
 

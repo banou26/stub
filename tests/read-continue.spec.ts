@@ -7,6 +7,7 @@ import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { dirname, extname, join, relative, resolve } from 'node:path'
 import { build } from 'vite-plus'
+import { websitePrompts } from './website-prompts'
 
 import { drawMontserrat } from './montserrat'
 import { workerFakes } from './worker-fakes'
@@ -41,7 +42,7 @@ const test = base.extend<object, { app: void }>({
       logLevel: 'error',
       worker: { plugins: workerFakes },
       build: { outDir: dir, emptyOutDir: true },
-      plugins: [{
+      plugins: [websitePrompts, {
         name: 'spec-fake-plugins',
         enforce: 'pre',
         resolveId: (source, importer) => {

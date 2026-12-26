@@ -118,8 +118,7 @@ vi.stubGlobal('localStorage', {
 
 const { default: Watch } = await import('../../../../src/router/watch/index')
 const { CRUNCHYROLL_DOMAINS } = await import('../../../../src/sources/crunchyroll/session')
-const { primeDomainsFor } = await import('../../../../src/sources/amazon/session')
-const { evaluationPermissionBatch } = await import('../../../../src/tracking/permission-batch')
+const { firstPermissions } = await import('../../../../src/tracking/permission-batch')
 const { CONNECTED_KEY } = await import('../../../../src/tracking/connections')
 const { Router } = await import('wouter')
 
@@ -166,55 +165,63 @@ afterEach(() => {
 })
 
 describe('watch permission batching', () => {
-  test('holds while picking Prime player, batches with concurrent trackers, and mounts embed iframe once allowed', async () => {
-    stored.set(CONNECTED_KEY, JSON.stringify(['mal', 'cr']))
-    let resolveBackend!: () => void
-    detectGate = new Promise<void>(resolve => { resolveBackend = resolve })
-    let resolveConsent!: (answers: { allow: boolean }[]) => void
-    cloudPermissions.mockImplementationOnce(() => new Promise(resolve => { resolveConsent = resolve }))
-
+  test('a deep link waits for the one startup card and a refused player only asks on Play', async () => {
+    media = primeMedia
+    params = { ...params, sourceUri: 'amazon:amzn1.dv.gti.98c' }
+    stored.set(CONNECTED_KEY, JSON.stringify(['anilist']))
+    const decision = Promise.withResolvers<boolean>()
+    vi.spyOn(firstPermissions, 'active').mockReturnValue(true)
+    const before = vi.spyOn(firstPermissions, 'before').mockReturnValue(decision.promise)
+    const retry = vi.spyOn(firstPermissions, 'retry').mockResolvedValueOnce(false).mockResolvedValueOnce(true)
     const host = mountWatch()
     hosts.push(host)
     await act(async () => {})
-    expect(evaluationPermissionBatch.isHeld()).toBe(true)
-
-    const pMal = evaluationPermissionBatch.ask({ hosts: ['myanimelist.net'], reason: 'Read MAL', backend: 'cloud' })
-    const pCr = evaluationPermissionBatch.ask({ hosts: CRUNCHYROLL_DOMAINS, reason: 'Read CR', backend: 'cloud' })
-    await act(async () => {})
+    const player = () => host.querySelector('iframe[src*="/embed.html"]')
+    await vi.waitFor(() => expect(before).toHaveBeenCalledWith('amazon'))
+    expect(player()).toBeNull()
+    await act(async () => { decision.resolve(false) })
+    expect(player()).toBeNull()
+    expect(retry).not.toHaveBeenCalled()
+    const play = () => host.querySelector<HTMLButtonElement>('.player-container.fix button')!
+    await vi.waitFor(() => expect(play()?.textContent).toBe('Play'))
+    await act(async () => { play().click() })
+    expect(retry).toHaveBeenCalledExactlyOnceWith('amazon', 'cloud')
+    expect(player()).toBeNull()
+    await act(async () => { play().click() })
+    await vi.waitFor(() => expect(player()).not.toBeNull())
     expect(cloudPermissions).not.toHaveBeenCalled()
+  })
 
+  test('a player picked after startup and the first tracker read share the pending answer', async () => {
+    const decision = Promise.withResolvers<{ allow: boolean }[]>()
+    cloudPermissions.mockReturnValueOnce(decision.promise)
+    const { firstSites, createFirstPermissions } = await import('../../../../src/tracking/permission-batch')
+    const gate = createFirstPermissions(cloudPermissionsForSites, () => localStorage)
+    function cloudPermissionsForSites(_backend: unknown, requests: unknown) { return cloudPermissions(requests) }
+    gate.start('app', async () => ({ backend: 'cloud', sites: firstSites('stub', 'JP', []) }))
+    vi.spyOn(firstPermissions, 'active').mockReturnValue(true)
+    vi.spyOn(firstPermissions, 'before').mockImplementation(gate.before)
+    const tracker = gate.before('mal')
+    const host = mountWatch()
+    hosts.push(host)
+    await act(async () => {})
     media = primeMedia
     params = { ...params, sourceUri: 'amazon:amzn1.dv.gti.98c' }
     await act(async () => { rerenderWatch(host) })
+    await vi.waitFor(() => expect(firstPermissions.before).toHaveBeenCalledWith('amazon'))
     expect(host.querySelector('iframe[src*="/embed.html"]')).toBeNull()
-    expect(evaluationPermissionBatch.isHeld()).toBe(true)
-    expect(cloudPermissions).not.toHaveBeenCalled()
-
-    resolveBackend()
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)) })
-    expect(evaluationPermissionBatch.isHeld()).toBe(false)
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 120)) })
-
-    expect(host.querySelector('iframe[src*="/embed.html"]')).toBeNull()
-    expect(cloudPermissions).toHaveBeenCalledTimes(1)
-    expect(cloudPermissions).toHaveBeenCalledWith([
-      { category: 'evaluation', hosts: ['myanimelist.net'], reason: 'Read MAL' },
-      { category: 'evaluation', hosts: CRUNCHYROLL_DOMAINS, reason: 'Read CR' },
-      {
-        category: 'evaluation',
-        hosts: primeDomainsFor(primeUrl).slice(0, 16),
-        reason: 'Press Play on the episode, see whether you are signed in, switch the quality and step frames',
-      },
-    ])
-
-    resolveConsent([{ allow: true }, { allow: true }, { allow: true }])
-    await act(async () => { await Promise.all([pMal, pCr]) })
-    expect(host.querySelector('iframe[src*="/embed.html"]')).not.toBeNull()
+    expect(cloudPermissions).toHaveBeenCalledOnce()
+    expect(cloudPermissions.mock.calls[0]![0][1].hosts).toEqual([...CRUNCHYROLL_DOMAINS, 'www.amazon.co.jp'])
+    decision.resolve([{ allow: false }, { allow: true }, { allow: false }, { allow: false }])
+    expect(await tracker).toBe(false)
+    await vi.waitFor(() => expect(host.querySelector('iframe[src*="/embed.html"]')).not.toBeNull())
+    expect(cloudPermissions).toHaveBeenCalledOnce()
   })
 
-  test('does not hold or ask for player permissions when playing through a plugin player', async () => {
+  test('does not wait for website access when playing through a plugin player', async () => {
+    vi.spyOn(firstPermissions, 'active').mockReturnValue(true)
     stored.set(CONNECTED_KEY, JSON.stringify(['mal', 'cr']))
-    const askSpy = vi.spyOn(evaluationPermissionBatch, 'ask')
+    const askSpy = vi.spyOn(firstPermissions, 'before')
     media = primeMedia
     params = { ...params, sourceUri: 'extsrc:9090638' }
 
@@ -222,13 +229,12 @@ describe('watch permission batching', () => {
     hosts.push(host)
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)) })
 
-    expect(evaluationPermissionBatch.isHeld()).toBe(false)
     expect(askSpy).not.toHaveBeenCalled()
     expect(host.querySelector('.plugin-player')).not.toBeNull()
   })
 
-  test('mounts built-in embed iframe immediately without batching when no tracker sites are connected', async () => {
-    const askSpy = vi.spyOn(evaluationPermissionBatch, 'ask')
+  test('a player with no startup card mounts immediately', async () => {
+    const askSpy = vi.spyOn(firstPermissions, 'before')
     media = primeMedia
     params = { ...params, sourceUri: 'amazon:amzn1.dv.gti.98c' }
 
@@ -236,7 +242,6 @@ describe('watch permission batching', () => {
     hosts.push(host)
     await act(async () => {})
 
-    expect(evaluationPermissionBatch.isHeld()).toBe(false)
     expect(askSpy).not.toHaveBeenCalled()
     expect(host.querySelector('iframe[src*="/embed.html"]')).not.toBeNull()
   })

@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { build } from 'vite-plus'
 
 import { drawMontserrat } from './montserrat'
+import { websitePrompts } from './website-prompts'
 
 // APP-1743 and APP-1744 (the Home calendar looked bad on the dark theme, silly with few releases, and scrolled
 // sideways in a narrow tile): the package's own widget-calendar.js, built as npm ships it, in a stand-in of FKN Home
@@ -72,7 +73,7 @@ test.beforeAll(async () => {
   // Keep the package's actual entry graph. The test relay's dynamic import of @fkn/lib pulls in the app entry in a
   // multi-entry build. Intercept AniList on the wire instead.
   dir = mkdtempSync(join(tmpdir(), 'stub-widget-calendar-'))
-  await build({ configFile: join(ROOT, 'vite.lib.config.ts'), root: ROOT, logLevel: 'error', build: { outDir: dir } })
+  await build({ configFile: join(ROOT, 'vite.lib.config.ts'), root: ROOT, logLevel: 'error', build: { outDir: dir }, plugins: [websitePrompts] })
 })
 
 test.afterAll(() => {
@@ -1734,6 +1735,31 @@ for (const opens of [undefined, ['window']] as const) {
     await expect(frame.locator('main .editor a')).toHaveCount(0)
   })
 }
+
+test('Home draws available releases while tracker access waits, then asks again only on Retry', async ({ page, context }) => {
+  const requests: string[][] = []
+  const first = Promise.withResolvers<boolean>()
+  await page.exposeFunction('specWebsiteCard', (reasons: string[]) => {
+    requests.push(reasons)
+    return first.promise
+  })
+  await serve(context, () => week(3), { fkn: { opens: ['link'] } })
+  const frame = await open(page, {
+    width: 584, height: 548, at: FKN_HOME,
+    state: frame => frame.evaluate(() => localStorage.setItem('stub.sessions', '["anilist"]')),
+  })
+  await expect.poll(() => requests, { timeout: 20000 }).toEqual([['Read and update your lists']])
+  await expect(frame.locator('main .event, main .item').first()).toBeVisible({ timeout: 30000 })
+  first.resolve(false)
+  await openTrackers(frame)
+  const retry = trackerRow(frame, 'anilist').getByRole('button', { name: 'Retry AniList' })
+  await expect(retry).toBeVisible()
+  await frame.evaluate(() => window.dispatchEvent(new Event('focus')))
+  expect(requests).toHaveLength(1)
+  await retry.click()
+  await expect.poll(() => requests).toEqual([['Read and update your lists'], ['Read and update your lists']])
+  await expect(retry).toBeEnabled()
+})
 
 test('a tracker connected in the app while the Trackers page is open leaves Not connected, and comes back to it with its Sign in when disconnected, with no reload', async ({ page, context }) => {
   await drawMontserrat(page)

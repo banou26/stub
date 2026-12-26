@@ -42,6 +42,9 @@ export type AccountsProps = {
     checkAccount?: (site: TrackerSite) => Promise<void> | undefined
     /** The account sign-in to offer in place of a local login, including for an existing local viewer. */
     syncSignIn?: (site: TrackerSite) => (() => Promise<WindowSignIn>) | undefined
+    /** Keep an existing connection when only its website permission is missing. */
+    retryPermission?: (site: TrackerSite) => (() => Promise<void>) | undefined
+    watchPermission?: (site: TrackerSite, listener: () => void) => () => void
     /** A change of available actions alone must not invalidate a review or an import. */
     watchSignInChoice?: (site: TrackerSite, listener: () => void) => (() => void) | undefined
     watch: (site: TrackerSite, listener: () => void) => () => void
@@ -260,6 +263,7 @@ const Tracker = ({ site, name, host, heading, backend, sites, status, canConnect
   const [{ connected, managed }, setConnection] = useState(connection)
   const cloudSession = managed || backend === 'cloud'
   const sync = canConnect && !managed ? sites.syncSignIn?.(site) : undefined
+  const retry = canConnect && connected && !sync ? sites.retryPermission?.(site) : undefined
   const opensWindow = !!sync || cloudSession || (backend === 'extension' && hasNativeWindow())
   const [checking, setChecking] = useState<Promise<void>>()
   const [busy, setBusy] = useState(false)
@@ -284,7 +288,8 @@ const Tracker = ({ site, name, host, heading, backend, sites, status, canConnect
     const update = () => { if (mounted.current) refresh() }
     const stop = sites.watch(site, update)
     const stopChoice = sites.watchSignInChoice?.(site, update)
-    return () => { stopChoice?.(); stop() }
+    const stopPermission = sites.watchPermission?.(site, () => setConnection(connection()))
+    return () => { stopPermission?.(); stopChoice?.(); stop() }
   }, [sites, site, canConnect])
 
   const settle = () => {
@@ -331,7 +336,14 @@ const Tracker = ({ site, name, host, heading, backend, sites, status, canConnect
             {showSignOut && (
               <ConfirmAction {...cloudSession ? signOutLabels(intl, name, managed) : disconnectLabels(intl, name)} home={heading} onConfirm={() => signOut(backend)}/>
             )}
-            {(!showSignOut || sync) && (
+            {retry ? (
+              <button type="button" disabled={busy || !!checking} onClick={() => {
+                setBusy(true)
+                void retry().finally(() => { if (mounted.current) setBusy(false) })
+              }}>
+                {intl.formatMessage({ id: 'Retry', defaultMessage: 'Retry' })}
+              </button>
+            ) : (!showSignOut || sync) && (
               !busy && !opensWindow && connected
                 ? <a className="link" href={`https://${host}`} target="_blank" rel="noreferrer">{openLabel(intl, host)}</a>
                 : (

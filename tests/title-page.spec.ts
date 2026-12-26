@@ -24,6 +24,7 @@ import { ACCOUNT_RELEASES, FREE_RELEASES, SPEC_ACCOUNT_KEY } from './fake-plugin
 import { catalogues, english, englishIn, LANGUAGE_KEY, offerEveryLanguage, PSEUDO } from './languages'
 import { drawMontserrat } from './montserrat'
 import { holdMissingSources, workerFakes } from './worker-fakes'
+import { websitePrompts } from './website-prompts'
 
 // The title page as anime.fkn.app serves it, built and served the way tests/settings.spec.ts does: every
 // request that leaves this origin is refused, so the works are the season the bundled catalogue lists,
@@ -60,7 +61,7 @@ const test = base.extend<object, { app: void }>({
       worker: { plugins: workerFakes },
       // the player page too, which `npm run build` leaves to the lib build
       build: { outDir: dir, emptyOutDir: true, rollupOptions: { input: { main: join(ROOT, 'index.html'), embed: join(ROOT, 'embed.html') } } },
-      plugins: [offerEveryLanguage(), {
+      plugins: [websitePrompts, offerEveryLanguage(), {
         name: 'spec-fake-plugins',
         enforce: 'pre',
         resolveId: (source, importer) => {
@@ -2305,6 +2306,24 @@ test.describe('a viewer in Japan', () => {
   test('a film Prime Video plays in stub is on the watch page an old link opens by its bare AniList address', async ({ page }) => {
     await page.goto(`${origin}/watch/anilist:900070/jw:900070-1`)
     await expect(page.locator('.list a[title="Prime Video"]')).toBeVisible({ timeout: 30_000 })
+  })
+
+  test('a direct player link after Not now waits for Play and asks for that player alone', async ({ page }) => {
+    const questions: string[][] = []
+    await page.exposeFunction('specWebsiteCard', (reasons: string[]) => {
+      questions.push(reasons)
+      return questions.length > 1
+    })
+    await page.goto(`${origin}/watch/${PRIME_FILM}/jw:900070-1/amazon:amzn1.dv.gti.900070`)
+    const player = page.locator('.player-container')
+    const play = player.getByRole('button', { name: 'Play', exact: true })
+    await expect(play).toBeVisible({ timeout: 30_000 })
+    await expect(player.locator('iframe')).toHaveCount(0)
+    expect(questions).toHaveLength(1)
+    expect(questions[0]).toContain('Play episodes and films')
+    await play.click()
+    await expect(player.locator('iframe')).toBeVisible({ timeout: 30_000 })
+    expect(questions.slice(1)).toEqual([['Play episodes and films']])
   })
 
   // HOR-1011: the sources follow the player and the episode's row, so another source never takes its height from the video

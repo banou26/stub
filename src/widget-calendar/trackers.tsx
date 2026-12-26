@@ -11,7 +11,8 @@ import OriginIcon from '../components/origin-icon'
 import { wordsOf } from '../i18n'
 import { siteAsks } from '../site'
 import { readDisabledSources, watchDisabledSources } from '../sources/disabled-sources'
-import { isSiteConnected, usesAccountSession, watchSite } from '../tracking/site-sessions'
+import { firstPermissions } from '../tracking/permission-batch'
+import { isSiteConnected, retryTrackerPermission, usesAccountSession, watchSite } from '../tracking/site-sessions'
 import { detectBackend, hasNativeWindow } from '../utils/fkn-backend'
 import { useSetting } from '../utils/use-setting'
 import { useTrackerLists } from './tracker-lists'
@@ -81,6 +82,9 @@ const controlWords = (intl: IntlShape, control: NonNullable<TrackerRow['control'
 const Tracker = ({ row, link }: { row: TrackerRow, link: boolean }) => {
   const intl = useIntl()
   const name = `tracker-${row.id}`
+  const [asking, setAsking] = useState(false)
+  const deferred = useSetting(() => firstPermissions.deferred(row.id), listener => firstPermissions.watch(row.id, listener))
+  const retry = row.id !== 'stub' && row.state !== 'not-connected' && deferred ? row.id : undefined
   return (
     <li className="tracker" data-tracker={row.id}>
       <div className="row">
@@ -88,9 +92,16 @@ const Tracker = ({ row, link }: { row: TrackerRow, link: boolean }) => {
         <span className="rest">
           <span className="who">
             <bdi className="name" id={name}>{row.name}</bdi>
-            <span className="state">{stateWords(intl, row)}</span>
+            <span className="state">{stateWords(intl, retry ? { ...row, state: 'unread' } : row)}</span>
           </span>
-          {link && row.control && (
+          {retry ? (
+            <button type="button" className="open" disabled={asking} aria-labelledby={`${name}-do ${name}`} onClick={() => {
+              setAsking(true)
+              void retryTrackerPermission(retry).finally(() => setAsking(false))
+            }}>
+              <span id={`${name}-do`}>{intl.formatMessage({ id: 'Retry', defaultMessage: 'Retry' })}</span>
+            </button>
+          ) : link && row.control && (
             <a className="open" href={`/settings?source=${row.id}#sources`} target="_blank" rel="noreferrer" aria-labelledby={`${name}-do ${name}`}>
               <span id={`${name}-do`}>{controlWords(intl, row.control)}</span>
               <ExternalLink aria-hidden="true"/>

@@ -15,6 +15,7 @@ import { asksReading } from '../../site'
 import { readDisabledSources, watchDisabledSources } from '../../sources/disabled-sources'
 import { READING_SITES } from '../../sources/reading/sites'
 import { mangaPlusTitle, MANGA_PLUS } from '../../sources/reading/manga-plus'
+import { firstPermissions } from '../../tracking/permission-batch'
 import { useSetting } from '../../utils/use-setting'
 import { useMediaQuery } from '../../utils/use-media-query'
 import { useDocumentTitle } from '../../utils/use-document-title'
@@ -170,6 +171,10 @@ const Book = ({ retry }: { retry: () => void }) => {
     ? { url: `${MANGA_PLUS}/titles/${title}`, title, selected, name: 'MANGA Plus' }
     : undefined
   const publication = framed || publisher || plus
+  const retryChapter = () => {
+    if (!plus || publication !== plus || !firstPermissions.deferred('mangaplus')) return retry()
+    void firstPermissions.retry('mangaplus', 'cloud').then(allowed => { if (allowed) retry() })
+  }
   const plugin = selected && rows?.flatMap(row => row.platforms).find(item => item.uri === selected)?.reader
   const provider = plugin || publication
   const resolved = selected ? Boolean(provider || (settled && (!connecting || late))) : opened === null
@@ -207,7 +212,7 @@ const Book = ({ retry }: { retry: () => void }) => {
               <div className="line" role="alert">
                 <p>{intl.formatMessage({ id: 'Could not load this chapter', defaultMessage: 'Could not load this chapter' })}</p>
                 <div>
-                  <button type="button" className="button primary" onClick={retry}><RotateCw size={18} aria-hidden="true"/>{intl.formatMessage({ id: 'Retry', defaultMessage: 'Retry' })}</button>
+                  <button type="button" className="button primary" onClick={retryChapter}><RotateCw size={18} aria-hidden="true"/>{intl.formatMessage({ id: 'Retry', defaultMessage: 'Retry' })}</button>
                   {bookTitle && <Link className="button" href={getRoutePath(Route.TITLE, { uri: params.bookUri, name: bookTitle })}>
                     {intl.formatMessage({ id: 'More details', defaultMessage: 'More details' })}
                   </Link>}

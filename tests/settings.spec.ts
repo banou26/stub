@@ -15,6 +15,7 @@ import { shortenPath, SHORT_PATH } from '../src/utils/share-link'
 import { CONFIGURED_SOURCE, PANEL_SOURCE, SPEC_CONFIGURED_KEY, SPEC_NO_TEMPORARY_KEY } from './fake-plugins'
 import { catalogues, english, englishIn, LANGUAGE_KEY, offerEveryLanguage, PSEUDO } from './languages'
 import { expectNoSocialErrors } from './social-errors'
+import { websitePrompts } from './website-prompts'
 
 const ALL = builtInSources.length
 const builtInOrder = ['Crunchyroll', 'Prime Video', 'Netflix',
@@ -54,7 +55,7 @@ test.beforeAll(async () => {
     root: ROOT,
     logLevel: 'error',
     build: { outDir: dir, emptyOutDir: true },
-    plugins: [offerEveryLanguage(), {
+    plugins: [websitePrompts, offerEveryLanguage(), {
       name: 'spec-fake-plugins',
       enforce: 'pre',
       resolveId: (source, importer) => importer && resolve(dirname(importer), source) === plugins ? join(ROOT, 'tests', 'fake-plugins.ts') : undefined,
@@ -82,6 +83,35 @@ test.afterAll(async () => {
 
 test.beforeEach(async ({ page }) => {
   await page.route(url => !url.href.startsWith(origin), route => route.abort())
+})
+
+test('a first visit by link renders while the website card is open, and Not now survives a reload', async ({ page }) => {
+  const questions: string[][] = []
+  let answer!: (allowed: boolean) => void
+  const decision = new Promise<boolean>(resolve => { answer = resolve })
+  await page.exposeFunction('specWebsiteCard', (reasons: string[]) => {
+    questions.push(reasons)
+    return decision
+  })
+  await page.addInitScript(() => { localStorage.setItem('stub.sessions', '["anilist","simkl"]') })
+  await page.goto(`${origin}/settings?source=simkl#sources`)
+  await expect(page.locator('[data-account="simkl"]')).toBeVisible()
+  await expect.poll(() => questions).toEqual([[
+    'Read and update your lists', 'Play episodes and films', 'Open chapters', 'Find a scene from a picture',
+  ]])
+  await page.getByRole('link', { name: 'Privacy', exact: true }).first().click()
+  await expect(page.getByRole('heading', { name: 'Privacy', exact: true })).toBeVisible()
+  answer(false)
+  await page.getByRole('link', { name: 'Settings, under Sources' }).first().click()
+  const retry = page.locator('[data-account="simkl"]').getByRole('button', { name: 'Retry' })
+  await expect(retry).toBeEnabled({ timeout: 15000 })
+  await page.reload()
+  await expect(retry).toBeEnabled({ timeout: 15000 })
+  await page.evaluate(() => { window.dispatchEvent(new Event('focus')) })
+  expect(questions).toHaveLength(1)
+  await retry.click()
+  await expect.poll(() => questions[1]).toEqual(['Read and update your lists'])
+  await expect(retry).toBeEnabled()
 })
 
 const CATEGORIES = ['Sources', 'Tracking', 'Playback', 'Appearance', 'Language']

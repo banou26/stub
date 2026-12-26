@@ -47,7 +47,7 @@ vi.mock('../../../src/sources/tapas/session-page.ts?page-script', () => ({ defau
 
 const stored = new Map<string, string>()
 vi.stubGlobal('localStorage', { getItem: (key: string) => stored.get(key) ?? null, setItem: (key: string, value: string) => { stored.set(key, value) } })
-vi.stubGlobal('location', { origin: 'https://anime.fkn.app' })
+vi.stubGlobal('location', new URL('https://anime.fkn.app'))
 vi.stubGlobal('BroadcastChannel', fakeBroadcastChannel())
 
 // imported afresh for each test, since a sign in connects its site for the rest of the module's life
@@ -77,7 +77,7 @@ afterEach(() => {
   stored.clear()
   vi.unstubAllGlobals()
   vi.stubGlobal('localStorage', { getItem: (key: string) => stored.get(key) ?? null, setItem: (key: string, value: string) => { stored.set(key, value) } })
-  vi.stubGlobal('location', { origin: 'https://anime.fkn.app' })
+  vi.stubGlobal('location', new URL('https://anime.fkn.app'))
   vi.stubGlobal('BroadcastChannel', fakeBroadcastChannel())
 })
 
@@ -135,6 +135,48 @@ describe('FKN-managed tracker sign-ins', () => {
   }
   afterEach(() => {
     vi.doUnmock('../../../src/tracking/account-trackers-live')
+  })
+
+  test('a first visit gets ahead of connected trackers and a refusal never starts a frame on refresh', async () => {
+    const { sessionResolvers, returnToPage } = await trial(['anilist', 'simkl'])
+    const { firstPermissions, firstSites } = await import('../../../src/tracking/permission-batch')
+    const answer = Promise.withResolvers<{ allow: boolean }[]>()
+    cloudPermissions.mockReturnValueOnce(answer.promise)
+    firstPermissions.start('app', async () => ({ backend: 'cloud', sites: firstSites('stub', 'JP', []) }))
+    const first = sessionResolvers.call('anilist', 'graphql', {})
+    const second = sessionResolvers.call('simkl', 'whoami', null)
+    await vi.waitFor(() => expect(cloudPermissions).toHaveBeenCalledOnce())
+    expect(cloudPermissions.mock.calls[0]![0]).toHaveLength(4)
+    expect(attach).not.toHaveBeenCalled()
+    answer.resolve(Array.from({ length: 4 }, () => ({ allow: false })))
+    expect(await first).toEqual({ kind: 'not-connected' })
+    expect(await second).toEqual({ kind: 'not-connected' })
+    await returnToPage()
+    await sessionResolvers.call('simkl', 'whoami', null)
+    expect(cloudPermissions).toHaveBeenCalledOnce()
+    expect(attach).not.toHaveBeenCalled()
+  })
+
+  test('Calendar asks for linked trackers alone and a retry requests only the chosen one', async () => {
+    extension.exposed = true
+    const { sessionResolvers, startCalendarPermissions, retryTrackerPermission } = await trial(['anilist', 'mal'])
+    cloudPermissions.mockResolvedValueOnce([{ allow: false }]).mockResolvedValueOnce([{ allow: true }])
+    startCalendarPermissions()
+    expect(await sessionResolvers.call('mal', 'whoami', {})).toEqual({ kind: 'not-connected' })
+    expect(attach).not.toHaveBeenCalled()
+    expect(cloudPermissions).toHaveBeenCalledExactlyOnceWith([{
+      category: 'evaluation', hosts: ['anilist.co', 'myanimelist.net'], reason: 'Read and update your lists',
+    }])
+    await retryTrackerPermission('mal')
+    expect(cloudPermissions).toHaveBeenLastCalledWith([{
+      category: 'evaluation', hosts: ['myanimelist.net'], reason: 'Read and update your lists',
+    }])
+    attach.mockResolvedValueOnce(hiddenFrame().frame)
+    expect(await sessionResolvers.call('mal', 'whoami', {})).toEqual({ kind: 'response', response: 'the page answered' })
+    expect(await sessionResolvers.call('anilist', 'graphql', {})).toEqual({ kind: 'not-connected' })
+    expect(attach).toHaveBeenCalledOnce()
+    expect(cloudPermissions).toHaveBeenCalledTimes(2)
+    expect(extensionPermissions).not.toHaveBeenCalled()
   })
 
   test('a fresh widget reads AniList through the account frame even with the extension available', async () => {
@@ -1858,10 +1900,16 @@ describe('signing in to a site', () => {
     extension.exposed = true
     extension.operations = operations
     const { signInToAniList, isSiteConnected } = await load()
+    const { firstPermissions, startSitePermissions } = await import('../../../src/tracking/permission-batch')
+    extensionPermissions.mockImplementationOnce(async rows => rows.map(() => ({ allow: false })))
+    startSitePermissions()
+    expect(await firstPermissions.before('anilist')).toBe(false)
     const { ExtensionOperationUnsupportedError } = await import('@fkn/lib')
     attach.mockRejectedValueOnce(new ExtensionOperationUnsupportedError('attachWindow', 3))
     expect(await signInToAniList()).toBe('unsupported')
     expect(isSiteConnected('anilist')).toBe(true)
+    expect(await firstPermissions.before('anilist')).toBe(true)
+    expect(await firstPermissions.before('mal')).toBe(false)
   })
 
   test.each(['anilist', 'mal', 'simkl', 'trakt'] as const)('a closed %s login must not connect a new cloud tracker', async site => {
@@ -1923,8 +1971,10 @@ describe('signing in to a site', () => {
 describe('batching permissions across concurrent connected sites', () => {
   test('asks once on the cloud across concurrent connected sites and refuses denied frames cleanly', async () => {
     const { sessionResolvers } = await load()
+    const { startSitePermissions } = await import('../../../src/tracking/permission-batch')
     stored.set('stub.sessions', JSON.stringify(['mal', 'cr']))
-    cloudPermissions.mockResolvedValueOnce([{ allow: true }, { allow: false }])
+    cloudPermissions.mockImplementationOnce(async rows => rows.map((row: { hosts: string[] }) => ({ allow: row.hosts.includes('myanimelist.net') })))
+    startSitePermissions()
     const mal = hiddenFrame({ whoami: async () => 'mal-user' })
     attach.mockResolvedValueOnce(mal.frame)
 
@@ -1934,18 +1984,10 @@ describe('batching permissions across concurrent connected sites', () => {
     ])
 
     expect(cloudPermissions).toHaveBeenCalledTimes(1)
-    expect(cloudPermissions).toHaveBeenCalledWith([
-      {
-        category: 'evaluation',
-        hosts: ['myanimelist.net'],
-        reason: 'Read and update your MyAnimeList list with your own myanimelist.net session',
-      },
-      {
-        category: 'evaluation',
-        hosts: CRUNCHYROLL_DOMAINS,
-        reason: 'Read and update your Crunchyroll history, ratings and Watchlist with your crunchyroll.com session',
-      },
-    ])
+    expect(cloudPermissions.mock.calls[0]![0]).toEqual(expect.arrayContaining([
+      { category: 'evaluation', hosts: ['anilist.co', 'myanimelist.net', 'simkl.com', 'app.trakt.tv'], reason: 'Read and update your lists' },
+      { category: 'evaluation', hosts: expect.arrayContaining(CRUNCHYROLL_DOMAINS), reason: 'Play episodes and films' },
+    ]))
     expect(attach).toHaveBeenCalledTimes(1)
     expect(malAnswer).toEqual({ kind: 'response', response: 'mal-user' })
     expect(crAnswer).toEqual({ kind: 'not-connected' })
@@ -1954,8 +1996,10 @@ describe('batching permissions across concurrent connected sites', () => {
   test('asks once through permissions.request when the extension backend is active', async () => {
     extension.exposed = true
     const { sessionResolvers } = await load()
+    const { startSitePermissions } = await import('../../../src/tracking/permission-batch')
     stored.set('stub.sessions', JSON.stringify(['mal', 'cr']))
-    extensionPermissions.mockResolvedValueOnce([{ allow: true }, { allow: true }])
+    extensionPermissions.mockImplementationOnce(async rows => rows.map(() => ({ allow: true })))
+    startSitePermissions()
     const mal = hiddenFrame({ whoami: async () => 'mal-user' })
     const cr = hiddenFrame({ whoami: async () => 'cr-user' })
     attach.mockResolvedValueOnce(mal.frame).mockResolvedValueOnce(cr.frame)
@@ -1966,18 +2010,10 @@ describe('batching permissions across concurrent connected sites', () => {
     ])
 
     expect(extensionPermissions).toHaveBeenCalledTimes(1)
-    expect(extensionPermissions).toHaveBeenCalledWith([
-      {
-        category: 'evaluation',
-        hosts: ['myanimelist.net'],
-        reason: 'Read and update your MyAnimeList list with your own myanimelist.net session',
-      },
-      {
-        category: 'evaluation',
-        hosts: CRUNCHYROLL_DOMAINS,
-        reason: 'Read and update your Crunchyroll history, ratings and Watchlist with your crunchyroll.com session',
-      },
-    ])
+    expect(extensionPermissions.mock.calls[0]![0]).toEqual(expect.arrayContaining([
+      { category: 'evaluation', hosts: ['myanimelist.net'], reason: 'Read and update your lists' },
+      { category: 'evaluation', hosts: CRUNCHYROLL_DOMAINS, reason: 'Play episodes and films' },
+    ]))
     expect(cloudPermissions).not.toHaveBeenCalled()
     expect(attach).toHaveBeenCalledTimes(2)
     expect(malAnswer).toEqual({ kind: 'response', response: 'mal-user' })

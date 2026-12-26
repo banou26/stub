@@ -664,6 +664,26 @@ describe('a connected tracking site whose session stub learned is signed out', (
     return { ...render({ backend, status, sites }), sites, statuses }
   }
 
+  test('a restored tracker can retry a declined permission without another sign-in', async () => {
+    const { status, statuses } = fakeStatus()
+    let blocked = true
+    const retry = vi.fn(async () => {
+      blocked = false
+      statuses.record('anilist', 'signed-in', NOW)
+    })
+    const sites = {
+      ...fakeSites(['anilist']),
+      usesAccount: (site: TrackerSite) => site === 'anilist',
+      retryPermission: (site: TrackerSite) => site === 'anilist' && blocked ? retry : undefined,
+    }
+    const { row } = render({ status, sites })
+    expect(labels(row('anilist'))).toEqual(['Retry'])
+    await act(async () => { button(row('anilist'), 'Retry')!.click() })
+    expect(retry).toHaveBeenCalledOnce()
+    expect(sites.signIn).not.toHaveBeenCalled()
+    expect(labels(row('anilist'))).toEqual(['Sign out'])
+  })
+
   test('a restored tracker name alone never offers Sign out before AniList confirms the viewer', async () => {
     const { status, statuses } = fakeStatus()
     const checkAccount = vi.fn()

@@ -7,6 +7,7 @@ import { describe, expect, test } from 'vite-plus/test'
 import { COMPACT_PREFS_KEY } from '../../../src/tracking/compact-prefs'
 import { TRAKT_SESSION_GEN_KEY } from '../../../src/sources/trakt/session'
 import { CONNECTED_KEY } from '../../../src/tracking/connections'
+import { FIRST_PERMISSIONS_KEY } from '../../../src/tracking/permission-batch'
 import { SITE_STATUS_KEY } from '../../../src/tracking/site-status'
 import { DISPLAY_MODE_KEY } from '../../../src/router/search/display'
 import { WIDGET_CALENDAR_KEY } from '../../../src/widget-calendar/preferences'
@@ -43,6 +44,12 @@ const byId = (id: string) => {
 }
 
 describe('what stub keeps per viewer', () => {
+  test('the device remembers which website prompts to leave until a press', () => {
+    const prompts = byId('website-prompts')
+    expect(prompts.keys).toEqual({ store: 'local', names: [FIRST_PERMISSIONS_KEY] })
+    expect(prompts.what).toContain('FKN checks the actual permissions')
+    expect(prompts.lasts).toContain('clear this site')
+  })
   test('distinguishes the tracker names from the sign-ins saved by FKN with permission', () => {
     const trackers = byId('calendar-trackers')
     expect(trackers.what).toContain('AniList, MyAnimeList, Simkl or Trakt')

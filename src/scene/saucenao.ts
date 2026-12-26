@@ -11,12 +11,13 @@ import { attachFrame } from '@fkn/lib'
 import { expose } from 'osra'
 
 import { createSessionFrames } from '../tracking/session-frames'
+import { firstPermissions } from '../tracking/permission-batch'
 import { attachCookies, detectBackend } from '../utils/fkn-backend'
 import { mountHiddenFrame } from '../utils/hidden-frame'
 import { parseSauceNaoHtml } from './saucenao-parse'
+import { SAUCENAO_DOMAINS, SAUCENAO_ORIGIN } from './site'
 
-export const SAUCENAO_ORIGIN = 'https://saucenao.com'
-export const SAUCENAO_DOMAINS = ['saucenao.com']
+export { SAUCENAO_DOMAINS, SAUCENAO_ORIGIN }
 const SAUCENAO_REASON = 'Search for a scene on saucenao.com using the picture you chose'
 const MAX_WIDTH = 640
 
@@ -124,6 +125,10 @@ const getDefaultSearch = () => {
 /** Searches SauceNAO anonymously inside a real browser hidden frame; never rejects. */
 export const searchSauceNao = async (picture: Blob, site: Site): Promise<SauceNaoAnswer> => {
   try {
+    const allowed = firstPermissions.deferred('saucenao')
+      ? await firstPermissions.retry('saucenao', await detectBackend())
+      : await firstPermissions.before('saucenao')
+    if (allowed === false) return { error: 'failed' }
     const run = await getDefaultSearch()
     return await run(picture, site)
   } catch {

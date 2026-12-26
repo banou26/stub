@@ -47,7 +47,7 @@ import { trackerLinkStorage } from './account-trackers-live'
 import { REFRESH_MS, watchTrackerAccount } from './account-watch'
 import { calendarViewer } from './calendar-viewer'
 import { CONNECTED_CHANNEL, CONNECTED_KEY, connectedSites, createConnections, disconnectAndReload, signInAndConnect, siteSessionResolvers } from './connections'
-import { evaluationPermissionBatch } from './permission-batch'
+import { currentSites, firstPermissions } from './permission-batch'
 import { createSessionFrames, type SessionFrames, type SessionSite } from './session-frames'
 import { FRESH_MS, recordSessionAnswer, rememberSignIn, siteStatuses, type SiteState, type SiteStatus, type StatusSite } from './site-status'
 
@@ -131,13 +131,8 @@ const frames: SessionFrames<PageApi> = createSessionFrames<PageApi>(
     attach: async ({ site, url, ...options }, onClose) => {
       const scope = accountScope(site)
       const backend = scope ? 'cloud' : await detectBackend()
-      const connectedCount = SESSION_SITE_IDS.filter(isSiteConnected).length
-      if (connectedCount >= 2 || evaluationPermissionBatch.isHeld()) {
-        const reason = options.permissions[0]?.reason ?? ''
-        const granted = await evaluationPermissionBatch.ask({ hosts: options.domains, reason, backend })
-        if (granted === false) {
-          throw Object.assign(new Error('frame.evaluate: the user did not grant evaluation here'), { name: 'LocatorDeniedError' })
-        }
+      if (await firstPermissions.before(site) === false) {
+        throw Object.assign(new Error('frame.evaluate: the user did not grant evaluation here'), { name: 'LocatorDeniedError' })
       }
       scope?.throwIfAborted()
       const cookies = scope ? syncedCookies : attachCookies(backend)
@@ -178,6 +173,21 @@ const expiredFor = new Map<CalendarTracker, AbortSignal>()
 const localSession = (site: CalendarTracker) => connections.isConnected(site) && (expiredFor.get(site)?.aborted ?? true)
 const accountScope = (site: string): AbortSignal | undefined =>
   isCalendarTracker(site) && !localSession(site) ? links.scope(site) : undefined
+
+/** Home asks only for trackers that can supply this viewer's lists, never for playback or reading. */
+export const startCalendarPermissions = () => firstPermissions.start('calendar', async () => {
+  await links.settled()
+  const sites = currentSites().filter(({ id }) => isCalendarTracker(id) && isSiteConnected(id))
+  const backend = sites.every(({ id }) => accountScope(id)) ? 'cloud' : await detectBackend()
+  return { backend, sites }
+})
+
+/** Retry one connected tracker from Settings or Home without opening a sign-in window. */
+export const retryTrackerPermission = async (site: TrackerSite) => {
+  if (!isSiteConnected(site) || turnedOff(site)) return
+  const backend = accountScope(site) ? 'cloud' : await detectBackend()
+  if (await firstPermissions.retry(site, backend)) frames.reload(site)
+}
 
 // A remembered answer on this device can belong to a different viewer. An account
 // connection starts with only the name of the tracker to ask.
@@ -259,7 +269,8 @@ const tapasInPage: TapasPageApi = {
 const resolvers = siteSessionResolvers(frames, connections, {
   off: turnedOff,
   account: accountScope,
-  inPage: async site => site === 'tapas' && await detectBackend() === 'extension' ? tapasInPage : undefined,
+  refused: firstPermissions.defer,
+  inPage: async site => site === 'tapas' && await firstPermissions.before(site) !== false && await detectBackend() === 'extension' ? tapasInPage : undefined,
 })
 
 export const sessionResolvers: SiteSessionResolvers = {
@@ -319,8 +330,17 @@ sessionSync.onMessage(message => {
   void links.recheck(message)
 })
 
-// Only the legacy Connect action can opt into a session without a confirmed login.
-const trackerConnection = () => ({ frames, connections, useExisting: isExtensionExposed() && !hasNativeWindow() })
+// Connect on older extensions uses an existing session. Only resume automatic reads
+// when the sign-in flow actually connects the site, before notifying its subscribers.
+const trackerConnection = (useExisting = isExtensionExposed() && !hasNativeWindow()) => ({
+  frames, useExisting,
+  connections: {
+    connect: (site: string) => {
+      firstPermissions.resume(site)
+      connections.connect(site)
+    },
+  },
+})
 
 // Settings has no list subscription. Confirm the viewer on the account's inline frame,
 // which can also ask FKN to save a sign-in after the window closes.
@@ -375,6 +395,7 @@ const connectAccountTracker = async (site: CalendarTracker): Promise<WindowSignI
   const outcome = await trackerWindows[site](syncedCookies)
   if (signal.aborted) return 'closed'
   if (outcome !== 'authed') return outcome
+  firstPermissions.resume(site)
   const existing = links.scope(site)
   if (connections.isConnected(site)) {
     if (site === 'trakt') rotateTraktSessionGen()
@@ -468,7 +489,7 @@ const popupOn = (url: string): Promise<WindowSignIn> => {
  * in. Call it directly in the click handler. Throws for an id naming no episode.
  */
 export const logInToTapas = (id: string): Promise<WindowSignIn> =>
-  signInAndConnect('tapas', () => isExtensionExposed() ? popupOn(createTapasLoginAdapter(id).entryUrl) : signInWithAdapter(createTapasLoginAdapter(id)), { frames, connections, useExisting: true })
+  signInAndConnect('tapas', () => isExtensionExposed() ? popupOn(createTapasLoginAdapter(id).entryUrl) : signInWithAdapter(createTapasLoginAdapter(id)), trackerConnection(true))
     .then(rememberSignIn(siteStatuses, 'tapas'))
 
 /**

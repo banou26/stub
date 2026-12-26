@@ -11,6 +11,7 @@ import { CANDIDATE_KEY, INTERFACE_KEY } from '../../interfaces/choice'
 import { AUTO_PAUSE_KEY } from '../../tracking/auto-pause-setting'
 import { CONTINUE_WATCHING_KEY, KEPT_WATCH_CARDS } from '../../utils/watch-card-data'
 import { CONNECTED_KEY } from '../../tracking/connections'
+import { FIRST_PERMISSIONS_KEY } from '../../tracking/permission-batch'
 import { SITE_STATUS_KEY } from '../../tracking/site-status'
 import { TRAKT_SESSION_GEN_KEY } from '../../sources/trakt/session'
 import { PLAYER_VOLUME_KEY } from '../../utils/player-volume'
@@ -32,6 +33,14 @@ const SESSION = 'This tab, in its storage for stub'
 const ACCOUNT_COPY = "The account's copy is deleted with your FKN account, and this browser's copy of it when you sign out, or, on a stub site closed at that moment, the next time it opens"
 
 export const STORED: readonly StoredItem[] = [
+  {
+    id: 'website-prompts',
+    title: 'Website permission prompts',
+    what: 'Whether Stub has asked about its built-in websites, which trackers Calendar has asked about, and which sites should wait for you to use them before asking again. FKN checks the actual permissions.',
+    where: LOCAL,
+    lasts: 'Until you clear this site’s data. Using a site can end its wait.',
+    keys: { store: 'local', names: [FIRST_PERMISSIONS_KEY] },
+  },
   {
     id: 'added-sources',
     title: 'Added sources',

@@ -4,12 +4,13 @@ import { attachFrame, fetch } from '@fkn/lib'
 
 import { checkSettings } from '../../settings-account'
 import { isCalendarTracker } from '../../tracking/account-trackers'
+import { firstPermissions } from '../../tracking/permission-batch'
 import { clearCloudCookies } from '../../sources/cloud-sign-out'
 import { PRIME_DOMAINS, primeSignedIn, primeSignInUrl, primeSiteFor } from '../../sources/amazon/session'
 import { viewerCountry } from '../../sources/country'
 import { checkCrunchyroll } from '../../sources/crunchyroll/sign-in-check'
 import { signInThroughWindow } from '../../sources/login-window'
-import { checkAccountSession, isSiteConnected, readSiteStatus, signInToCrunchyroll, signInToTapas, signOutOfCrunchyroll, signOutOfSite, trackerSignInChoices, trackerSignIns, usesAccountSession, watchSite } from '../../tracking/site-sessions'
+import { checkAccountSession, isSiteConnected, readSiteStatus, retryTrackerPermission, signInToCrunchyroll, signInToTapas, signOutOfCrunchyroll, signOutOfSite, trackerSignInChoices, trackerSignIns, usesAccountSession, watchSite } from '../../tracking/site-sessions'
 import { createRefresh, rememberSignIn, siteStatuses } from '../../tracking/site-status'
 import { mountHiddenFrame } from '../../utils/hidden-frame'
 
@@ -33,6 +34,8 @@ export const sites: AccountsProps['sites'] = {
   checkAccount: checkAccountSession,
   syncSignIn: trackerSignInChoices.sync,
   watchSignInChoice: (site, listener) => isCalendarTracker(site) ? trackerSignInChoices.watch(listener) : undefined,
+  retryPermission: site => firstPermissions.deferred(site) ? () => retryTrackerPermission(site) : undefined,
+  watchPermission: firstPermissions.watch,
   watch: watchSite,
   signIn: site => site === 'tapas' ? signInToTapas() : trackerSignIns[site]!(),
   signOut: signOutOfSite,
@@ -42,8 +45,10 @@ export const sites: AccountsProps['sites'] = {
 export const status: AccountsProps['status'] = {
   read: readSiteStatus,
   watch: siteStatuses.watch,
-  refresh: createRefresh(siteStatuses, (_site, backend) =>
-    checkCrunchyroll(backend, { attach: attachFrame, mount: () => mountHiddenFrame('Sign-in check'), fetch })),
+  refresh: createRefresh(siteStatuses, async (_site, backend) => {
+    if (await firstPermissions.before('cr') === false) throw Error('Website permission deferred')
+    return checkCrunchyroll(backend, { attach: attachFrame, mount: () => mountHiddenFrame('Sign-in check'), fetch })
+  }),
 }
 
 /** Settles once the FKN account's settings step has run, with the edits this page made. */

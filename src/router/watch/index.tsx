@@ -63,7 +63,7 @@ import NotFound from '../not-found'
 import { getRoutePath, Route } from '../path'
 import { foundSignedIn, missingPlan, neverSignedIn as neverSignedInTo, offersSignIn } from '../settings/accounts'
 import { crunchyroll, prime, sites, status } from '../settings/wiring'
-import { evaluationPermissionBatch, hasConnectedSites, watchPlayerPermission } from '../../tracking/permission-batch'
+import { firstPermissions } from '../../tracking/permission-batch'
 import { bestSource, playPick, useAutoPick, type Ways } from './auto-pick'
 import { EpisodeTabs, FilmComments, useWatchComments } from './comments'
 import { useExternalSubtitles } from './external-subtitles'
@@ -824,16 +824,16 @@ const Watch = () => {
 
   const viaPlugin = Boolean(pluginPlayer && declined !== selectedSourceUri)
   const selected = episodeHandles.find(h => h.uri === selectedSourceUri)
-  const connectedTrackers = hasConnectedSites()
   const selectedOrigin = selectedSourceUri ? fromUri(selectedSourceUri as `${string}:${string}`).origin : undefined
-  const playerPermission = !viaPlugin && embedUrl && selected ? watchPlayerPermission(selected.origin, selected.url) : undefined
-  const needsPlayerPermission = Boolean(connectedTrackers && embedUrl && playerPermission)
-  const [permissionsReadyFor, setPermissionsReadyFor] = useState<string>()
+  const needsPlayerPermission = !viaPlugin && !!embedUrl && firstPermissions.active()
+    && (selectedOrigin === 'cr' || selectedOrigin === 'amazon')
+  const [access, setAccess] = useState<{ url: string, state: 'ready' | 'paused' | 'asking' }>()
+  const permission = access?.url === embedUrl ? access?.state : undefined
   // A packaged app's frame policy is set when its document loads. Request only the chosen service
   // before opening embed.html. Permission for a previous selection cannot start another player.
   const service = selectedOrigin && embedUrl ? regionalServices.get(selectedOrigin) : undefined
   const [allowed, setAllowed] = useState<string>()
-  const readyEmbedUrl = embedUrl && (!needsPlayerPermission || permissionsReadyFor === embedUrl)
+  const readyEmbedUrl = embedUrl && (!needsPlayerPermission || permission === 'ready')
     && (!service || allowed === embedUrl) ? embedUrl : undefined
 
   useEffect(() => {
@@ -1163,24 +1163,18 @@ const Watch = () => {
   const noSource = stuck && !guest && !selected && (sources.length ? !selectedSourceUri : out)
   // the player's box from the first frame, loading until something is in it or the page knows nothing is coming, and
   // kept with the episode's picture then, so the page under it never moves
-  const empty = !noSource && !viaPlugin && !readyEmbedUrl && !needsExtension
+  const deferred = needsPlayerPermission && (permission === 'paused' || permission === 'asking')
+  const empty = !noSource && !viaPlugin && !readyEmbedUrl && !needsExtension && !deferred
   const holding = empty && !(media?.settled && !episode) && (guest || !(selectedSourceUri ? everyAnswered : stuck))
-  const mayMountBuiltInPlayer = !viaPlugin && !noSource && !needsExtension
-    && (!selectedOrigin || selectedOrigin === 'amazon' || selectedOrigin === 'cr')
-  const waitingBackendForPlayer = Boolean(!viaPlugin && embedUrl && playerPermission && !backend)
-  const holdPlayerPermission = connectedTrackers && (waitingBackendForPlayer || (mayMountBuiltInPlayer && !playerPermission && holding))
   useEffect(() => {
-    if (!holdPlayerPermission) return
-    return evaluationPermissionBatch.hold()
-  }, [holdPlayerPermission])
-  useEffect(() => {
-    if (!needsPlayerPermission || !embedUrl || !playerPermission || !backend) return
+    if (!needsPlayerPermission || !embedUrl || !selectedOrigin) return
     let cancelled = false
-    void evaluationPermissionBatch.ask({ ...playerPermission, backend }).finally(() => {
-      if (!cancelled) setPermissionsReadyFor(embedUrl)
+    void firstPermissions.before(selectedOrigin)?.then(granted => {
+      if (cancelled) return
+      setAccess({ url: embedUrl, state: granted ? 'ready' : 'paused' })
     })
     return () => { cancelled = true }
-  }, [needsPlayerPermission, embedUrl, backend])
+  }, [needsPlayerPermission, embedUrl, selectedOrigin])
   const playing = currentMedia(watchMedia, params.mediaUri)
   const playingEpisode = playing ? episode : undefined
   const playingUris = (playing?.handles ?? []).map(handle => handle.node.uri)
@@ -1530,6 +1524,20 @@ const Watch = () => {
               <div className="player-container fix">
                 <button type="button" onClick={() => { void addExtension().then(installed => { if (installed) setBackend('extension') }) }}>
                   {intl.formatMessage({ id: 'Install the FKN extension to play {name}', defaultMessage: 'Install the FKN extension to play {name}' }, { name: needsExtension })}
+                </button>
+              </div>
+            )
+            : deferred && backend && selectedOrigin && embedUrl
+            ? (
+              <div className="player-container fix">
+                <button type="button" disabled={permission === 'asking'} onClick={() => {
+                  const attempt = { url: embedUrl, state: 'asking' } as const
+                  setAccess(attempt)
+                  void firstPermissions.retry(selectedOrigin, backend).then(granted => {
+                    setAccess(current => current === attempt ? { url: embedUrl, state: granted ? 'ready' : 'paused' } : current)
+                  })
+                }}>
+                  {intl.formatMessage({ id: 'Play', defaultMessage: 'Play' })}
                 </button>
               </div>
             )

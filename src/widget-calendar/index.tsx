@@ -16,6 +16,7 @@ import { readSchedule } from '../router/calendar/releases'
 import { checkSettings } from '../settings-account'
 import { REFRESH_MS } from '../tracking/account-link'
 import { watchTrackerAccount } from '../tracking/account-watch'
+import { startCalendarPermissions } from '../tracking/site-sessions'
 import client from '../urql'
 import { useNow } from '../utils/use-now'
 import { useSetting } from '../utils/use-setting'
@@ -183,14 +184,18 @@ const root = document.body.appendChild(document.createElement('main'))
 root.setAttribute('aria-label', intl.formatMessage({ id: 'Calendar', defaultMessage: 'Calendar' }))
 
 // A Home tab can stay open for days. Stop the season and list subscriptions and the clock while it is away.
-const draw = () => render(
-  <RawIntlProvider value={intl}>
-    <Global styles={[baseText, surface, hueStyle]}/>
-    <Provider value={client}>
-      {document.visibilityState === 'hidden' ? null : <Widget/>}
-    </Provider>
-  </RawIntlProvider>,
-  root,
-)
+const draw = () => {
+  const visible = document.visibilityState !== 'hidden'
+  if (visible) startCalendarPermissions()
+  render(
+    <RawIntlProvider value={intl}>
+      <Global styles={[baseText, surface, hueStyle]}/>
+      <Provider value={client}>
+        {visible ? <Widget/> : null}
+      </Provider>
+    </RawIntlProvider>,
+    root,
+  )
+}
 document.addEventListener('visibilitychange', draw)
 draw()

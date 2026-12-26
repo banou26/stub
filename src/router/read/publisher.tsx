@@ -8,7 +8,8 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 
 import { READING_SITES } from '../../sources/reading/sites'
-import { issueKey, listedIssues, MANGA_PLUS, MANGA_PLUS_HOSTS, PAGE_UNITS, viewerPlace } from '../../sources/reading/manga-plus'
+import { issueKey, listedIssues, MANGA_PLUS, PAGE_UNITS, viewerPlace } from '../../sources/reading/manga-plus'
+import { firstPermissions } from '../../tracking/permission-batch'
 import { positions, readPositions, READER_POSITIONS_KEY, savePosition } from '../../utils/watch-positions'
 import { issueList, openIssue } from './publisher-steps'
 
@@ -126,8 +127,10 @@ export const Publisher = ({ publication, summary, failed, onIssue }: {
       failed()
     }
     const open = async () => {
+      if (title && await firstPermissions.before('mangaplus') === false) return fail()
+      if (signal.aborted) return
       const frame = await attachFrame({
-        iframe, cookies: nativeSession && isExtensionExposed() ? 'native' : 'persistent', domains: title ? MANGA_PLUS_HOSTS : [new URL(url).hostname],
+        iframe, cookies: nativeSession && isExtensionExposed() ? 'native' : 'persistent', domains: [new URL(url).hostname],
         permissions: title ? [{ category: 'evaluation', reason: 'Open the selected chapter and remember the page you reached' }] : undefined,
         onClose: fail,
       })

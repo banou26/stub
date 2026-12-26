@@ -102,11 +102,12 @@ const isRefused = (error: unknown) => {
 export const siteSessionResolvers = (
   frames: SessionFrames<PageApi>,
   connections: Connections,
-  { off = () => false, inPage = async () => undefined, account }: {
+  { off = () => false, inPage = async () => undefined, account, refused }: {
     off?: (site: string) => boolean
     inPage?: (site: string) => Promise<PageApi | undefined>
     /** Only present for a tracker linked through this FKN account. Aborted on unlink or account change. */
     account?: (site: string) => AbortSignal | undefined
+    refused?: (site: string) => void
   } = {},
 ): SiteSessionResolvers => ({
   call: async (site, method, arg, options) => {
@@ -128,7 +129,11 @@ export const siteSessionResolvers = (
       const response = await (own ? called(own) : frames.use(site, called, { ...options, method, signal: scope }))
       return changed || scope?.aborted ? { kind: 'not-connected' } : { kind: 'response', response }
     } catch (error) {
-      if (scope?.aborted || isRefused(error)) return { kind: 'not-connected' }
+      if (scope?.aborted) return { kind: 'not-connected' }
+      if (isRefused(error)) {
+        if (!changed) refused?.(site)
+        return { kind: 'not-connected' }
+      }
       throw error
     } finally {
       stop()
@@ -148,7 +153,7 @@ export const signInAndConnect = (
   site: string,
   signIn: () => Promise<WindowSignIn>,
   { frames, connections, useExisting = false }: {
-    frames: Pick<SessionFrames<unknown>, 'reload'>, connections: Connections, useExisting?: boolean
+    frames: Pick<SessionFrames<unknown>, 'reload'>, connections: Pick<Connections, 'connect'>, useExisting?: boolean
   },
 ): Promise<WindowSignIn> =>
   signIn().then(outcome => {

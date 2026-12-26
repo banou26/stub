@@ -92,6 +92,12 @@ const Privacy = () => (
 
     <h2>Sign-ins to other sites</h2>
     <p>
+      On your first visit, Stub asks FKN for permission to run code on the websites it uses for
+      lists, playback, reading and scene search. Calendar on Home can ask about connected trackers.
+      You can choose which requests to allow. Granting access does not sign you in or save your cookies.
+      Sources you install ask for their own permissions.
+    </p>
+    <p>
       stub plays Crunchyroll and Prime Video, opens the Tapas chapters your account can read in its reader, and tracks
       your AniList, MyAnimeList, Simkl and Trakt lists with your own accounts on those sites. Without the FKN browser extension,
       you sign in on each site's own page, in an FKN window. FKN keeps the cookies on this device. For sites

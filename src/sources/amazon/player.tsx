@@ -15,7 +15,7 @@ import { attachCookies, detectBackend, hasNativeWindow, type FknBackend } from '
 import { signInThroughWindow } from '../login-window'
 import HostedPlayer from '../hosted-player'
 import { findPrimeVideo, pressPrimePlay, primeQuality, readPrimePage } from './prime-page'
-import { PRIME_DOMAINS, PRIME_PLAYER_REASON, PRIME_SIGN_IN_LINK, primeDomainsFor, primeSignedIn, primeSignInUrl, primeSiteOf } from './session'
+import { PRIME_DOMAINS, PRIME_PLAYER_REASON, PRIME_SIGN_IN_LINK, primeDomainsFor, primePermissionHost, primeSignedIn, primeSignInUrl, primeSiteOf } from './session'
 
 const PAGE: PrimePageSelectors = {
   play: '[data-testid="dp-atf-play-button"]',
@@ -228,9 +228,25 @@ const PrimeVideoPlayer = ({ url, title }: PlayerProps) => {
       iframe,
       domains: primeDomainsFor(url),
       cookies: attachCookies(mode),
-      permissions: [{ category: 'evaluation', reason: PRIME_PLAYER_REASON }],
     })
-      .then(attached => { if (!cancelled) setFrame(attached) })
+      .then(async attached => {
+        if (cancelled) return
+        // A cloud frame needs a host selection to keep evaluation on the storefront.
+        // The extension checks the document at the first evaluate and refuses a selection.
+        if (mode === 'cloud') {
+          const [grant] = await attached.requestPermissions(
+            [{ category: 'evaluation', reason: PRIME_PLAYER_REASON }], { hosts: [primePermissionHost(site)] },
+          )
+          if (cancelled) return
+          if (!grant?.allow) {
+            reaskAt.current = Date.now() + CLOUD_REASK_MS
+            setError(intl.formatMessage({ id: '{name} needs the access FKN asked for.', defaultMessage: '{name} needs the access FKN asked for.' }, { name: 'Prime Video' }))
+            setLoading(false)
+            return
+          }
+        }
+        setFrame(attached)
+      })
       .catch(err => {
         if (cancelled) return
         console.error('Failed to attach Prime Video frame', err)
