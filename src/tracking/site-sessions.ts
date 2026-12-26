@@ -178,8 +178,9 @@ const accountScope = (site: string): AbortSignal | undefined =>
 export const startCalendarPermissions = () => firstPermissions.start('calendar', async () => {
   await links.settled()
   const sites = currentSites().filter(({ id }) => isCalendarTracker(id) && isSiteConnected(id))
-  const backend = sites.every(({ id }) => accountScope(id)) ? 'cloud' : await detectBackend()
-  return { backend, sites }
+  const synced = sites.filter(({ id }) => accountScope(id)).map(({ id }) => id)
+  const backend = synced.length === sites.length ? 'cloud' : await detectBackend()
+  return { backend, sites, synced }
 })
 
 /** Retry one connected tracker from Settings or Home without opening a sign-in window. */

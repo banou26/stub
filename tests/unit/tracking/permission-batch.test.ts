@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from 'vite-plus/test'
 import { CRUNCHYROLL_DOMAINS } from '../../../src/sources/crunchyroll/session'
-import { createFirstPermissions, firstSites, permissionRows } from '../../../src/tracking/permission-batch'
+import { createFirstPermissions, FIRST_PERMISSIONS_KEY, firstSites, permissionRows } from '../../../src/tracking/permission-batch'
 
 const targets = firstSites('stub', 'JP', [])
 const memory = () => {
@@ -78,63 +78,118 @@ describe('the first permission card', () => {
     expect(ask).toHaveBeenCalledExactlyOnceWith('extension', permissionRows('extension', targets))
   })
 
-  test('Home asks only for connected trackers, once, without using up the full app visit', async () => {
+  test('Home handles Not now, a silent refusal after reload and Allow on a fresh Calendar', async () => {
     const store = memory()
-    const ask = vi.fn(async () => [no])
-    const widget = createFirstPermissions(ask, () => store)
-    const load = async () => ({ backend: 'cloud' as const, sites: targets.slice(0, 2) })
-    widget.start('calendar', load)
-    expect(await widget.before('mal')).toBe(false)
-    expect(ask).toHaveBeenCalledExactlyOnceWith('cloud', permissionRows('cloud', targets.slice(0, 2)))
-    const cold = createFirstPermissions(ask, () => store)
-    cold.start('calendar', load)
-    expect(await cold.before('anilist')).toBe(false)
-    expect(ask).toHaveBeenCalledOnce()
-    ask.mockResolvedValueOnce([yes, yes, yes, yes])
-    const app = createFirstPermissions(ask, () => store)
+    const ask = vi.fn(async () => [yes]).mockResolvedValueOnce([no]).mockResolvedValueOnce([no])
+    const load = async () => ({ backend: 'cloud' as const, sites: targets.slice(0, 1) })
+    for (const allowed of [false, false, true]) {
+      const tile = createFirstPermissions(ask, () => store)
+      tile.start('calendar', load)
+      tile.start('calendar', load)
+      expect(await tile.before('anilist')).toBe(allowed)
+      expect(tile.deferred('anilist')).toBe(!allowed)
+    }
+    expect(ask.mock.calls).toEqual(Array(3).fill(['cloud', permissionRows('cloud', targets.slice(0, 1))]))
+    expect(store.getItem(FIRST_PERMISSIONS_KEY)).toBeNull()
+
+    const app = createFirstPermissions(ask.mockResolvedValueOnce([yes, yes, yes, yes]), () => store)
     app.start('app', async () => ({ backend: 'cloud', sites: targets }))
-    expect(await app.before('simkl')).toBe(true)
-    expect(ask).toHaveBeenLastCalledWith('cloud', permissionRows('cloud', targets.slice(2)))
-    expect(await app.before('mal')).toBe(false)
+    expect(await app.before('anilist')).toBe(true)
+    expect(ask).toHaveBeenLastCalledWith('cloud', permissionRows('cloud', targets))
   })
 
-  test('the widget after the app and an unconnected widget have no new request to make', async () => {
+  test.each([
+    { widget: ['anilist'], deferred: ['anilist'] },
+    { started: true, deferred: ['anilist', 'cr'] },
+  ])('the refreshed widget checks Home independently of an earlier pause in %j', async earlier => {
     const store = memory()
-    const ask = vi.fn(async () => [yes, yes, yes, yes])
+    store.setItem(FIRST_PERMISSIONS_KEY, JSON.stringify(earlier))
+    const ask = vi.fn(async () => [yes])
+    const tile = createFirstPermissions(ask, () => store)
+    tile.start('calendar', async () => ({ backend: 'cloud', sites: targets.slice(0, 1) }))
+    expect(await tile.before('anilist')).toBe(true)
+    expect(ask).toHaveBeenCalledOnce()
+    const changed = vi.fn()
+    const stop = tile.watch('anilist', changed)
+    tile.defer('anilist')
+    expect(await tile.before('anilist')).toBe(false)
+    expect(await tile.retry('anilist', 'cloud')).toBe(true)
+    expect(changed).toHaveBeenCalledTimes(2)
+    stop()
+    expect(store.getItem(FIRST_PERMISSIONS_KEY)).toBe(JSON.stringify(earlier))
+  })
+
+  test('an empty widget makes no request and does not consume the app visit', async () => {
+    const store = memory()
+    const ask = vi.fn(async () => [yes])
     const empty = createFirstPermissions(ask, () => store)
     empty.start('calendar', async () => ({ backend: 'cloud', sites: [] }))
     await empty.before('mal')
     expect(ask).not.toHaveBeenCalled()
-    const app = createFirstPermissions(ask, () => store)
-    app.start('app', async () => ({ backend: 'cloud', sites: targets }))
-    expect(await app.before('trakt')).toBe(true)
-    const widget = createFirstPermissions(ask, () => store)
-    widget.start('calendar', async () => ({ backend: 'cloud', sites: targets.slice(0, 4) }))
-    expect(await widget.before('trakt')).toBe(true)
-    expect(ask).toHaveBeenCalledOnce()
+    expect(store.getItem(FIRST_PERMISSIONS_KEY)).toBeNull()
   })
 
-  test('a list already approved on Home does not wait for a different permission card', async () => {
+  test('a tracker connected after Home started keeps a later refusal in that widget alone', async () => {
+    const store = memory()
+    const app = JSON.stringify({ started: true, deferred: ['cr'] })
+    store.setItem(FIRST_PERMISSIONS_KEY, app)
+    const tile = createFirstPermissions(vi.fn(), () => store)
+    tile.start('calendar', async () => ({ backend: 'cloud', sites: [] }))
+    expect(await tile.before('mal')).toBe(true)
+    tile.defer('mal')
+    expect(store.getItem(FIRST_PERMISSIONS_KEY)).toBe(app)
+    expect(tile.deferred('mal')).toBe(true)
+    expect(await tile.before('mal')).toBe(false)
+  })
+
+  test('the extension keeps its own dismissal across visits while cloud answers come from Home', async () => {
+    const store = memory()
+    const ask = vi.fn(async (backend: string) => [backend === 'cloud' ? yes : no])
+    for (let visit = 0; visit < 2; visit++) {
+      const tile = createFirstPermissions(ask, () => store)
+      tile.start('calendar', async () => ({ backend: 'extension', sites: targets.slice(0, 2), synced: ['anilist'] }))
+      expect(await tile.before('anilist')).toBe(true)
+      expect(await tile.before('mal')).toBe(false)
+    }
+    expect(ask.mock.calls.map(([backend]) => backend)).toEqual(['cloud', 'extension', 'cloud'])
+    expect(JSON.parse(store.getItem(FIRST_PERMISSIONS_KEY)!)).toEqual({ started: false, widget: ['mal'], deferred: ['mal'] })
+  })
+
+  test('a list already approved by FKN is available while another tracker waits for a decision', async () => {
     const store = memory()
     const answer = Promise.withResolvers<{ allow: boolean }[]>()
     const ask = vi.fn(() => answer.promise).mockResolvedValueOnce([yes])
-    const first = createFirstPermissions(ask, () => store)
-    first.start('calendar', async () => ({ backend: 'cloud', sites: targets.slice(0, 1) }))
-    expect(await first.before('anilist')).toBe(true)
-    const second = createFirstPermissions(ask, () => store)
-    second.start('calendar', async () => ({ backend: 'cloud', sites: targets.slice(0, 2) }))
+    const tile = createFirstPermissions(ask, () => store)
+    tile.start('calendar', async () => ({ backend: 'cloud', sites: targets.slice(0, 2) }))
     const read = vi.fn()
+    const waiting = vi.fn()
+    const first = tile.before('anilist')!.then(read)
+    const second = tile.before('mal')!.then(waiting)
     try {
-      await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(2))
-      void second.before('anilist')!.then(read)
-      await Promise.resolve()
-      expect(read).toHaveBeenCalledExactlyOnceWith(true)
+      await vi.waitFor(() => expect(read).toHaveBeenCalledExactlyOnceWith(true))
+      expect(waiting).not.toHaveBeenCalled()
+      expect(ask.mock.calls).toEqual(targets.slice(0, 2).map(site => ['cloud', permissionRows('cloud', [site])]))
     } finally {
       answer.resolve([no])
-      await second.before('mal')
+      await Promise.all([first, second])
     }
-    expect(second.deferred('mal')).toBe(true)
-    expect(second.deferred('anilist')).toBe(false)
+    expect(waiting).toHaveBeenCalledExactlyOnceWith(false)
+    expect(tile.deferred('mal')).toBe(true)
+    expect(tile.deferred('anilist')).toBe(false)
+  })
+
+  test('a failed Home request leaves that tracker unread until Retry or a fresh start', async () => {
+    const store = memory()
+    const ask = vi.fn(async () => [yes]).mockRejectedValueOnce(Error('broker unavailable')).mockResolvedValueOnce([])
+    const tile = createFirstPermissions(ask, () => store)
+    tile.start('calendar', async () => ({ backend: 'cloud', sites: targets.slice(0, 3) }))
+    expect(await tile.before('anilist')).toBe(false)
+    expect(await tile.before('mal')).toBe(false)
+    expect(await tile.before('simkl')).toBe(true)
+    expect(await tile.retry('mal', 'cloud')).toBe(true)
+    expect(await tile.before('mal')).toBe(true)
+    expect(await tile.before('anilist')).toBe(false)
+    expect(store.getItem(FIRST_PERMISSIONS_KEY)).toBeNull()
   })
 
   test('the viewer can retry one site after the broker failed, without reloading or granting the rest', async () => {
@@ -176,14 +231,14 @@ describe('the first permission card', () => {
     expect(await app.before('simkl')).toBe(true)
     app.defer('simkl')
     app.defer('plugin')
-    const tile = createFirstPermissions(ask, () => store)
-    tile.start('calendar', async () => ({ backend: 'cloud', sites: targets.slice(0, 4) }))
-    expect(await tile.before('simkl')).toBe(false)
-    expect(await tile.before('mal')).toBe(true)
-    expect(tile.deferred('plugin')).toBe(false)
+    const again = createFirstPermissions(ask, () => store)
+    again.start('app', async () => ({ backend: 'cloud', sites: targets }))
+    expect(await again.before('simkl')).toBe(false)
+    expect(await again.before('mal')).toBe(true)
+    expect(again.deferred('plugin')).toBe(false)
     ask.mockResolvedValueOnce([no])
-    expect(await tile.retry('simkl', 'cloud')).toBe(false)
-    expect(tile.deferred('simkl')).toBe(true)
+    expect(await again.retry('simkl', 'cloud')).toBe(false)
+    expect(again.deferred('simkl')).toBe(true)
     expect(ask).toHaveBeenCalledTimes(2)
   })
 

@@ -160,13 +160,13 @@ describe('FKN-managed tracker sign-ins', () => {
   test('Calendar asks for linked trackers alone and a retry requests only the chosen one', async () => {
     extension.exposed = true
     const { sessionResolvers, startCalendarPermissions, retryTrackerPermission } = await trial(['anilist', 'mal'])
-    cloudPermissions.mockResolvedValueOnce([{ allow: false }]).mockResolvedValueOnce([{ allow: true }])
+    cloudPermissions.mockResolvedValueOnce([{ allow: false }]).mockResolvedValueOnce([{ allow: false }]).mockResolvedValueOnce([{ allow: true }])
     startCalendarPermissions()
     expect(await sessionResolvers.call('mal', 'whoami', {})).toEqual({ kind: 'not-connected' })
     expect(attach).not.toHaveBeenCalled()
-    expect(cloudPermissions).toHaveBeenCalledExactlyOnceWith([{
-      category: 'evaluation', hosts: ['anilist.co', 'myanimelist.net'], reason: 'Read and update your lists',
-    }])
+    expect(cloudPermissions.mock.calls).toEqual(['anilist.co', 'myanimelist.net'].map(host => [[{
+      category: 'evaluation', hosts: [host], reason: 'Read and update your lists',
+    }]]))
     await retryTrackerPermission('mal')
     expect(cloudPermissions).toHaveBeenLastCalledWith([{
       category: 'evaluation', hosts: ['myanimelist.net'], reason: 'Read and update your lists',
@@ -175,8 +175,43 @@ describe('FKN-managed tracker sign-ins', () => {
     expect(await sessionResolvers.call('mal', 'whoami', {})).toEqual({ kind: 'response', response: 'the page answered' })
     expect(await sessionResolvers.call('anilist', 'graphql', {})).toEqual({ kind: 'not-connected' })
     expect(attach).toHaveBeenCalledOnce()
-    expect(cloudPermissions).toHaveBeenCalledTimes(2)
+    expect(cloudPermissions).toHaveBeenCalledTimes(3)
     expect(extensionPermissions).not.toHaveBeenCalled()
+  })
+
+  test('Home Allow reopens a synced list without signing in or changing the full app pause', async () => {
+    const key = 'stub.website-prompts'
+    const appPause = JSON.stringify({ started: true, deferred: ['anilist'] })
+    stored.set(key, appPause)
+    for (const allow of [false, false, true]) {
+      const { sessionResolvers, startCalendarPermissions } = await trial(['anilist'])
+      cloudPermissions.mockResolvedValueOnce([{ allow }])
+      if (allow) attach.mockResolvedValueOnce(hiddenFrame().frame)
+      startCalendarPermissions()
+      const result = await sessionResolvers.call('anilist', 'whoami', {})
+      expect(result.kind).toBe(allow ? 'response' : 'not-connected')
+      expect(stored.get(key)).toBe(appPause)
+      if (!allow) expect(attach).not.toHaveBeenCalled()
+    }
+    expect(cloudPermissions).toHaveBeenCalledTimes(3)
+    expect(attach).toHaveBeenCalledOnce()
+    expect(attach).toHaveBeenCalledWith(expect.objectContaining({ cookies: 'synced', domains: ['anilist.co'], iframe: expect.anything() }))
+  })
+
+  test('a device connection on the extension does not send the account tracker to the extension', async () => {
+    extension.exposed = true
+    stored.set('stub.sessions', '["mal"]')
+    const { sessionResolvers, startCalendarPermissions } = await trial(['anilist'])
+    extensionPermissions.mockResolvedValueOnce([{ allow: false }])
+    cloudPermissions.mockResolvedValueOnce([{ allow: true }])
+    attach.mockResolvedValueOnce(hiddenFrame().frame)
+    startCalendarPermissions()
+    expect(await sessionResolvers.call('anilist', 'whoami', {})).toEqual({ kind: 'response', response: 'the page answered' })
+    expect(await sessionResolvers.call('mal', 'whoami', {})).toEqual({ kind: 'not-connected' })
+    expect(attach).toHaveBeenCalledOnce()
+    expect(attach).toHaveBeenCalledWith(expect.objectContaining({ cookies: 'synced', domains: ['anilist.co'] }))
+    expect(cloudPermissions).toHaveBeenCalledExactlyOnceWith([expect.objectContaining({ hosts: ['anilist.co'] })])
+    expect(extensionPermissions).toHaveBeenCalledExactlyOnceWith([expect.objectContaining({ hosts: ['myanimelist.net'] })])
   })
 
   test('a fresh widget reads AniList through the account frame even with the extension available', async () => {

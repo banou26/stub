@@ -36,7 +36,7 @@ export const STORED: readonly StoredItem[] = [
   {
     id: 'website-prompts',
     title: 'Website permission prompts',
-    what: 'Whether Stub has asked about its built-in websites, which trackers Calendar has asked about, and which sites should wait for you to use them before asking again. FKN checks the actual permissions.',
+    what: 'Whether Stub has asked about its built-in websites, which trackers Calendar has asked the browser extension about, and which sites should wait for you to use them before asking again. FKN checks the actual permissions and remembers your choices for cloud trackers on Home.',
     where: LOCAL,
     lasts: 'Until you clear this site’s data. Using a site can end its wait.',
     keys: { store: 'local', names: [FIRST_PERMISSIONS_KEY] },

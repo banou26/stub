@@ -1736,7 +1736,7 @@ for (const opens of [undefined, ['window']] as const) {
   })
 }
 
-test('Home draws available releases while tracker access waits, then asks again only on Retry', async ({ page, context }) => {
+test('Home draws available releases while tracker access waits, then asks again only on Retry in that tile', async ({ page, context }) => {
   const requests: string[][] = []
   const first = Promise.withResolvers<boolean>()
   await page.exposeFunction('specWebsiteCard', (reasons: string[]) => {
@@ -1759,6 +1759,41 @@ test('Home draws available releases while tracker access waits, then asks again 
   await retry.click()
   await expect.poll(() => requests).toEqual([['Read and update your lists'], ['Read and update your lists']])
   await expect(retry).toBeEnabled()
+})
+
+test('a fresh Calendar takes the Home permission after a refusal without changing the full app choice', async ({ page, context }) => {
+  const requests: string[][] = []
+  await page.exposeFunction('specWebsiteCard', (reasons: string[]) => {
+    requests.push(reasons)
+    return requests.length === 3
+  })
+  const saved = JSON.stringify({ started: true, deferred: ['anilist', 'cr'] })
+  await serve(context, () => week(3), { fkn: { opens: ['link'] } })
+  const frame = await open(page, {
+    width: 584, height: 548, at: FKN_HOME,
+    state: frame => frame.evaluate(record => {
+      localStorage.setItem('stub.sessions', '["anilist"]')
+      localStorage.setItem('stub.website-prompts', record)
+    }, saved),
+  })
+  for (const count of [1, 2, 3]) {
+    if (count > 1) {
+      await frame.goto(`${APP}/`)
+      await frame.addScriptTag({ type: 'module', url: `${APP}/build/widget-calendar.js` })
+    }
+    await expect.poll(() => requests.length).toBe(count)
+    await openTrackers(frame)
+    const row = trackerRow(frame, 'anilist')
+    if (count < 3) {
+      await expect(row.getByRole('button', { name: 'Retry AniList' })).toBeVisible()
+      await expect(row.getByRole('link')).toHaveCount(0)
+    } else {
+      await expect(row).toBeVisible()
+      await expect(row.getByRole('button', { name: 'Retry AniList' })).toHaveCount(0)
+    }
+    expect(await frame.evaluate(() => localStorage.getItem('stub.website-prompts'))).toBe(saved)
+  }
+  expect(requests).toEqual(Array(3).fill(['Read and update your lists']))
 })
 
 test('a tracker connected in the app while the Trackers page is open leaves Not connected, and comes back to it with its Sign in when disconnected, with no reload', async ({ page, context }) => {

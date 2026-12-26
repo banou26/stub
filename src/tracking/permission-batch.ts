@@ -60,7 +60,7 @@ export const permissionRows = (backend: FknBackend, sites: readonly Website[]): 
   return rows
 }
 
-type Visit = { backend: FknBackend, sites: Website[] }
+type Visit = { backend: FknBackend, sites: Website[], synced?: string[] }
 type Store = Pick<Storage, 'getItem' | 'setItem'>
 type Prompts = { started?: boolean, deferred?: string[], widget?: string[] }
 
@@ -70,8 +70,13 @@ type Prompts = { started?: boolean, deferred?: string[], widget?: string[] }
  */
 export const createFirstPermissions = (request: BatchRequester, storage: () => Store) => {
   let opening: Promise<void> | undefined
+  let batch: Promise<void> | undefined
   let settled = false
   let available: string[] = []
+  const homeRequests = new Map<string, Promise<void>>()
+  let extensionSites: Set<string> | undefined
+  const managedByHome = (site: string) => extensionSites !== undefined && !extensionSites.has(site)
+  const paused = new Set<string>()
   const listeners = new Set<() => void>()
   const notify = () => { for (const listener of listeners) listener() }
   let memory: Prompts = {}
@@ -118,6 +123,13 @@ export const createFirstPermissions = (request: BatchRequester, storage: () => S
   }
   const remember = (site: string, defer: boolean) => {
     if (!opening) return
+    if (managedByHome(site)) {
+      if (paused.has(site) === defer) return
+      if (defer) paused.add(site)
+      else paused.delete(site)
+      notify()
+      return
+    }
     const last = read()
     const later = new Set(last.deferred)
     if (later.has(site) === defer) return
@@ -126,36 +138,61 @@ export const createFirstPermissions = (request: BatchRequester, storage: () => S
     write({ ...last, deferred: [...later] })
   }
   const resume = (site: string) => remember(site, false)
-  const deferred = (site: string) => !!read().deferred?.includes(site)
+  const deferred = (site: string) => managedByHome(site) ? paused.has(site) : settled && !!read().deferred?.includes(site)
+  const askOne = async (backend: FknBackend, target: Website) => {
+    try {
+      const answer = await request(backend, permissionRows(backend, [target]))
+      return answer.length === 1 && answer[0]?.allow === true
+    } catch {
+      return false
+    }
+  }
+  const wait = async (site: string) => {
+    await opening
+    if (managedByHome(site)) return homeRequests.get(site)
+    if (!available.includes(site) || read().deferred?.includes(site)) await batch
+  }
+  const startBatch = async (kind: 'app' | 'calendar', visit: Visit) => {
+    const prior = read()
+    available = (prior.widget ?? []).filter(id => !prior.deferred?.includes(id))
+    const ask = () => show(kind, visit).catch(() => {})
+    try {
+      if (globalThis.navigator?.locks) return await navigator.locks.request(FIRST_PERMISSIONS_KEY, ask)
+    } catch { /* The browser can refuse storage and locks together. */ }
+    return ask()
+  }
   return {
     /** Start without holding the page, including a widget's local and public data. */
     start: (kind: 'app' | 'calendar', load: () => Promise<Visit>) => {
       if (opening) return
-      // An earlier Home visit may already have permission to read a list.
-      // Keep showing it while FKN asks about the other sites.
-      const prior = read()
-      available = (prior.widget ?? []).filter(id => !prior.deferred?.includes(id))
-      opening = load().then(async visit => {
-        // A tab and a Home tile can start together. Let both use the same answer.
-        const ask = () => show(kind, visit).catch(() => {})
-        try {
-          if (globalThis.navigator?.locks) return await navigator.locks.request(FIRST_PERMISSIONS_KEY, ask)
-        } catch { /* The browser can refuse storage and locks together. */ }
-        return ask()
-      }).catch(() => {}).finally(() => { settled = true; notify() })
+      if (kind === 'calendar') extensionSites = new Set()
+      opening = load().then(({ backend, sites, synced }) => {
+        // Home remembers refusals and remounts the widget after Allow. FKN combines
+        // simultaneous questions on one card, but answers an approved site immediately.
+        if (extensionSites) {
+          for (const site of sites) {
+            if (backend === 'extension' && !synced?.includes(site.id)) extensionSites.add(site.id)
+            else homeRequests.set(site.id, askOne('cloud', site).then(allowed => remember(site.id, !allowed)))
+          }
+          sites = sites.filter(site => !managedByHome(site.id))
+          if (!sites.length) return
+        }
+        // The extension has its own sheet. Keep its device choices and the full app's
+        // first visit separate from Home's answers.
+        batch = startBatch(kind, { backend, sites }).finally(() => { settled = true; notify() })
+      }).catch(() => { settled = true; notify() })
     },
     /** Only a website that needs access waits for the first answer. */
     active: () => !!opening,
     before: (site: string) => {
       if (!opening || !known.has(site)) return
-      if (available.includes(site) && !deferred(site)) return Promise.resolve(true)
-      return opening.then(() => !deferred(site))
+      return wait(site).then(() => !deferred(site))
     },
-    deferred: (site: string) => settled && deferred(site),
+    deferred,
     watch: (site: string, listener: () => void) => {
-      let previous = settled && deferred(site)
+      let previous = deferred(site)
       const refresh = () => {
-        const next = settled && deferred(site)
+        const next = deferred(site)
         if (next === previous) return
         previous = next
         listener()
@@ -176,17 +213,11 @@ export const createFirstPermissions = (request: BatchRequester, storage: () => S
     resume,
     /** From a direct press only. Declining must leave the automatic checks paused. */
     retry: async (site: string, backend: FknBackend) => {
-      await opening
+      await wait(site)
       const target = currentSites().find(entry => entry.id === site)
-      if (!target) return false
-      try {
-        const answer = await request(backend, permissionRows(backend, [target]))
-        if (!answer?.[0]?.allow) return false
-        resume(site)
-        return true
-      } catch {
-        return false
-      }
+      if (!target || !await askOne(backend, target)) return false
+      resume(site)
+      return true
     },
   }
 }
