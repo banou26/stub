@@ -98,6 +98,26 @@ const json = (value: unknown): Record<string, unknown> => JSON.parse(String(valu
 const provenanceOf = (media: Record<string, unknown>, field: string) =>
   (media.provenance as { field: string }[]).filter(entry => entry.field === field)
 
+test('a refreshed catalogue replaces only its own editions, including the last file and a returning edition', async () => {
+  const work = 'library:refresh'
+  const listing = async (episodeRevision: string, versions: string[]) => {
+    await ingestAnswers([await answer('media', media(work, {
+      episodeRevision, handles: [sameAs(media('anilist:498221'))],
+      episodes: versions.map(version => episode('library:' + version, work, { episodeNumber: 1, episodeRevision })),
+    }))])
+    await runPass()
+    return (await slotsOf(work)).flatMap(slot => slot.fills).sort()
+  }
+  await ingestAnswers([await answer('media', media('anilist:498221', {
+    episodes: [episode('anilist:498221-1', 'anilist:498221', { episodeNumber: 1 })],
+  }))])
+  expect(await listing('a', ['old', 'other'])).toEqual(['anilist:498221-1', 'library:old', 'library:other'])
+  expect(await listing('b', ['new', 'other'])).toEqual(['anilist:498221-1', 'library:new', 'library:other'])
+  expect(await listing('c', ['other'])).toEqual(['anilist:498221-1', 'library:other'])
+  expect(await listing('d', [])).toEqual(['anilist:498221-1'])
+  expect(await listing('e', ['old'])).toEqual(['anilist:498221-1', 'library:old'])
+})
+
 /**
  * The closure of 3.5 as an INDEPENDENT breadth-first search over the same sorted edge list, which is
  * the check 5.4 P5 asks the harness for: the plugin's union-find is one implementation and a test

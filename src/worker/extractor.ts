@@ -1088,6 +1088,7 @@ export const proxyRequestToExtractors = (
    */
   const askOrigins = (originIds: string[], variables: SubscriptionArgs[1], { primary = false } = {}) => {
     if (primary && variables) fanout.variables = variables
+    if (!originIds.length) return
     const available = availableSources()
     const pluginOrigins = new Set(available.filter(entry => entry.pluginUri !== undefined).map(entry => entry.extractor.origin))
     for (const extractor of available) {

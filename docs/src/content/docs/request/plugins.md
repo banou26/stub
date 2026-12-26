@@ -285,6 +285,18 @@ flowchart TD
 *Two of the three arrows into the store are checked. The third, `EXEMPT`, is the one that carries
 identity claims about other origins, and it is checked nowhere.*
 
+### Replacing an edition after a library refresh
+
+A source that returns a complete list can put the same nonempty string `episodeRevision` on the
+media object and each of its own episodes. Keep that string stable for the life of the list. After
+a refresh, choose a fresh value even when reverting to a list seen before. Return every edition
+still available, including unchanged ones, or an empty array when the last edition goes away.
+Return `changed` from the settings panel so Stub asks about open titles again.
+
+Stub keeps the earlier answers for replay. Only episodes from the current revision can supply that
+source's playback links. Other sources and already mounted players keep their own state. Sources
+that answer incrementally should omit this field.
+
 ### The handle shape, and the day it emptied a shared batch
 
 `readPluginHandles` exists because the schema changed under plugins that were already deployed.

@@ -90,7 +90,9 @@ export const resolvers = {
             ...newlyScoped,
           ])]
           for (const uri of uris) askedUris.add(uri)
-          if (!unasked.length) return
+          // The last address that gained an origin can be missing a handle the
+          // page has since recovered. A settings refresh needs the current one.
+          if (!unasked.length && !primary) return
           for (const origin of unasked) askedOrigins.add(origin)
           const variables = ctx.params.variables as { input?: Record<string, unknown> } | undefined
           askOrigins(unasked, { ...variables, input: { ...variables?.input, uri: mediaUri } }, { primary })

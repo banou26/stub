@@ -915,8 +915,16 @@ export const aggregatePlugin: Plugin = {
     }
     const claimedUrls = await readClaimedUrls(ctx, [...placeholderUris].sort(compare))
 
+    // The answer log keeps old editions. A source that publishes a complete
+    // revision may retire its own links without changing another source's rows.
+    const currentEdition = (episode: EpisodeRow) => {
+      const member = byUri.get(episode.mediaUri)
+      const revision = member?.raw.episodeRevision
+      return !revision || typeof revision !== 'string' || member?.origin !== episode.origin || episode.raw.episodeRevision === revision
+    }
     const episodesByMedia = new Map<string, EpisodeRow[]>()
     for (const episode of episodeRows) {
+      if (!currentEdition(episode)) continue
       episodesByMedia.set(episode.mediaUri, [...episodesByMedia.get(episode.mediaUri) ?? [], episode])
     }
     const renumberOnto = new Map<string, { toUri: string, number: number, key: string }>()
@@ -927,6 +935,7 @@ export const aggregatePlugin: Plugin = {
     // fills rather than scanning every pair in the store per cluster
     const alignedByTarget = new Map<string, AlignedRow[]>()
     for (const aligned of alignedRows) {
+      if (!currentEdition(aligned.row)) continue
       alignedByTarget.set(aligned.toUri, [...alignedByTarget.get(aligned.toUri) ?? [], aligned])
     }
 

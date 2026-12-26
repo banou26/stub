@@ -25,6 +25,7 @@ const sources = vi.hoisted(() => ({
   asked: [] as unknown[],
   byOrigin: {} as Record<string, unknown>,
   reasks: [] as { origins: string[], uri?: string }[],
+  latest: '',
 }))
 // the address the store answers the media under, which the resolver re-asks newly named origins on
 const cluster = vi.hoisted(() => ({ uri: 'ag:(anilist:1)', categories: ['ANIME'] }))
@@ -56,8 +57,9 @@ vi.mock('../../../src/worker/extractor', () => ({
     const fanout = openFanout({ entries: sources.asked as Source[], query: 'Q', variables: {}, settling })
     return {
       subscriptions: fanout.subscriptions,
-      askOrigins: (origins: string[], variables?: { input?: { uri?: string } }) => {
-        sources.reasks.push({ origins, uri: variables?.input?.uri })
+      askOrigins: (origins: string[], variables?: { input?: { uri?: string } }, { primary = false } = {}) => {
+        if (primary) sources.latest = variables?.input?.uri ?? ''
+        if (origins.length) sources.reasks.push({ origins, uri: variables?.input?.uri })
         for (const origin of origins) {
           const entry = sources.byOrigin[origin] as Source | undefined
           if (entry) askEntry(fanout, entry, {})
@@ -101,6 +103,7 @@ afterEach(() => {
   sources.asked = []
   sources.byOrigin = {}
   sources.reasks = []
+  sources.latest = ''
   cluster.uri = 'ag:(anilist:1)'
   cluster.categories = ['ANIME']
   setSite('stub')
@@ -539,6 +542,20 @@ describe('the media subscription', { timeout: 5_000 }, () => {
       graph.pass = () => new Promise(resolve => setTimeout(() => { graph.rows = 1; resolve(null) }, 10))
       anilist!.end()
       expect(await media.answer()).toMatchObject({ settled: true, rows: 1 })
+    })
+
+    test('a later settings refresh uses the current run even when all its origins were asked before', async () => {
+      const [anilist] = sources.asked = [source('anilist')]
+      cluster.uri = 'ag:(mal:1,tvdb:2)'
+      const media = open('ag:(anilist:1,mal:1)')
+      opened.push(media)
+      await media.answer()
+      expect(sources.latest).toBe(cluster.uri)
+      cluster.uri = 'ag:(anilist:1,mal:1,tvdb:2)'
+      anilist!.end()
+      await media.answer()
+      expect(sources.latest).toBe(cluster.uri)
+      expect(sources.reasks).toEqual([{ origins: ['tvdb'], uri: 'ag:(mal:1,tvdb:2)' }])
     })
 
     test('resolving a bare show uri to a scoped season re-asks that origin once with the season uri', async () => {
