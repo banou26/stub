@@ -100,10 +100,10 @@ const Privacy = () => (
       for every fkn.app app on this device.
     </p>
     <p>
-      For AniList, MyAnimeList, Simkl and Trakt, you can save a sign-in through FKN.
+      For AniList, MyAnimeList, Simkl and Trakt, FKN can sync the tracker’s cookies across your devices.
       You choose separately for each tracker. If you already use a local sign-in,
       choose <strong>Sign in to sync</strong> in Sources and sign in once more through FKN.
-      If you select <strong>Save it to your FKN account</strong>, FKN can save an encrypted copy of that tracker’s sign-in for Stub.
+      If you select <strong>Save them to your FKN account</strong>, FKN saves an encrypted copy of that tracker’s cookies for Stub.
       Calendar and the Home widget can then read your current list on other devices signed in to the same FKN account.
       If you decline, the sign-in stays on this device. Signing out in Stub ends this
       sign-in on this device. To sign out on every device, open{' '}

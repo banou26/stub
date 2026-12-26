@@ -227,7 +227,8 @@ describe('what stub keeps per viewer', () => {
     expect(byId('connected-sites').what).toBe('Which of AniList, MyAnimeList, Simkl, Trakt, Crunchyroll and Tapas you connected locally on this device, and a random session marker for Trakt so a signed-out fallback token is never reused.')
     expect(byId('site-status').what).toBe('Whether you were signed in to Crunchyroll, Prime Video, Tapas, AniList, MyAnimeList, Simkl and Trakt when stub last learned it, when, and whether you were signed in to it on this browser before. Never your name there.')
     expect(byId('site-sign-ins').what).toBe("Stub uses the cookies that Crunchyroll, Prime Video, Tapas, AniList, MyAnimeList, Simkl and Trakt set. For a local Trakt connection, Stub can also use the sign-in Trakt's own page keeps in its storage and a fallback copy of the access token Stub keeps there while signed in. For a saved Trakt sign-in, Stub leaves that cache unused.")
-    expect(byId('site-sign-ins').where).toContain('If you allow it, FKN also keeps an encrypted copy of that tracker’s sign-in cookies for Stub in your account')
+    expect(byId('site-sign-ins').where).toContain('If you allow it, FKN also keeps an encrypted copy of the tracker’s cookies for Stub in your account.')
+    expect(byId('site-sign-ins').where).toContain('These can include site preferences.')
   })
 
   test('the sign-in states keep no account name', () => {

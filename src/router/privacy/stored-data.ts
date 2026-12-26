@@ -154,7 +154,7 @@ export const STORED: readonly StoredItem[] = [
     id: 'site-sign-ins',
     title: 'Site sign-ins',
     what: "Stub uses the cookies that Crunchyroll, Prime Video, Tapas, AniList, MyAnimeList, Simkl and Trakt set. For a local Trakt connection, Stub can also use the sign-in Trakt's own page keeps in its storage and a fallback copy of the access token Stub keeps there while signed in. For a saved Trakt sign-in, Stub leaves that cache unused.",
-    where: 'FKN keeps website sign-ins on this device. If you allow it, FKN also keeps an encrypted copy of that tracker’s sign-in cookies for Stub in your account. Your browser’s own sign-ins stay in your browser.',
+    where: 'FKN keeps website sign-ins on this device. If you allow it, FKN also keeps an encrypted copy of the tracker’s cookies for Stub in your account. These can include site preferences. Your browser’s own sign-ins stay in your browser.',
     lasts: "The device copy lasts until you sign out or the session expires. The saved copy stays in your FKN account until you remove it, delete Stub’s data or delete the account. The site may end the session sooner. Signing out clears Trakt’s fallback copy if its session frame is open. Otherwise the session marker invalidates it immediately and Stub clears it at expiry or when you reconnect Trakt.",
   },
   {
