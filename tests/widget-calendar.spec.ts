@@ -40,10 +40,10 @@ type Airing = { work: number, episode: number, at: number }
 /**
  * What AniList answers: the season's works by title, every airing of them, and whether the schedule answers, fails, or
  * refuses its second page asking to wait no time; with `perPage`, the schedule comes in pages of that many. With
- * `season: 'refuses'`, AniList refuses the season's listing, asking to wait no time. With `covers`, each work has a
- * cover at COVERS, which answers a picture.
+ * `season: 'refuses'`, AniList refuses the season's listing, asking to wait no time. With `season: 'titles-only'`,
+ * only the schedule supplies episode dates. With `covers`, each work has a cover at COVERS, which answers a picture.
  */
-type World = { titles: string[], airings: Airing[], schedule: 'answers' | 'fails' | 'refuses', perPage?: number, season?: 'refuses', covers?: boolean }
+type World = { titles: string[], airings: Airing[], schedule: 'answers' | 'fails' | 'refuses', perPage?: number, season?: 'refuses' | 'titles-only', covers?: boolean }
 
 /** `count` releases still to come over the next six days, after two out earlier today, over at most 50 works. */
 const week = (count: number): World => {
@@ -157,7 +157,7 @@ const serve = async (context: BrowserContext, world: () => World, { theme = 'dar
     await held?.()
     if (season === 'refuses') return route.fulfill({ status: 429, headers: { ...headers, 'retry-after': '0', 'access-control-expose-headers': 'retry-after' }, body: '' })
     const media = titles.map((title, work) => {
-      const next = airings.find(airing => airing.work === work && airing.at > NOW)
+      const next = season !== 'titles-only' && airings.find(airing => airing.work === work && airing.at > NOW)
       return {
         id: 990_001 + work, type: 'ANIME', format: 'TV', status: 'RELEASING', episodes: 24, isAdult: false, popularity: 100_000 - work,
         title: { english: title }, season: variables.season, seasonYear: variables.seasonYear,
@@ -952,6 +952,8 @@ test('Month goes to the month before and after and back to today, asking AniList
   const world: World = {
     titles: ['Calendar show 0', 'Calendar show 1', 'Calendar show 2'],
     airings: [{ work: 0, episode: 5, at: paris(20, 21) }, { work: 1, episode: 3, at: Date.UTC(2027, 0, 8, 20) }, { work: 2, episode: 9, at: Date.UTC(2027, 0, 15, 12) }],
+    // A date from the season listing could let us leave the month before the schedule is cached.
+    season: 'titles-only',
     schedule: 'answers',
   }
   const windows = await serve(context, () => world)
