@@ -5,6 +5,7 @@
 // viewer to ask from, and the edge is no place to (AniList refused every request from it, 2026-10-23).
 import type { FetchInit } from '../worker/backoff'
 
+import { AbortSignal } from '@banou/ponyfill/abort-signal'
 import { RELAY_HEADER } from '@fkn/lib/contract'
 
 import { withBackoff } from '../worker/backoff'

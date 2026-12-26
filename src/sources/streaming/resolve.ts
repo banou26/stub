@@ -1,5 +1,7 @@
 import type { Fetch } from './types'
 
+import { AbortSignal } from '@banou/ponyfill/abort-signal'
+
 import { fetch as relay } from '../../utils/fetch'
 import { withDirectFetch } from '../../worker/direct-fetch'
 import { region } from '../justwatch/region'

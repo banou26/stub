@@ -2,6 +2,8 @@ import { bounded, type Destination, type CataloguePage, type TitleRecord, type P
 import type { Media } from '../sources/anilist/types'
 import type { FetchLike } from '../worker/backoff'
 
+import { AbortSignal } from '@banou/ponyfill/abort-signal'
+
 import { site, siteAsks, siteLists, listsBooks } from '../site'
 import { readDisabledSources } from '../sources/disabled-sources'
 import { scheduledEpisodes } from '../sources/anilist/kinds'

@@ -1,6 +1,7 @@
 // The link preview's fetch (src/preview/fetch.ts) has to send the relay the bytes a page's cloud.fetch sends
 // (fkn-client web/src/api/proxy/proxy-fetch.ts:22-116 at ab2bd1eb): the relay keys its cache on the method, the url
 // those headers name, the packed headers and the body, so any other shape would miss every entry pages made.
+import { getEventListeners } from 'node:events'
 import { beforeEach, expect, test, vi } from 'vite-plus/test'
 
 import { DIRECT_FETCH_ORIGINS } from '../../../src/worker/direct-fetch'
@@ -45,6 +46,23 @@ beforeEach(async () => {
     })
   })
   return () => vi.unstubAllGlobals()
+})
+
+test('the relay response stays cancellable when its caller takes over reading the body', async () => {
+  vi.stubGlobal('navigator', { userAgent: 'AppleWebKit/605.1.15' })
+  const caller = new AbortController()
+  let joined: AbortSignal | undefined
+  vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
+    if (input === 'https://fkn.app/v1/relays') return Response.json({ relays: [PRAGUE] })
+    joined = init.signal!
+    return new Response('part')
+  })
+  const response = await preview.fetch('https://example.com/', { signal: caller.signal })
+  expect(getEventListeners(joined!, 'abort').length).toBeGreaterThan(0)
+  preview.stop()
+  expect(joined?.aborted).toBe(true)
+  expect(caller.signal.aborted).toBe(false)
+  await response.body?.cancel()
 })
 
 test('a request reaches the relay as cloud.fetch sends it', async () => {

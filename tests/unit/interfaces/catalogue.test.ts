@@ -1,3 +1,4 @@
+import { getEventListeners } from 'node:events'
 import { readFileSync } from 'node:fs'
 import { afterEach, expect, test, vi } from 'vite-plus/test'
 
@@ -16,6 +17,7 @@ const original = site
 afterEach(() => {
   setSite(original)
   vi.resetAllMocks()
+  vi.unstubAllGlobals()
 })
 
 const signal = new AbortController().signal
@@ -42,6 +44,22 @@ const json = (data: unknown) => Response.json({ data })
 const jwList = (...rows: unknown[]) => json({ popularTitles: { edges: rows.map(node => ({ node })), pageInfo: { hasNextPage: true } } })
 const mockMedia = (Media: unknown) => vi.mocked(browserFetch).mockResolvedValueOnce(json({ Media }))
 const fixture = (file: string) => new Response(readFileSync(new URL(`../../fixtures/${file}`, import.meta.url), 'utf-8'))
+
+test('the catalogue keeps cancellation attached while it reads a response after the headers', async () => {
+  vi.stubGlobal('navigator', { vendor: 'Apple Computer, Inc.' })
+  setSite('anime')
+  const result = json({ anime: { media: [anime] } })
+  let listeners = 0
+  const body = result.json.bind(result)
+  result.json = () => {
+    const request = vi.mocked(browserFetch).mock.calls[0]![1]!.signal!
+    listeners = getEventListeners(request, 'abort').length
+    return body()
+  }
+  vi.mocked(browserFetch).mockResolvedValueOnce(result)
+  await list()
+  expect(listeners).toBeGreaterThan(0)
+})
 
 test('fixed public operations only, with search as a variable, no personal catalogue or session fallback', async () => {
   setSite('stub')

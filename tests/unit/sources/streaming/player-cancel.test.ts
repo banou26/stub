@@ -1,11 +1,13 @@
 import type { Fetch } from '../../../../src/sources/streaming/types'
+import { getEventListeners } from 'node:events'
 import { afterEach, expect, test, vi } from 'vite-plus/test'
 
 import { resolveVideo } from '../../../../src/sources/streaming/resolve'
 
-afterEach(() => { vi.restoreAllMocks() })
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals() })
 
 test.each(['deadline', 'unmount'])('the provider recheck stops on %s', async reason => {
+  vi.stubGlobal('navigator', { vendor: 'Apple Computer, Inc.' })
   const deadline = new AbortController()
   const unmount = new AbortController()
   vi.spyOn(AbortSignal, 'timeout').mockReturnValue(deadline.signal)
@@ -14,6 +16,8 @@ test.each(['deadline', 'unmount'])('the provider recheck stops on %s', async rea
   expect(fetch).toHaveBeenCalledOnce()
   const signal = fetch.mock.calls[0]![1]?.signal
   expect(signal?.aborted).toBe(false)
+  // WebKit can collect a joined signal without a listener once fetch returns the response.
+  expect(getEventListeners(signal!, 'abort').length).toBeGreaterThan(0)
   if (reason === 'deadline') deadline.abort()
   else unmount.abort()
   expect(signal?.aborted).toBe(true)
