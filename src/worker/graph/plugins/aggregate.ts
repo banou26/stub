@@ -57,7 +57,7 @@ import { READING_ORIGINS } from './origins'
 import { ownShift } from './range'
 
 /** The version of 5.1: bumped when a rule below changes, which retracts and recomputes every row. */
-export const AGGREGATE_VERSION = 16
+export const AGGREGATE_VERSION = 17
 
 /** The id every minted cluster carries, so an id is readable as one at a glance in a trace. */
 const ID_PREFIX = 'cl:'
@@ -919,8 +919,9 @@ export const aggregatePlugin: Plugin = {
     // revision may retire its own links without changing another source's rows.
     const currentEdition = (episode: EpisodeRow) => {
       const member = byUri.get(episode.mediaUri)
-      const revision = member?.raw.episodeRevision
-      return !revision || typeof revision !== 'string' || member?.origin !== episode.origin || episode.raw.episodeRevision === revision
+      if (member?.origin !== episode.origin) return true
+      const revision = asText(member.raw.episodeRevision)
+      return revision === null || episode.raw.episodeRevision === revision
     }
     const episodesByMedia = new Map<string, EpisodeRow[]>()
     for (const episode of episodeRows) {
