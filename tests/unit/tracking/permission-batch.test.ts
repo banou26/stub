@@ -129,6 +129,31 @@ describe('the first permission card', () => {
     expect(store.getItem(FIRST_PERMISSIONS_KEY)).toBeNull()
   })
 
+  test('a first app visit can pick up Home approval after an older widget saved Not now', async () => {
+    const store = memory()
+    const previous = JSON.stringify({ started: false, widget: ['anilist', 'mal'], deferred: ['anilist', 'mal'] })
+    store.setItem(FIRST_PERMISSIONS_KEY, previous)
+    const ask = vi.fn(async () => [yes]).mockResolvedValueOnce([no]).mockResolvedValueOnce([no])
+    const load = async () => ({ backend: 'cloud' as const, sites: targets.slice(0, 2) })
+    for (const allowed of [false, true]) {
+      const tile = createFirstPermissions(ask, () => store)
+      tile.start('calendar', load)
+      expect(await tile.before('anilist')).toBe(allowed)
+      expect(await tile.before('mal')).toBe(allowed)
+      expect(store.getItem(FIRST_PERMISSIONS_KEY)).toBe(previous)
+    }
+    const app = createFirstPermissions(ask, () => store)
+    app.start('app', load)
+    expect(await app.before('anilist')).toBe(true)
+    expect(await app.before('mal')).toBe(true)
+    app.defer('mal')
+    const reopened = createFirstPermissions(ask, () => store)
+    reopened.start('app', load)
+    expect(await reopened.before('anilist')).toBe(true)
+    expect(await reopened.before('mal')).toBe(false)
+    expect(ask).toHaveBeenCalledTimes(5)
+  })
+
   test('a tracker connected after Home started keeps a later refusal in that widget alone', async () => {
     const store = memory()
     const app = JSON.stringify({ started: true, deferred: ['cr'] })

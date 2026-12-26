@@ -101,7 +101,9 @@ export const createFirstPermissions = (request: BatchRequester, storage: () => S
   const show = async (kind: 'app' | 'calendar', { backend, sites }: Visit) => {
     const prior = read()
     if (prior.started) return
-    const fresh = sites.filter(site => !prior.widget?.includes(site.id))
+    // Before the app's first visit, an older Calendar may have paused a tracker
+    // that Home has since allowed. Include it in the app's normal opening card.
+    const fresh = sites.filter(({ id }) => !prior.widget?.includes(id) || (backend === 'cloud' && prior.deferred?.includes(id)))
     if (!fresh.length && kind === 'calendar') return
     const ids = fresh.map(site => site.id)
     const deferred = new Set(prior.deferred)
