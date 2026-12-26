@@ -349,6 +349,30 @@ describe('with the FKN extension', () => {
     delete document.documentElement.dataset.fknExtensionOps
   })
 
+  test.each(['attachWindow', 'openWindow'])('%s shows only the synced sign-in on every available Calendar tracker, including after cancel', async operation => {
+    Object.assign(document.documentElement.dataset, { fknExtension: 'true', fknExtensionOps: operation })
+    const trackers = ['anilist', 'mal', 'simkl', 'trakt'] as const
+    const login = Promise.withResolvers<'closed'>()
+    const open = vi.fn(() => login.promise)
+    const sites = { ...fakeSites(), syncSignIn: (site: TrackerSite) => site === 'tapas' ? undefined : open }
+    const { row } = render({ sites, backend: 'extension' })
+    const actions = (site: TrackerSite) => [...row(site).querySelectorAll('.actions > *')].map(item => item.textContent)
+    for (const site of trackers) expect(actions(site), site).toEqual(['Sign in to sync'])
+    expect(actions('tapas')).toEqual(['Sign in'])
+    act(() => {
+      button(row('simkl'), 'Sign in to sync')!.click()
+      expect(open).toHaveBeenCalledOnce()
+    })
+    expect(actions('simkl')).toEqual(['Signing in...'])
+    expect(button(row('simkl'), 'Signing in...')!.disabled).toBe(true)
+    login.resolve('closed')
+    await flush()
+    expect(chip(row('simkl'))).toBe('Not connected')
+    expect(row('simkl').querySelector('[role="status"]')?.textContent).toBe('The sign-in window closed.')
+    expect(actions('simkl')).toEqual(['Sign in to sync'])
+    expect(sites.signIn).not.toHaveBeenCalled()
+  })
+
   test.each(['attachWindow', 'openWindow'])('%s offers both streaming sign-ins without a cloud sign-out', async operation => {
     Object.assign(document.documentElement.dataset, { fknExtension: 'true', fknExtensionOps: operation })
     viewerIn('America/Toronto')
@@ -650,7 +674,7 @@ describe('a connected tracking site whose session stub learned is signed out', (
     }
     const { row } = render({ status, sites, backend: 'extension' })
     expect(chip(row('anilist'))).toBeUndefined()
-    expect(labels(row('anilist'))).toEqual(['Sign in'])
+    expect(labels(row('anilist'))).toEqual(['Sign in to sync'])
     await act(async () => { statuses.record('anilist', 'signed-in', NOW) })
     expect(labels(row('anilist'))).toEqual(['Sign out'])
     expect(chip(row('anilist'))).toBe('Signed in')
@@ -679,13 +703,30 @@ describe('a connected tracking site whose session stub learned is signed out', (
     expect(sites.signOut).not.toHaveBeenCalled()
   })
 
-  test('the browser still offers Connect and only adds a second action when it opens a different window', () => {
+  test.each(['extension', 'cloud'] as const)('the %s offers one synced action when available and a local fallback otherwise', async backend => {
     const open = vi.fn(async () => 'closed' as const)
     const sites = { ...fakeSites(), syncSignIn: (site: TrackerSite) => site === 'anilist' ? open : undefined }
-    expect(labels(render({ sites, backend: 'extension' }).row('anilist'))).toEqual(['Connect', 'Sign in to sync'])
-    expect(labels(render({ sites, backend: 'cloud' }).row('anilist'))).toEqual(['Sign in'])
-    expect(labels(render({ sites: { ...sites, usesAccount: () => true }, backend: 'extension' }).row('anilist'))).toEqual(['Sign in'])
+    const { row } = render({ sites, backend })
+    expect(labels(row('anilist'))).toEqual(['Sign in to sync'])
+    expect(labels(row('mal'))).toEqual([backend === 'extension' ? 'Connect' : 'Sign in'])
     expect(open).not.toHaveBeenCalled()
+    await act(async () => { button(row('anilist'), 'Sign in to sync')!.click() })
+    expect(open).toHaveBeenCalledOnce()
+    expect(sites.signIn).not.toHaveBeenCalled()
+  })
+
+  test('an expired local session offers the FKN window instead of a second link to the tracker', async () => {
+    const { status, statuses } = fakeStatus()
+    statuses.record('simkl', 'signed-out', NOW)
+    const open = vi.fn(async () => 'unsupported' as const)
+    const sites = { ...fakeSites(['simkl']), syncSignIn: (site: TrackerSite) => site === 'simkl' ? open : undefined }
+    const { row } = render({ sites, backend: 'extension', status })
+    expect(row('simkl').querySelector('.actions a')).toBeNull()
+    await act(async () => { button(row('simkl'), 'Sign in to sync')!.click() })
+    await flush()
+    expect(open).toHaveBeenCalledOnce()
+    expect(row('simkl').textContent).toContain('The sign-in window failed')
+    expect(labels(row('simkl'))).toEqual(['Sign in to sync'])
   })
 
   test('a local AniList card picks up the sync action when FKN finishes checking the account', () => {
@@ -729,13 +770,41 @@ describe('a connected tracking site whose session stub learned is signed out', (
     expect(sites.signIn).toHaveBeenCalledExactlyOnceWith('anilist')
   })
 
+  test('a tracker that becomes syncable while Settings is open replaces the local sign-in', async () => {
+    let ready = false
+    let refresh!: () => void
+    const open = vi.fn(async () => 'blocked' as const)
+    const sites: AccountsProps['sites'] = {
+      ...fakeSites(),
+      syncSignIn: site => site === 'simkl' && ready ? open : undefined,
+      watchSignInChoice: (site, listener) => {
+        if (site === 'simkl') refresh = listener
+        return undefined
+      },
+    }
+    const { row } = render({ sites })
+    expect(labels(row('simkl'))).toEqual(['Sign in'])
+    ready = true
+    act(refresh)
+    expect(labels(row('simkl'))).toEqual(['Sign in to sync'])
+    await act(async () => { button(row('simkl'), 'Sign in to sync')!.click() })
+    await flush()
+    expect(open).toHaveBeenCalledOnce()
+    expect(labels(row('simkl'))).toEqual(['Sign in to sync'])
+    expect(row('simkl').textContent).toContain('The browser blocked the sign-in window.')
+    ready = false
+    act(refresh)
+    expect(labels(row('simkl'))).toEqual(['Sign in'])
+    expect(sites.signIn).not.toHaveBeenCalled()
+  })
+
   test('an expired FKN sign-in opens the tracker window even on a browser with the extension', async () => {
     const { status, statuses } = fakeStatus()
     statuses.record('anilist', 'signed-out', NOW)
     const sites = { ...fakeSites(['anilist']), usesAccount: (site: TrackerSite) => site === 'anilist' }
     const { row } = render({ status, sites, backend: 'extension' })
-    expect(labels(row('anilist'))).toEqual(['Sign in'])
-    await act(async () => { button(row('anilist'), 'Sign in')!.click() })
+    expect(labels(row('anilist'))).toEqual(['Sign in to sync'])
+    await act(async () => { button(row('anilist'), 'Sign in to sync')!.click() })
     expect(sites.signIn).toHaveBeenCalledWith('anilist')
   })
 

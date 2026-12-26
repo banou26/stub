@@ -391,7 +391,7 @@ const connectAccountTracker = async (site: CalendarTracker): Promise<WindowSignI
 
 /** Open the tracker window in the click handler. Only a confirmed viewer can add a tracker name. */
 const signInToTracker = (site: CalendarTracker): Promise<WindowSignIn> => {
-  const account = links.ready() && (!isExtensionExposed() || usesAccountSession(site))
+  const account = links.ready()
   if (!account && site === 'trakt') rotateTraktSessionGen()
   return (account
     ? connectAccountTracker(site)
@@ -433,14 +433,13 @@ for (const site of CALENDAR_TRACKERS) pendingSignIns[site] = undefined
 export const trackerSignInChoices = {
   read: () => links.choosing() ? pendingSignIns : trackerSignIns,
   watch: links.watchChoice,
-  // Existing browser and shared sign-ins stay local. A separate click opens
-  // the tracker's own sign-in for FKN without disconnecting first.
+  // Keep an existing local connection until the account window confirms a viewer.
   sync: (site: TrackerSite) => {
     if (!isCalendarTracker(site) || !links.ready() || turnedOff(site) || usesAccountSession(site)) return
     const account = links.signal
     return async (): Promise<WindowSignIn> => {
       if (account.aborted || turnedOff(site) || usesAccountSession(site)) return 'closed'
-      return connectAccountTracker(site).then(rememberSignIn(siteStatuses, site))
+      return signInToTracker(site)
     }
   },
 }

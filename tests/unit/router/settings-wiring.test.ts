@@ -147,7 +147,7 @@ test("Crunchyroll's check asks on the backend the page runs on, through FKN, and
 })
 
 
-test.each(['anilist', 'mal', 'simkl', 'trakt'] as const)('the separate sync action for %s comes from the current sign-in choices', site => {
+test.each(['anilist', 'mal', 'simkl', 'trakt'] as const)('the sync action for %s comes from the current sign-in choices', site => {
   const open = vi.fn()
   calls.sync.mockReturnValueOnce(open)
   expect(sites.syncSignIn?.(site)).toBe(open)

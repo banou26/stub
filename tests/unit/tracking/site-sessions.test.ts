@@ -899,14 +899,17 @@ describe('FKN-managed tracker sign-ins', () => {
     })
   }
 
-  test('closing the login window or using the native extension never adds a tracker to the account', async () => {
-    const { signInToAniList, signInToMyAnimeList, storage } = await trial()
-    attach.mockResolvedValueOnce(closedWindow().login)
-    expect(await signInToAniList()).toBe('closed')
-    extension.exposed = true
-    attach.mockResolvedValueOnce(closedWindow().login)
-    await signInToMyAnimeList()
-    expect(attach).toHaveBeenLastCalledWith(expect.objectContaining({ cookies: 'native' }))
+  test.each([false, true])('a title opens a synced window for each tracker when FKN is ready, including with the extension (%s)', async exposed => {
+    extension.exposed = exposed
+    const { trackerSignInChoices, storage } = await trial()
+    for (const site of ['anilist', 'mal', 'simkl', 'trakt']) {
+      attach.mockResolvedValueOnce(closedWindow().login)
+      const attempt = trackerSignInChoices.read()[site]!()
+      expect(attach).toHaveBeenLastCalledWith(expect.objectContaining({ cookies: 'synced', window: expect.any(Object) }))
+      expect(await attempt).toBe('closed')
+    }
+    expect(attach).toHaveBeenCalledTimes(4)
+    expect(stored.has('stub.sessions')).toBe(false)
     expect(storage.write).not.toHaveBeenCalled()
   })
 

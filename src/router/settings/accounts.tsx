@@ -40,7 +40,7 @@ export type AccountsProps = {
     usesAccount?: (site: TrackerSite) => boolean
     /** Settle the sign-in choice and check a restored viewer, if needed. */
     checkAccount?: (site: TrackerSite) => Promise<void> | undefined
-    /** A separate window when the regular action uses a local sign-in. */
+    /** The account sign-in to offer in place of a local login, including for an existing local viewer. */
     syncSignIn?: (site: TrackerSite) => (() => Promise<WindowSignIn>) | undefined
     /** A change of available actions alone must not invalidate a review or an import. */
     watchSignInChoice?: (site: TrackerSite, listener: () => void) => (() => void) | undefined
@@ -98,9 +98,11 @@ const disconnectLabels = (intl: IntlShape, name: string) => ({
 })
 
 const openLabel = (intl: IntlShape, host: string) => intl.formatMessage({ id: 'Open {host}', defaultMessage: 'Open {host}' }, { host })
-const signInLabel = (intl: IntlShape, busy: boolean) => busy
+const signInLabel = (intl: IntlShape, busy: boolean, sync = false) => busy
   ? intl.formatMessage({ id: 'Signing in...', defaultMessage: 'Signing in...' })
-  : intl.formatMessage({ id: 'Sign in', defaultMessage: 'Sign in' })
+  : sync
+    ? intl.formatMessage({ id: 'Sign in to sync', defaultMessage: 'Sign in to sync' })
+    : intl.formatMessage({ id: 'Sign in', defaultMessage: 'Sign in' })
 const signedOutNote = (intl: IntlShape) => intl.formatMessage({ id: 'Signed out.', defaultMessage: 'Signed out.' })
 
 /** The site's remembered state, read again whenever stub records a new one. */
@@ -257,7 +259,8 @@ const Tracker = ({ site, name, host, heading, backend, sites, status, canConnect
   const connection = () => ({ connected: sites.isConnected(site), managed: sites.usesAccount?.(site) ?? false })
   const [{ connected, managed }, setConnection] = useState(connection)
   const cloudSession = managed || backend === 'cloud'
-  const opensWindow = cloudSession || (backend === 'extension' && hasNativeWindow())
+  const sync = canConnect && !managed ? sites.syncSignIn?.(site) : undefined
+  const opensWindow = !!sync || cloudSession || (backend === 'extension' && hasNativeWindow())
   const [checking, setChecking] = useState<Promise<void>>()
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState<Note>()
@@ -265,7 +268,7 @@ const Tracker = ({ site, name, host, heading, backend, sites, status, canConnect
   const remembered = useSiteStatus(status, site)
   // Older versions also stored a connection when a cloud login was canceled.
   const signedIn = connected && (cloudSession ? remembered?.state === 'signed-in' : remembered?.state !== 'signed-out')
-  const sync = canConnect && !managed && (signedIn || backend === 'extension') ? sites.syncSignIn?.(site) : undefined
+  const showSignOut = !busy && (signedIn || (connected && !canConnect))
 
   useLayoutEffect(() => {
     const refresh = () => {
@@ -288,7 +291,8 @@ const Tracker = ({ site, name, host, heading, backend, sites, status, canConnect
     if (mounted.current) setConnection(connection())
   }
 
-  const signIn = (signingIn: Promise<WindowSignIn>) => {
+  const signIn = () => {
+    const signingIn = sync ? sync() : sites.signIn(site)
     setBusy(true)
     setNote(undefined)
     signingIn
@@ -324,20 +328,18 @@ const Tracker = ({ site, name, host, heading, backend, sites, status, canConnect
       {backend
         ? (
           <div className="actions">
-            {!busy && (signedIn || (connected && !canConnect))
-              ? <ConfirmAction {...cloudSession ? signOutLabels(intl, name, managed) : disconnectLabels(intl, name)} home={heading} onConfirm={() => signOut(backend)}/>
-              : !busy && !opensWindow && connected
+            {showSignOut && (
+              <ConfirmAction {...cloudSession ? signOutLabels(intl, name, managed) : disconnectLabels(intl, name)} home={heading} onConfirm={() => signOut(backend)}/>
+            )}
+            {(!showSignOut || sync) && (
+              !busy && !opensWindow && connected
                 ? <a className="link" href={`https://${host}`} target="_blank" rel="noreferrer">{openLabel(intl, host)}</a>
                 : (
-                  <button type="button" disabled={busy || !!checking || !canConnect} aria-busy={busy || checking ? 'true' : undefined} onClick={() => signIn(sites.signIn(site))}>
+                  <button type="button" className={sync ? 'sync' : undefined} disabled={busy || !!checking || !canConnect} aria-busy={busy || checking ? 'true' : undefined} onClick={signIn}>
                     {busy || checking ? <LoaderCircle size={14} className="spin" aria-hidden="true"/> : undefined}
-                    {busy || opensWindow ? signInLabel(intl, busy) : intl.formatMessage({ id: 'Connect', defaultMessage: 'Connect' })}
+                    {busy || opensWindow ? signInLabel(intl, busy, managed || !!sync) : intl.formatMessage({ id: 'Connect', defaultMessage: 'Connect' })}
                   </button>
-                )}
-            {sync && !busy && (
-              <button type="button" className="sync" disabled={!!checking} onClick={() => signIn(sync())}>
-                {intl.formatMessage({ id: 'Sign in to sync', defaultMessage: 'Sign in to sync' })}
-              </button>
+                )
             )}
           </div>
         )
