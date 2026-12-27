@@ -120,7 +120,7 @@ const areaDrawn = async (page: Page, width: number) => {
   await page.goto(`${origin}/title/${SEQUEL}`)
   for (const list of lists) await expect(page.locator(`${list} nav`)).toBeVisible({ timeout: 30_000 })
   await expect(page.locator('footer')).toBeVisible()
-  await read('the title page', { text: ['footer a'], labels: ['footer .version', 'footer .source', ...lists.flatMap(list => [`${list} nav`, `${list} nav button`])] })
+  await read('the title page', { text: ['footer a'], labels: ['footer .version', 'footer .end a', ...lists.flatMap(list => [`${list} nav`, `${list} nav button`])] })
   for (const list of lists) await page.locator(`${list} nav button`).last().click()
   await read('a page picked', { hidden: lists.map(list => `${list} nav [role="status"]`) })
 
@@ -167,18 +167,24 @@ const WHITE_ON_BLACK = (alpha: number, under: number) => {
   return (luminance(over) + 0.05) / (luminance(under) + 0.05)
 }
 
-// The footer's height with the link and with it taken out, the second being main's footer
+// Both marks travel with the version. Neither should make the row taller.
 const footerWithAndWithout = (page: Page) => page.locator('footer').evaluate(footer => {
   const link = footer.querySelector<HTMLElement>('.source')!
+  const discord = footer.querySelector<HTMLElement>('.discord')!
   const version = footer.querySelector('.version')!.getBoundingClientRect()
   const mark = link.querySelector('svg')!.getBoundingClientRect()
   const height = footer.getBoundingClientRect().height
-  link.style.display = 'none'
+  const boxes = [...footer.querySelectorAll('a')].map(anchor => anchor.getBoundingClientRect())
+  const separate = boxes.every((box, index) => boxes.slice(index + 1).every(other =>
+    box.right <= other.left || other.right <= box.left || box.bottom <= other.top || other.bottom <= box.top,
+  ))
+  link.style.display = discord.style.display = 'none'
   const without = footer.getBoundingClientRect().height
-  link.style.display = ''
+  link.style.display = discord.style.display = ''
   return {
     after: mark.left >= version.right,
     level: Math.abs((mark.top + mark.bottom) / 2 - (version.top + version.bottom) / 2) < 2,
+    separate,
     height,
     without,
   }
@@ -226,6 +232,10 @@ test('the footer ends with GitHub\'s mark after the version, a link to stub\'s c
 
   await page.locator('footer').getByRole('link', { name: 'Privacy', exact: true }).focus()
   await page.keyboard.press('Tab')
+  const invite = page.locator('footer').getByRole('link', { name: 'Stub feedback on Discord', exact: true })
+  await expect(invite).toBeFocused()
+  await expect(invite).toHaveCSS('outline-style', 'solid')
+  await page.keyboard.press('Tab')
   await expect(source).toBeFocused()
   const ring = await source.evaluate(link => ({ visible: link.matches(':focus-visible'), outline: getComputedStyle(link).outline }))
   expect(ring).toEqual({ visible: true, outline: 'rgba(255, 255, 255, 0.8) solid 2px' })
@@ -234,6 +244,43 @@ test('the footer ends with GitHub\'s mark after the version, a link to stub\'s c
     await page.goto(`${origin}${path}`)
     await expect(page.locator('footer').getByRole('link', { name: 'Source code', exact: true }), path).toHaveAttribute('href', repository!, { timeout: 30_000 })
   }
+})
+
+test('the Discord invite has its own target and opens only on activation', async ({ page, context }) => {
+  const requests: string[] = []
+  context.on('request', request => {
+    if (new URL(request.url()).hostname === 'discord.gg') requests.push(request.url())
+  })
+  await context.route('https://discord.gg/**', route => route.fulfill({ contentType: 'text/html', body: '<title>Community</title>' }))
+  await drawMontserrat(page)
+  await page.goto(`${origin}/privacy`)
+  const footer = page.locator('footer')
+  const invite = footer.getByRole('link', { name: 'Stub feedback on Discord', exact: true })
+  await expect(invite).toHaveAttribute('href', 'https://discord.gg/ng6MtBRjUV', { timeout: 30_000 })
+  for (const width of [1440, 390, 360, 320]) {
+    await page.setViewportSize({ width, height: 844 })
+    await invite.scrollIntoViewIfNeeded()
+    const boxes = await footer.locator('.end a').evaluateAll(links => links.map(link => {
+      const { left, right, width, height, top } = link.getBoundingClientRect()
+      return { left, right, width, height, top }
+    }))
+    expect(boxes).toHaveLength(2)
+    const [first, last] = boxes
+    expect(first!.right).toBeLessThanOrEqual(last!.left)
+    expect(first!.top).toBeCloseTo(last!.top, 0)
+    for (const box of boxes) {
+      expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(width > 768 ? 26 : 44)
+      expect(box.left).toBeGreaterThanOrEqual(0)
+      expect(box.right).toBeLessThanOrEqual(width)
+    }
+  }
+  await invite.focus()
+  expect(requests).toEqual([])
+  const [opened] = await Promise.all([context.waitForEvent('page'), page.keyboard.press('Enter')])
+  await expect(opened).toHaveTitle('Community')
+  expect(requests).toEqual(['https://discord.gg/ng6MtBRjUV'])
+  expect(await opened.evaluate(() => !window.opener && !document.referrer)).toBe(true)
+  await opened.close()
 })
 
 test('the footer\'s mark stays on the version\'s line, the footer as tall as without it at 360 px in English and 390 in Russian and the pseudo-language, the two wrapping together where the row has no room', async ({ page }) => {
@@ -250,8 +297,9 @@ test('the footer\'s mark stays on the version\'s line, the footer as tall as wit
     await page.reload()
     await expect(page.locator('html')).toHaveAttribute('lang', language)
     await expect(page.locator('footer .source')).toBeVisible({ timeout: 30_000 })
-    const { after, level, height, without } = await footerWithAndWithout(page)
+    const { after, level, height, without, separate } = await footerWithAndWithout(page)
     expect({ after, level }, `${language} at ${width} px: on the version's line`).toEqual({ after: true, level: true })
+    expect(separate, `${language} at ${width} px: all footer links have separate targets`).toBe(true)
     if (asTall) expect(height, `${language} at ${width} px: the footer's height`).toBe(without)
   }
 })

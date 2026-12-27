@@ -24,13 +24,19 @@ const show = (vnode: preact.ComponentChild) => {
   return host
 }
 
-test('the footer links Legal and Privacy, names its version and commit, and links its source code', () => {
+test('the footer links Legal and Privacy, names its version and commit, and links Stub feedback and source code', () => {
   // vite.config.ts defines both for a build, and vitest.config.ts neither
   vi.stubGlobal('__STUB_VERSION__', '0.0.62')
   vi.stubGlobal('__STUB_COMMIT__', 'abc1234')
   const host = show(<Router hook={memoryLocation({ path: '/' }).hook}><Footer/></Router>)
   expect([...host.querySelectorAll('footer a')].map(link => link.textContent || link.getAttribute('aria-label')))
-    .toEqual(['stub', 'Legal', 'Privacy', 'Source code'])
+    .toEqual(['stub', 'Legal', 'Privacy', 'Stub feedback on Discord', 'Source code'])
+  const invite = host.querySelector('footer a.discord')
+  expect(invite?.getAttribute('href')).toBe('https://discord.gg/ng6MtBRjUV')
+  expect(invite?.getAttribute('title')).toBe('Stub feedback on Discord')
+  expect(invite?.getAttribute('rel')).toBe('noreferrer noopener')
+  expect(invite?.getAttribute('target')).toBe('_blank')
+  expect(invite?.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true')
   expect(host.querySelector('footer a.source')?.getAttribute('title')).toBe('Source code')
   const version = host.querySelector('.version')!
   expect([version.textContent, version.getAttribute('title')]).toEqual(['v0.0.62 abc1234', 'stub v0.0.62, commit abc1234'])

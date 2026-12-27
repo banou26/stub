@@ -662,6 +662,7 @@
   "Sticker": "스티커",
   "Stop notifications": "알림 끄기",
   "Storage unavailable. Try a regular tab.": "저장소를 사용할 수 없습니다. 일반 탭에서 다시 시도하세요.",
+  "Stub feedback on Discord": "Discord에서 Stub 의견 보내기",
   "Stub: some changes have not reached your FKN account yet.": "Stub: 일부 변경 사항이 아직 FKN 계정에 전달되지 않았어요.",
   "Stub: your FKN account's list is locked on this device": "Stub: FKN 계정의 목록이 이 기기에서 잠겨 있어요",
   "Stub: {count, plural, one {{count} entry} other {{count} entries}} saved on this device before you signed in": "Stub: 로그인하기 전에 이 기기에 {count, plural, other {항목 {count}개}}를 저장했어요",
