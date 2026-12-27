@@ -37,6 +37,7 @@ const test = base.extend<object, { app: void }>({
     const dir = mkdtempSync(join(tmpdir(), 'stub-read-'))
     const plugins = join(ROOT, 'src', 'plugins')
     const fetch = join(ROOT, 'src', 'utils', 'fetch')
+    const readerPage = join(ROOT, 'src', 'router', 'read', 'index.tsx')
     const sessions = join(ROOT, 'src', 'tracking', 'session-frames')
     const siteSessions = join(ROOT, 'src', 'tracking', 'site-sessions.ts')
     const loginWindow = join(ROOT, 'src', 'sources', 'login-window')
@@ -54,6 +55,7 @@ const test = base.extend<object, { app: void }>({
           const path = importer && resolve(dirname(importer), source)
           return path === plugins ? join(ROOT, 'tests', 'fake-plugins.ts')
             : path === fetch ? join(ROOT, 'tests', 'read-continue-fetch.ts')
+            : source === '../../worker' && importer === readerPage ? join(ROOT, 'tests', 'read-page-chapters.ts')
             // site-sessions.ts's frames alone: the page function the fake runs reads the real module's names
             : path === sessions && importer === siteSessions ? join(ROOT, 'tests', 'read-page-sessions.ts')
             : path === loginWindow ? join(ROOT, 'tests', 'read-page-window.ts')
@@ -888,6 +890,36 @@ test('after Next by a click a wheel down with the mouse still on Next keeps the 
   await expect(boxes(page)).toHaveCount(146, { timeout: 30_000 })
   await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
   await wheelDown('after it, the mouse still on Next')
+})
+
+test('a read ahead that finishes on the next chapter’s first draw fills its strip without another request', async ({ page }) => {
+  await madeChapter312(page)
+  await openChapter(page, EN_312, 30)
+  await page.evaluate(next => {
+    Object.assign(window, {
+      holdReadAhead: async (uri: string) => {
+        if (uri !== next) return
+        const root = document.documentElement
+        root.dataset.ahead = 'held'
+        await new Promise<void>(resolve => {
+          const observer = new MutationObserver(() => {
+            if (!location.pathname.endsWith('/' + next) || !document.querySelector('.waiting')) return
+            observer.disconnect()
+            root.dataset.ahead = 'delivered'
+            resolve()
+          })
+          observer.observe(document.body, { childList: true, subtree: true })
+        })
+      },
+    })
+  }, EN_313)
+  await readTo(page, 95)
+  await expect(page.locator('html')).toHaveAttribute('data-ahead', 'held')
+  await page.locator('.end .card').click()
+  await expect(page).toHaveURL(reader(EN_313))
+  await expect(page.locator('html')).toHaveAttribute('data-ahead', 'delivered')
+  await expect(boxes(page)).toHaveCount(146)
+  expect((await relayed(page)).filter(url => url.includes('episode_no=315'))).toHaveLength(2)
 })
 
 test('the next chapter\'s card clicked, a wheel down with the mouse now over that chapter\'s picture hides the bars', async ({ page }) => {

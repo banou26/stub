@@ -1121,7 +1121,13 @@ const Chapter = () => {
       navigate(getRoutePath(Route.READ, { bookUri: params.bookUri, chapterUri: replacement }), { replace: true })
       return
     }
-    if (off || kept.has(chapterUri)) return
+    if (off) return
+    const cached = kept.get(chapterUri)
+    if (cached) {
+      // Read-ahead can finish between the first render and this effect. Updating the map alone leaves the strip waiting.
+      if (!known) setAnswer({ uri: chapterUri, shown: cached })
+      return
+    }
     let left = false
     void (async () => {
       for (const [index, pause] of [0, ...RETRIES.chapter].entries()) {
