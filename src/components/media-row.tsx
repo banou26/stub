@@ -43,7 +43,13 @@ const style = css`
   }
 
   .heading { min-width: 0; }
-  .headline { display: flex; align-items: center; gap: 0.8rem; }
+  .heading:has([data-friends]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 0.8rem;
+    .kind, .chips { grid-column: 1 / -1; }
+  }
 
   .title {
     font-size: 1.6rem;
@@ -121,10 +127,8 @@ const MediaRow = ({ media, to }: { media: ListedMedia, to: Path }) => {
     <Link to={to} css={style} style={accentVars(accent)}>
       <div className="cover" style={coverUrl ? { backgroundImage: `url(${coverUrl})` } : undefined}/>
       <div className="heading">
-        <div className="headline">
-          <div className="title">{media.titles?.at(0)?.title}</div>
-          <MediaFriends uri={media.uri} medium={bookCategoryOf(media.type) ? 'BOOK' : 'VIDEO'} view="compact"/>
-        </div>
+        <div className="title">{media.titles?.at(0)?.title}</div>
+        <MediaFriends uri={media.uri} medium={bookCategoryOf(media.type) ? 'BOOK' : 'VIDEO'} view="compact"/>
         {kind ? <div className="kind">{kind}</div> : undefined}
         <MediaCategories genres={media.genres?.slice(0, 5)}/>
       </div>

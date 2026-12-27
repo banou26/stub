@@ -47,7 +47,7 @@ const open = async (page: Page) => {
   await page.route('**/*', route => route.abort())
   await page.route(`${ORIGIN}/**`, route => {
     const { pathname } = new URL(route.request().url())
-    return pathname === '/page.js'
+    return pathname === '/page.js' || pathname.startsWith('/assets/')
       ? route.fulfill({ path: join(dir, pathname) })
       : route.fulfill({ contentType: 'text/html', body: PAGE })
   })

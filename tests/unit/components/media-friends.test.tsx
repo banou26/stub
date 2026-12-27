@@ -68,6 +68,8 @@ test('poster, card and row count the same friend without naming them or fetching
     expect(counts()).toEqual([])
     await act(async () => { service.set(['anilist.co']) })
     await vi.waitFor(() => expect(counts()).toEqual(['1 friend', '1 friend', '1 friend']))
+    expect(host.querySelector('.heading > .title')?.textContent).toBe('Example')
+    expect(host.querySelector('.heading > [data-friends]')?.getAttribute('aria-label')).toBe('1 friend')
     expect(host.textContent).not.toContain('Mika')
     expect(service.social.friendLinks).toHaveBeenCalledOnce()
     expect(fetch).toHaveBeenCalledTimes(2)
