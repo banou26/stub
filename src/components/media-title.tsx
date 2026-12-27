@@ -1,6 +1,7 @@
 import type { Media } from '../generated/schema/types.generated'
 import type { CoverOwner } from '../utils/use-cover-url'
-import type { Ref } from 'react'
+import type { AllCSSProperties } from 'preact'
+import type { HTMLAttributes, ReactNode, Ref } from 'react'
 import type { Path } from 'wouter'
 
 import { css } from '@emotion/react'
@@ -134,8 +135,18 @@ const style = css`
 }
 `
 
+type Props = Omit<HTMLAttributes<HTMLDivElement>, 'style'> & {
+  ref?: Ref<HTMLDivElement>
+  style?: AllCSSProperties
+  media: Pick<Media, 'titles' | 'covers'> & CoverOwner & { type?: string | null }
+  to: Path
+  ellipsis?: boolean
+  standIn?: boolean
+  kind?: ReactNode
+}
+
 /** A cover card with its title over the picture, and `kind`, when given, as a line of its own under the title. */
-const MediaTitle = ({ media, to, ellipsis = true, standIn = false, kind, children, ...rest }: React.ButtonHTMLAttributes<HTMLDivElement> & { ref?: Ref<HTMLDivElement>, media: Pick<Media, 'titles' | 'covers'> & CoverOwner & { type?: string | null }, to: Path, ellipsis?: boolean, standIn?: boolean, kind?: React.ReactNode }) => {
+const MediaTitle = ({ media, to, ellipsis = true, standIn = false, kind, children, ...rest }: Props) => {
   const title = media.titles?.at(0)?.title
   const coverUrl = useCoverUrl(media.covers, media, { standIn, box: CARD_BOX })
 
@@ -144,7 +155,7 @@ const MediaTitle = ({ media, to, ellipsis = true, standIn = false, kind, childre
       {...rest}
       css={style}
       className={`card category-item${ellipsis ? '' : ' full-title'}${kind ? ' kinded' : ''}`}
-      style={{ ...(typeof rest.style === 'object' ? rest.style : undefined), backgroundImage: coverUrl && `url(${coverUrl})` }}
+      style={{ ...rest.style, backgroundImage: coverUrl && `url(${coverUrl})` }}
     >
       <Link
         tabIndex={-1}
