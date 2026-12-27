@@ -847,6 +847,7 @@
   "you#the viewer, among the party": "anda",
   "{control}, {member}#a grant's cell: the control, then whose it is": "{control}, {member}",
   "{count, plural, one {# change imported} other {# changes imported}}": "{count, plural, other {# perubahan diimport}}",
+  "{count, plural, one {# friend} other {# friends}}": "{count, plural, other {# rakan}}",
   "{count, plural, one {# user} other {# users}}": "{count, plural, other {# pengguna}}",
   "{count, plural, one {All {count} on} other {All {count} on}}": "{count, plural, =1 {{count} hidup} other {Kesemua {count} hidup}}",
   "{count, plural, one {{count} Chapter} other {{count} Chapters}}": "{count, plural, other {{count} Bab}}",

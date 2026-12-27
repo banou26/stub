@@ -7,6 +7,8 @@ import { act } from 'preact/test-utils'
 import { Router } from 'wouter'
 import { memoryLocation } from 'wouter/memory-location'
 
+vi.mock('lucide-react', () => ({ Users: () => null }))
+
 const { default: MediaTitle } = await import('../../../src/components/media-title')
 
 // linkedom has no Image, which the cover probe (utils/use-cover-url.ts) loads each cover with; this

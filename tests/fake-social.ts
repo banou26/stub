@@ -76,16 +76,24 @@ export const connect = async () => {
         const every = setInterval(look, WATCH_MS)
         return async () => clearInterval(every)
       },
-      ask: async ({ posts, activity }: Want) => changed(access => {
+      friendLinks: async () => {
+        const access = read()
+        return access?.ready && access.friendLinks?.includes('anilist.co')
+          ? { ok: true, friends: [{ name: 'lex', displayName: 'Lex', links: ['https://anilist.co/user/lex/animelist'] }] }
+          : { ok: false, reason: 'not-allowed' }
+      },
+      ask: async ({ posts, activity, friendLinks }: Want) => changed(access => {
         const asked = new Set(access.asked)
         if (posts) asked.delete('posts')
         if (activity && !access.activity) asked.add('activity')
+        if (friendLinks?.length) asked.add('friendLinks')
         return { ...access, ...posts ? { posts } : {}, asked: [...asked] }
       }),
       stop: async (what: Capability[]) => changed(access => ({
         ...access,
         ...what.includes('posts') ? { posts: [] } : {},
         ...what.includes('activity') ? { activity: false } : {},
+        ...what.includes('friendLinks') ? { friendLinks: [] } : {},
         asked: access.asked.filter(one => !what.includes(one)),
       })),
       post: async () => ({ ok: true, id: 'spec' }),

@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { build } from 'vite-plus'
 
 import { drawMontserrat } from './montserrat'
+import { NO_SOCIAL_ACCESS } from './social-access'
 
 // Where a home row's cards sit needs layout, which linkedom does not have. So this builds
 // tests/media-section.tsx with the app's JSX setup and measures the real row, empty and filled.
@@ -33,7 +34,11 @@ test.beforeAll(async () => {
     root: ROOT,
     publicDir: false,
     logLevel: 'error',
-    plugins: [preact({ jsxImportSource: '@emotion/react' })],
+    plugins: [preact({ jsxImportSource: '@emotion/react' }), {
+      name: 'spec-fake-social',
+      enforce: 'pre',
+      resolveId: (source, importer) => source === '@fkn/lib/packages' && importer?.includes('/@banou/social/') ? join(ROOT, 'tests/fake-social.ts') : undefined,
+    }],
     build: { outDir: dir, rollupOptions: { input: join(ROOT, 'tests/media-section.tsx'), output: { entryFileNames: 'page.js' } } },
   })
 })
@@ -117,6 +122,45 @@ const hover = async (page: Page, index: number) => {
   await page.mouse.move(x + width / 2, y + height / 2, { steps: 4 })
   await page.mouse.move(x + width / 2 + 10, y + height / 2 + 10, { steps: 4 })
 }
+
+test('Home shows a count on the poster and a name in the preview only with profile access', async ({ page }) => {
+  const reads: string[] = []
+  await page.route('https://graphql.anilist.co/**', route => {
+    const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type', 'access-control-allow-methods': 'POST, OPTIONS' }
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers })
+    const { variables } = route.request().postDataJSON()
+    reads.push(variables.name + '/' + variables.type)
+    const lists = [{ entries: [{ mediaId: 1, status: 'COMPLETED' }] }]
+    return route.fulfill({ headers, json: { data: { MediaListCollection: { lists } } } })
+  })
+  await page.goto(ORIGIN)
+  await page.waitForFunction(() => 'draw' in window)
+  const allow = (on: boolean) => page.evaluate(value => localStorage.setItem('spec.social', JSON.stringify(value)),
+    { ...NO_SOCIAL_ACCESS, friends: true, friendLinks: on ? ['anilist.co'] : [] })
+  await allow(false)
+  await draw(page, 4, true)
+  const card = page.locator('.category-item').nth(1)
+  const count = card.getByRole('img', { name: '1 friend', exact: true })
+  await expect(card).toBeVisible()
+  await expect(page.locator('[data-friends]')).toHaveCount(0)
+  expect(reads).toEqual([])
+  await allow(true)
+  await expect(count).toBeVisible()
+  await expect(page.locator('[data-friends]')).toHaveCount(1)
+  await expect(card).not.toContainText('Lex')
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 850 })
+    await expect(card).toHaveCSS('width', width === 390 ? '150px' : '250px')
+    await expect(count).toBeInViewport({ ratio: 1 })
+    const tag = (await card.locator('.kind-tag').boundingBox())!
+    expect((await count.boundingBox())!.y).toBeGreaterThanOrEqual(tag.y + tag.height)
+  }
+  await hover(page, 1)
+  await expect(page.locator('[data-friends="preview"]')).toContainText('Lex')
+  await allow(false)
+  await expect(page.locator('[data-friends]')).toHaveCount(0)
+  expect(reads).toEqual(['lex/ANIME'])
+})
 
 test('a home card\'s hover card tags it as the card does, its lines where an untagged one has them', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })

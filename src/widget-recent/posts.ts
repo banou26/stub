@@ -1,12 +1,9 @@
-import type { Post } from '@banou/social'
+import type { WidgetPost } from '@banou/social'
 
 import { linkedTitle, stubLink } from '../widget-picks/data'
 
-/** A Stub post Social has already selected for the visitor to this profile. */
-export type VisiblePost = Post & { at: number }
-
 /** The latest visible update for one title. Older completions may lack a medium. */
-export type RecentTitle = Pick<VisiblePost, 'at' | 'title' | 'detail' | 'link' | 'image'> & {
+export type RecentTitle = Pick<WidgetPost, 'at' | 'title' | 'detail' | 'link' | 'image'> & {
   completed: boolean
   medium?: 'watched' | 'read'
 }
@@ -27,7 +24,7 @@ const cover = (value: unknown) => {
  * Recompute from the host's entire current response, including an empty one after a removal.
  * No saved panel data, fallback to the profile holder's tracker or lookup by display title.
  */
-export const recentTitles = (posts: readonly VisiblePost[] | undefined): RecentTitle[] => {
+export const recentTitles = (posts: readonly WidgetPost[] | undefined): RecentTitle[] => {
   const titles = new Map<string, RecentTitle>()
   if (!Array.isArray(posts)) return []
   for (const post of posts) {

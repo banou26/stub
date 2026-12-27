@@ -1,3 +1,4 @@
+import type { FriendProfileLinks } from '@banou/social'
 import type { Medium } from '../generated/schema/types.generated'
 
 import { identify } from '../tracking/identity'
@@ -7,15 +8,8 @@ import { TRAKT_API, TRAKT_HEADERS } from '../sources/trakt/api'
 type Service = 'anilist' | 'mal' | 'trakt'
 type Section = 'anime' | 'manga' | 'movies' | 'shows'
 
-/** The links Social returns for one friend of the current viewer. */
-export type FriendLists = {
-  name: string
-  displayName: string
-  links: readonly string[]
-}
-
 /** One result per friend. A Trakt show only establishes that some episodes of the series were watched. */
-export type FriendMatch = Pick<FriendLists, 'name' | 'displayName'> & {
+export type FriendMatch = Pick<FriendProfileLinks, 'name' | 'displayName'> & {
   status: 'series' | 'current' | 'finished'
   sources: Service[]
 }
@@ -169,18 +163,18 @@ const merge = (hits: Hits, friend: FriendMatch) => {
  * must abort this scope before another read. No tracker login is sent.
  */
 export const readFriendLists = async (
-  people: readonly FriendLists[], sections: readonly Section[],
+  people: readonly FriendProfileLinks[], sections: readonly Section[],
   { direct, relay, signal }: { direct: Read, relay?: Read, signal: AbortSignal },
 ) => {
   const index = new Map<string, Hits>()
   const key = (medium: Medium, id: string) => `${medium}/${id}`
-  const add = (person: FriendLists, medium: Medium, id: string, status: FriendMatch['status'], source: Service) => {
+  const add = (person: FriendProfileLinks, medium: Medium, id: string, status: FriendMatch['status'], source: Service) => {
     const at = key(medium, id)
     const hits = index.get(at) ?? new Map<string, FriendMatch>()
     merge(hits, { name: person.name, displayName: person.displayName, status, sources: [source] })
     index.set(at, hits)
   }
-  const jobs = new Map<string, { profile: Profile, section: Section, viewers: FriendLists[] }>()
+  const jobs = new Map<string, { profile: Profile, section: Section, viewers: FriendProfileLinks[] }>()
   for (const person of people) {
     for (const link of person.links) {
       const profile = trackerProfile(link)

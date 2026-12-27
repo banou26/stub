@@ -1,7 +1,8 @@
+import type { FriendProfileLinks } from '@banou/social'
 import { expect, test, vi } from 'vite-plus/test'
-import { readFriendLists, trackerProfile, type FriendLists } from '../../../src/social/friend-lists'
+import { readFriendLists, trackerProfile } from '../../../src/social/friend-lists'
 
-const friend = (links: string[]): FriendLists => ({ name: 'mika', displayName: 'Mika', links })
+const friend = (links: string[]): FriendProfileLinks => ({ name: 'mika', displayName: 'Mika', links })
 const answer = (value: unknown, status = 200) => Response.json(value, { status })
 const list = (entries: unknown[], hasNextChunk = false) => ({
   data: { MediaListCollection: { hasNextChunk, lists: [{ entries }] } },

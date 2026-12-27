@@ -847,6 +847,7 @@
   "you#the viewer, among the party": "你",
   "{control}, {member}#a grant's cell: the control, then whose it is": "{control}，{member}",
   "{count, plural, one {# change imported} other {# changes imported}}": "{count, plural, other {已导入 # 项更改}}",
+  "{count, plural, one {# friend} other {# friends}}": "{count, plural, other {#位好友}}",
   "{count, plural, one {# user} other {# users}}": "{count, plural, other {#位用户}}",
   "{count, plural, one {All {count} on} other {All {count} on}}": "{count, plural, other {已全部启用（{count}个）}}",
   "{count, plural, one {{count} Chapter} other {{count} Chapters}}": "{count, plural, other {共{count}话}}",

@@ -6,17 +6,16 @@ import { css } from '@emotion/react'
 import { onChange } from '@fkn/lib/account'
 import { fetch as relay } from '@fkn/lib/cloud/fetch'
 import { Users } from 'lucide-react'
-import { useEffect, useReducer } from 'preact/hooks'
+import { useLayoutEffect, useReducer } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 
 import { NAME_LIST } from '../i18n'
 import { site } from '../site'
-import { friendClient, friendFeed } from '../social/friend-access'
+import { friendFeed } from '../social/friend-access'
 import { TERMS } from '../tracking/terms'
 
-const api = friendClient(social)
 const sources = { anilist: 'AniList', mal: 'MyAnimeList', trakt: 'Trakt' }
-const feed = api && friendFeed(api, async (people, signal) => {
+const feed = friendFeed(social, async (people, signal) => {
   const { readFriendLists } = await import('../social/friend-lists')
   return readFriendLists(people, site === 'movie' ? ['movies'] : site === 'series' ? ['shows']
     : site === 'anime' ? ['anime', 'manga'] : ['anime', 'manga', 'movies', 'shows'], {
@@ -60,25 +59,32 @@ const nameOf = (person: FriendMatch) => person.displayName || person.name
 
 /** All views share one permission-scoped index. Empty or unavailable results occupy no space. */
 export const MediaFriends = ({ uri, medium, view }: {
-  uri: string, medium: Medium, view: 'card' | 'preview' | 'title'
+  uri: string, medium: Medium, view: 'compact' | 'card' | 'preview' | 'title'
 }) => {
   const intl = useIntl()
   const [, update] = useReducer((n: number) => n + 1, 0)
-  useEffect(() => feed?.subscribe(() => update(0)), [])
-  const friends = feed?.matches(uri, medium)
-  if (!friends?.length) return null
-  const heading = intl.formatMessage({ id: 'Friends', defaultMessage: 'Friends' })
-  if (view !== 'title') {
-    const card = view === 'card'
-    const text = card ? heading : intl.formatList(friends.slice(0, 3).map(nameOf), NAME_LIST)
-    const more = card ? friends.length : friends.length - 3
+  useLayoutEffect(() => feed.subscribe(() => update(0)), [])
+  const friends = feed.matches(uri, medium)
+  if (!friends.length) return null
+  if (view === 'compact' || view === 'card') {
+    const label = intl.formatMessage({ id: '{count, plural, one {# friend} other {# friends}}', defaultMessage: '{count, plural, one {# friend} other {# friends}}' }, { count: friends.length })
+    const compact = view === 'compact'
     return (
-      <div css={line} data-friends={view}>
-        <Users aria-hidden="true"/><span>{text}</span>
-        {more > 0 && <bdi>{intl.formatNumber(more, { signDisplay: card ? 'auto' : 'always' })}</bdi>}
+      <div css={line} data-friends={view} role={compact ? 'img' : undefined} aria-label={compact ? label : undefined}>
+        <Users aria-hidden="true"/>
+        {compact ? <bdi>{intl.formatNumber(friends.length)}</bdi> : <span>{label}</span>}
       </div>
     )
   }
+  if (view === 'preview') {
+    return (
+      <div css={line} data-friends={view}>
+        <Users aria-hidden="true"/><span>{intl.formatList(friends.slice(0, 3).map(nameOf), NAME_LIST)}</span>
+        {friends.length > 3 && <bdi>{intl.formatNumber(friends.length - 3, { signDisplay: 'always' })}</bdi>}
+      </div>
+    )
+  }
+  const heading = intl.formatMessage({ id: 'Friends', defaultMessage: 'Friends' })
   return (
     <section data-friends={view} css={detail} aria-label={heading}>
       <strong>{heading}</strong>

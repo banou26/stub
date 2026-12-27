@@ -847,6 +847,7 @@
   "you#the viewer, among the party": "du",
   "{control}, {member}#a grant's cell: the control, then whose it is": "{control}, {member}",
   "{count, plural, one {# change imported} other {# changes imported}}": "{count, plural, one {# Änderung importiert} other {# Änderungen importiert}}",
+  "{count, plural, one {# friend} other {# friends}}": "{count, plural, one {# Freund} other {# Freunde}}",
   "{count, plural, one {# user} other {# users}}": "{count, plural, one {# Nutzer} other {# Nutzer}}",
   "{count, plural, one {All {count} on} other {All {count} on}}": "{count, plural, one {{count} aktiviert} other {Alle {count} aktiviert}}",
   "{count, plural, one {{count} Chapter} other {{count} Chapters}}": "{count, plural, one {{count} Kapitel} other {{count} Kapitel}}",

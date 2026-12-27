@@ -5,6 +5,8 @@ import type { Path } from 'wouter'
 
 import { css } from '@emotion/react'
 import { Link } from 'wouter'
+import { bookCategoryOf } from '../worker/graph/plugins/origins'
+import { MediaFriends } from './media-friends'
 import TextEllipsis from './text-ellipsis'
 import { useCoverUrl } from '../utils/use-cover-url'
 
@@ -36,6 +38,17 @@ const style = css`
     position: absolute;
     inset: 0;
   }
+
+  > [data-friends] {
+    position: absolute;
+    top: 0.8rem;
+    inset-inline-start: 0.8rem;
+    background: rgba(0, 0, 0, 0.75);
+    padding: 0.3rem 0.8rem;
+    border-radius: 1rem;
+    pointer-events: none;
+  }
+  > .kind-tag ~ [data-friends] { top: 3.4rem; }
 
   .information {
     width: 100%;
@@ -122,7 +135,7 @@ const style = css`
 `
 
 /** A cover card with its title over the picture, and `kind`, when given, as a line of its own under the title. */
-const MediaTitle = ({ media, to, ellipsis = true, standIn = false, kind, children, ...rest }: React.ButtonHTMLAttributes<HTMLDivElement> & { ref?: Ref<HTMLDivElement>, media: Pick<Media, 'titles' | 'covers'> & CoverOwner, to: Path, ellipsis?: boolean, standIn?: boolean, kind?: React.ReactNode }) => {
+const MediaTitle = ({ media, to, ellipsis = true, standIn = false, kind, children, ...rest }: React.ButtonHTMLAttributes<HTMLDivElement> & { ref?: Ref<HTMLDivElement>, media: Pick<Media, 'titles' | 'covers'> & CoverOwner & { type?: string | null }, to: Path, ellipsis?: boolean, standIn?: boolean, kind?: React.ReactNode }) => {
   const title = media.titles?.at(0)?.title
   const coverUrl = useCoverUrl(media.covers, media, { standIn, box: CARD_BOX })
 
@@ -147,6 +160,7 @@ const MediaTitle = ({ media, to, ellipsis = true, standIn = false, kind, childre
           {kind ? <div className="kind-line">{kind}</div> : undefined}
       </div>
       {children}
+      {media.uri && <MediaFriends uri={media.uri} medium={bookCategoryOf(media.type) ? 'BOOK' : 'VIDEO'} view="compact"/>}
     </div>
   )
 }

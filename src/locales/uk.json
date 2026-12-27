@@ -847,6 +847,7 @@
   "you#the viewer, among the party": "ви",
   "{control}, {member}#a grant's cell: the control, then whose it is": "{control}, {member}",
   "{count, plural, one {# change imported} other {# changes imported}}": "{count, plural, one {Імпортовано # зміну} few {Імпортовано # зміни} many {Імпортовано # змін} other {Імпортовано # зміни}}",
+  "{count, plural, one {# friend} other {# friends}}": "{count, plural, one {# друг} few {# друзі} many {# друзів} other {# друга}}",
   "{count, plural, one {# user} other {# users}}": "{count, plural, one {# користувач} few {# користувачі} many {# користувачів} other {# користувача}}",
   "{count, plural, one {All {count} on} other {All {count} on}}": "{count, plural, =1 {Увімкнено {count}} one {Увімкнено всі {count}} few {Увімкнено всі {count}} many {Увімкнено всі {count}} other {Увімкнено всі {count}}}",
   "{count, plural, one {{count} Chapter} other {{count} Chapters}}": "{count, plural, one {{count} розділ} few {{count} розділи} many {{count} розділів} other {{count} розділу}}",

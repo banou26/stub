@@ -847,6 +847,7 @@
   "you#the viewer, among the party": "あなた",
   "{control}, {member}#a grant's cell: the control, then whose it is": "{control}、{member}",
   "{count, plural, one {# change imported} other {# changes imported}}": "{count, plural, other {#件の変更をインポートしました}}",
+  "{count, plural, one {# friend} other {# friends}}": "{count, plural, other {フレンド#人}}",
   "{count, plural, one {# user} other {# users}}": "{count, plural, other {#人}}",
   "{count, plural, one {All {count} on} other {All {count} on}}": "{count, plural, other {すべて有効（{count}件）}}",
   "{count, plural, one {{count} Chapter} other {{count} Chapters}}": "{count, plural, other {全{count}話}}",

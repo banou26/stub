@@ -1,7 +1,7 @@
-import type { Access } from '@banou/social'
+import type { Access, FriendProfileLinks } from '@banou/social'
 import { expect, test, vi } from 'vite-plus/test'
 import { allowedHosts, friendFeed } from '../../../src/social/friend-access'
-import type { FriendLists, FriendMatch } from '../../../src/social/friend-lists'
+import type { FriendMatch } from '../../../src/social/friend-lists'
 
 const grant = (friendLinks: string[] = []) => ({
   ready: true as const, posts: [], activity: false, friends: true, asked: [], friendLinks,
@@ -30,7 +30,7 @@ const setup = () => {
     ask: vi.fn(), stop: vi.fn(),
     friendLinks: vi.fn(async () => ({ ok: true as const, friends: [person] })),
   }
-  const read = vi.fn(async (_people: FriendLists[], _signal: AbortSignal) => matches)
+  const read = vi.fn(async (_people: FriendProfileLinks[], _signal: AbortSignal) => matches)
   const service = friendFeed(api, read, refresh => { notify = refresh; return unwatch }, () => visible)
   return {
     service, api, read, access, off, unwatch,

@@ -1548,7 +1548,7 @@ test('Tab goes through post categories, live activity, the shared picker and eac
   await tracking(page, ALLOWED, { [NEVER_KEY]: '["Gore","Nudity"]' })
   await postToSocial(page).focus()
   const reached: string[] = []
-  for (let step = 0; step < POST_CATEGORIES.length + 4; step++) {
+  for (let step = 0; step < POST_CATEGORIES.length + 5; step++) {
     await page.keyboard.press('Tab')
     reached.push(await page.evaluate(() => {
       const focused = document.activeElement!
@@ -1558,7 +1558,31 @@ test('Tab goes through post categories, live activity, the shared picker and eac
       return outlineStyle !== 'none' && parseFloat(outlineWidth) > 0 ? name! : `${name} with no ring`
     }))
   }
-  expect(reached).toEqual([...POST_CATEGORIES, 'Share live activity', 'Never post titles tagged', 'Remove Gore', 'Remove Nudity'])
+  expect(reached).toEqual([...POST_CATEGORIES, 'Share live activity', 'Never post titles tagged', 'Remove Gore', 'Remove Nudity', 'Show friends’ activity on titles'])
+})
+
+test('reading friends’ activity requests profile links alone and can be turned off on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 })
+  await tracking(page, null)
+  const control = page.getByRole('switch', { name: 'Show friends’ activity on titles', exact: true })
+  const pending = page.locator('[data-setting="friend-lists"] .line')
+  await expect(control).not.toBeChecked()
+  expect(await popups(page)).toEqual([])
+  await control.click()
+  await expect(pending).toHaveText('Allow it on Social.')
+  expect(await popups(page)).toEqual(['/embed/apps'])
+  expect(JSON.parse((await readLocal(page))['spec.social']!)).toEqual({ ...NOTHING, asked: ['friendLinks'] })
+  await page.evaluate(next => localStorage.setItem('spec.social', JSON.stringify(next)), { ...NOTHING, friendLinks: ['anilist.co'] })
+  await expect(pending).toHaveCount(0)
+  await expect(control).toBeChecked()
+  await expect(postToSocial(page)).not.toBeChecked()
+  await expect(shareLiveActivity(page)).not.toBeChecked()
+  expect(await overflowX(page)).toBeLessThanOrEqual(0)
+  await control.click()
+  await expect(control).toBeEnabled()
+  await expect(control).not.toBeChecked()
+  expect(JSON.parse((await readLocal(page))['spec.social']!)).toEqual(NOTHING)
+  expect(await popups(page)).toEqual(['/embed/apps'])
 })
 
 test('with motion reduced, the picker turns its arrow and its border at once', async ({ page }) => {

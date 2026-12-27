@@ -847,6 +847,7 @@
   "you#the viewer, among the party": "jij",
   "{control}, {member}#a grant's cell: the control, then whose it is": "{control}, {member}",
   "{count, plural, one {# change imported} other {# changes imported}}": "{count, plural, one {# wijziging geïmporteerd} other {# wijzigingen geïmporteerd}}",
+  "{count, plural, one {# friend} other {# friends}}": "{count, plural, one {# vriend} other {# vrienden}}",
   "{count, plural, one {# user} other {# users}}": "{count, plural, one {# gebruiker} other {# gebruikers}}",
   "{count, plural, one {All {count} on} other {All {count} on}}": "{count, plural, one {{count} aan} other {Alle {count} aan}}",
   "{count, plural, one {{count} Chapter} other {{count} Chapters}}": "{count, plural, one {{count} hoofdstuk} other {{count} hoofdstukken}}",

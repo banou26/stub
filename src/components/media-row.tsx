@@ -10,7 +10,9 @@ import { accentVars } from '../utils/color'
 import { formatCountdown } from '../utils/countdown'
 import { useCoverUrl } from '../utils/use-cover-url'
 import { useNow } from '../utils/use-now'
+import { bookCategoryOf } from '../worker/graph/plugins/origins'
 import { kindLabel } from './kind-tag'
+import { MediaFriends } from './media-friends'
 import MediaCategories, { categoriesStyle } from './media-categories'
 import { StarScore, starScoreStyle } from './media-score'
 import { CARD_BOX } from './media-title'
@@ -41,6 +43,7 @@ const style = css`
   }
 
   .heading { min-width: 0; }
+  .headline { display: flex; align-items: center; gap: 0.8rem; }
 
   .title {
     font-size: 1.6rem;
@@ -118,7 +121,10 @@ const MediaRow = ({ media, to }: { media: ListedMedia, to: Path }) => {
     <Link to={to} css={style} style={accentVars(accent)}>
       <div className="cover" style={coverUrl ? { backgroundImage: `url(${coverUrl})` } : undefined}/>
       <div className="heading">
-        <div className="title">{media.titles?.at(0)?.title}</div>
+        <div className="headline">
+          <div className="title">{media.titles?.at(0)?.title}</div>
+          <MediaFriends uri={media.uri} medium={bookCategoryOf(media.type) ? 'BOOK' : 'VIDEO'} view="compact"/>
+        </div>
         {kind ? <div className="kind">{kind}</div> : undefined}
         <MediaCategories genres={media.genres?.slice(0, 5)}/>
       </div>

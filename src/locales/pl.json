@@ -847,6 +847,7 @@
   "you#the viewer, among the party": "ty",
   "{control}, {member}#a grant's cell: the control, then whose it is": "{control}, {member}",
   "{count, plural, one {# change imported} other {# changes imported}}": "{count, plural, one {Zaimportowano # zmianę} few {Zaimportowano # zmiany} many {Zaimportowano # zmian} other {Zaimportowano # zmiany}}",
+  "{count, plural, one {# friend} other {# friends}}": "{count, plural, one {# znajomy} few {# znajomych} many {# znajomych} other {# znajomego}}",
   "{count, plural, one {# user} other {# users}}": "{count, plural, one {# użytkownik} few {# użytkownicy} many {# użytkowników} other {# użytkownika}}",
   "{count, plural, one {All {count} on} other {All {count} on}}": "{count, plural, one {Włączone ({count})} few {Wszystkie włączone ({count})} many {Wszystkie włączone ({count})} other {Wszystkie włączone ({count})}}",
   "{count, plural, one {{count} Chapter} other {{count} Chapters}}": "{count, plural, one {{count} rozdział} few {{count} rozdziały} many {{count} rozdziałów} other {{count} rozdziału}}",

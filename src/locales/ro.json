@@ -847,6 +847,7 @@
   "you#the viewer, among the party": "dvs.",
   "{control}, {member}#a grant's cell: the control, then whose it is": "{control}, {member}",
   "{count, plural, one {# change imported} other {# changes imported}}": "{count, plural, one {S-a importat # modificare} few {S-au importat # modificări} other {S-au importat # de modificări}}",
+  "{count, plural, one {# friend} other {# friends}}": "{count, plural, one {# prieten} few {# prieteni} other {# de prieteni}}",
   "{count, plural, one {# user} other {# users}}": "{count, plural, one {# utilizator} few {# utilizatori} other {# de utilizatori}}",
   "{count, plural, one {All {count} on} other {All {count} on}}": "{count, plural, =1 {{count} activat} one {Toate cele {count} activate} few {Toate cele {count} activate} other {Toate cele {count} activate}}",
   "{count, plural, one {{count} Chapter} other {{count} Chapters}}": "{count, plural, one {{count} capitol} few {{count} capitole} other {{count} de capitole}}",

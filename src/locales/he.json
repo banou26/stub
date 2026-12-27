@@ -847,6 +847,7 @@
   "you#the viewer, among the party": "אתם",
   "{control}, {member}#a grant's cell: the control, then whose it is": "{control}, {member}",
   "{count, plural, one {# change imported} other {# changes imported}}": "{count, plural, one {יובא שינוי אחד} two {יובאו שני שינויים} other {יובאו # שינויים}}",
+  "{count, plural, one {# friend} other {# friends}}": "{count, plural, one {חבר אחד} two {שני חברים} other {# חברים}}",
   "{count, plural, one {# user} other {# users}}": "{count, plural, one {משתמש אחד} two {שני משתמשים} other {# משתמשים}}",
   "{count, plural, one {All {count} on} other {All {count} on}}": "{count, plural, one {הכול פעיל ({count})} two {הכול פעיל ({count})} other {הכול פעיל ({count})}}",
   "{count, plural, one {{count} Chapter} other {{count} Chapters}}": "{count, plural, one {פרק אחד} two {שני פרקים} other {{count} פרקים}}",

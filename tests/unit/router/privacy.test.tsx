@@ -76,6 +76,15 @@ test('episode notifications name what is visible and how to turn them off', () =
   expect(page).toContain('no titles, links, account details or viewing progress')
 })
 
+test('public tracker reads name the permission, the addresses each service receives and the limit of the MyAnimeList feed', () => {
+  const { text: page } = text()
+  expect(page).toContain('Show friends’ activity on titles')
+  expect(page).toContain('AniList and Trakt receive the linked username and your IP address')
+  expect(page).toContain('MyAnimeList receives the linked username and the IP address of FKN’s proxy')
+  expect(page).toContain('recent public anime and manga updates')
+  expect(page).toContain('The matches stay in memory')
+})
+
 // STUB-58 (publish what you watch to your Social profile)
 test('says what Post to FKN Social and watch party connections share', () => {
   const { host, text: page } = text()

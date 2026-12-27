@@ -847,6 +847,7 @@
   "you#the viewer, among the party": "vy",
   "{control}, {member}#a grant's cell: the control, then whose it is": "{control}, {member}",
   "{count, plural, one {# change imported} other {# changes imported}}": "{count, plural, one {Importována # změna} few {Importovány # změny} other {Importováno # změn}}",
+  "{count, plural, one {# friend} other {# friends}}": "{count, plural, one {# přítel} few {# přátelé} other {# přátel}}",
   "{count, plural, one {# user} other {# users}}": "{count, plural, one {# uživatel} few {# uživatelé} other {# uživatelů}}",
   "{count, plural, one {All {count} on} other {All {count} on}}": "{count, plural, =1 {Zapnuto: {count}} one {Zapnuto vše: {count}} few {Zapnuto vše: {count}} other {Zapnuto vše: {count}}}",
   "{count, plural, one {{count} Chapter} other {{count} Chapters}}": "{count, plural, one {{count} kapitola} few {{count} kapitoly} other {{count} kapitol}}",

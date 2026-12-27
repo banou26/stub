@@ -847,6 +847,7 @@
   "you#the viewer, among the party": "أنت",
   "{control}, {member}#a grant's cell: the control, then whose it is": "{control}، {member}",
   "{count, plural, one {# change imported} other {# changes imported}}": "{count, plural, zero {لم يُستورد أي تغيير} one {استُورد تغيير واحد} two {استُورد تغييران} few {استُوردت # تغييرات} many {استُورد # تغييرًا} other {استُورد # تغيير}}",
+  "{count, plural, one {# friend} other {# friends}}": "{count, plural, zero {# أصدقاء} one {صديق واحد} two {صديقان} few {# أصدقاء} many {# صديقًا} other {# صديق}}",
   "{count, plural, one {# user} other {# users}}": "{count, plural, zero {# مستخدم} one {مستخدم واحد} two {مستخدمان} few {# مستخدمين} many {# مستخدمًا} other {# مستخدم}}",
   "{count, plural, one {All {count} on} other {All {count} on}}": "{count, plural, zero {الكل مفعّل ({count})} one {الكل مفعّل ({count})} two {الكل مفعّل ({count})} few {الكل مفعّل ({count})} many {الكل مفعّل ({count})} other {الكل مفعّل ({count})}}",
   "{count, plural, one {{count} Chapter} other {{count} Chapters}}": "{count, plural, zero {{count} فصل} one {فصل واحد} two {فصلان} few {{count} فصول} many {{count} فصلًا} other {{count} فصل}}",

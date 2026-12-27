@@ -8,7 +8,7 @@ import FilterSelect, { chipsStyle, FilterChip } from '../../components/filter-se
 import { site } from '../../site'
 import { social } from '../../social'
 import { discordState, openDiscord } from '../../social/discord'
-import { allowedHosts, FRIEND_TRACKER_HOSTS, friendClient } from '../../social/friend-access'
+import { allowedHosts, FRIEND_TRACKER_HOSTS } from '../../social/friend-access'
 import { ADULT, ADULT_WORD, kindsAsked, pickKey, POST_CATEGORIES, readDiscordParty, readSocialChoices, setDiscordParty, setNeverPosted, setPosted, watchDiscordParty, watchSocialChoices, type PostCategory } from '../../social/choices'
 import { useSetting } from '../../utils/use-setting'
 import { genreLabel, SITE_GENRES } from '../search/params'
@@ -114,12 +114,11 @@ export const TrackingSection = () => {
   }
 
   const ready = access.ready ? access : undefined
-  const friends = friendClient(social)
   const granted = allowedHosts(access).length > 0
-  const waiting = !granted && ready?.asked.some((name: string) => name === 'friendLinks')
+  const waiting = !granted && ready?.asked.includes('friendLinks')
   const pressFriends = (on: boolean) => {
-    if (!friends || friendsPressed !== undefined) return
-    const answer = on ? friends.ask({ friendLinks: FRIEND_TRACKER_HOSTS }) : friends.stop('friendLinks')
+    if (friendsPressed !== undefined) return
+    const answer = on ? social.ask({ friendLinks: FRIEND_TRACKER_HOSTS }) : social.stop('friendLinks')
     setFriendsPressed(on)
     const done = () => setFriendsPressed(undefined)
     void answer.then(done, done)
@@ -159,8 +158,7 @@ export const TrackingSection = () => {
   const unread = Boolean(ready?.posts.length && kindsAsked({ posted }).includes('read') && !ready.posts.includes('read'))
   const liveOn = livePressed ?? Boolean(ready && (ready.activity || ready.asked.includes('activity')))
   const liveAsked = Boolean(ready && !ready.activity && ready.asked.includes('activity'))
-  // Social 0.1.4 passes the hosted package's answer through without declaring this field.
-  const shown = ready?.activity && 'shownToFriends' in ready ? ready.shownToFriends : undefined
+  const shown = ready?.activity ? ready.shownToFriends : undefined
 
   return (
     <div css={[switchesStyle, style]}>
@@ -233,14 +231,12 @@ export const TrackingSection = () => {
           ) : undefined}
         </div>
       ) : undefined}
-      {friends && (
-        <div className="group" data-setting="friend-lists">
-          <Switch on={friendsPressed ?? (granted || !!waiting)} set={pressFriends} disabled={friendsPressed !== undefined}>
-            {intl.formatMessage({ id: 'Show friends’ activity on titles', defaultMessage: 'Show friends’ activity on titles' })}
-          </Switch>
-          {waiting && <button type="button" className="line link" onClick={() => { void social.setup('apps') }}>{askLine}</button>}
-        </div>
-      )}
+      <div className="group" data-setting="friend-lists">
+        <Switch on={friendsPressed ?? (granted || !!waiting)} set={pressFriends} disabled={friendsPressed !== undefined}>
+          {intl.formatMessage({ id: 'Show friends’ activity on titles', defaultMessage: 'Show friends’ activity on titles' })}
+        </Switch>
+        {waiting && <button type="button" className="line link" onClick={() => { void social.setup('apps') }}>{askLine}</button>}
+      </div>
     </div>
   )
 }

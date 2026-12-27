@@ -40,7 +40,7 @@ const sentence = (text: string) => text.endsWith('.') ? text : `${text}.`
 const Privacy = () => (
   <LegalDoc>
     <h1>Privacy</h1>
-    <div className="updated">Last updated 26 December 2026</div>
+    <div className="updated">Last updated 27 December 2026</div>
 
     <p>
       stub is an independent, non-commercial personal project. In short: it has no accounts and no server
@@ -156,13 +156,11 @@ const Privacy = () => (
 
     <h2>Social</h2>
     <p>
-      If you turn on Show friends’ activity on titles and allow access in Social, Stub reads the AniList,
-      MyAnimeList and Trakt links your friends make visible to you. It uses the profile name to ask
-      AniList and Trakt for public lists and MyAnimeList for recent public anime and manga updates through
-      FKN’s proxy. These requests send neither your sign-in nor the titles you browse.
-      Stub uses the results to show who watched or read each title.
-      The matches stay in memory and clear when you leave the page, turn the setting off or change accounts.
-      This does not share your own list.
+      If you turn on Show friends’ activity on titles and allow it in Social, Stub reads tracker links
+      your friends make visible to you. AniList and Trakt receive the linked username and your IP address
+      when Stub requests public lists. MyAnimeList receives the linked username and the IP address of FKN’s proxy
+      for recent public anime and manga updates. Stub sends none of your sign-in details, list or browsing history
+      with these requests. The matches stay in memory and clear when you leave the page, turn off access or switch accounts.
     </p>
     <p>
       If you turn on Post to FKN Social in <Link to="/settings#tracking">Settings, under Tracking</Link>, and allow

@@ -847,6 +847,7 @@
   "you#the viewer, among the party": "나",
   "{control}, {member}#a grant's cell: the control, then whose it is": "{control}, {member}",
   "{count, plural, one {# change imported} other {# changes imported}}": "{count, plural, other {변경 사항 #개를 가져왔습니다}}",
+  "{count, plural, one {# friend} other {# friends}}": "{count, plural, other {친구 #명}}",
   "{count, plural, one {# user} other {# users}}": "{count, plural, other {#명}}",
   "{count, plural, one {All {count} on} other {All {count} on}}": "{count, plural, other {모두 켜짐({count}개)}}",
   "{count, plural, one {{count} Chapter} other {{count} Chapters}}": "{count, plural, other {총 {count}화}}",

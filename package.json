@@ -236,7 +236,7 @@
     "@banou/fkn-3p-auth": "^0.2.0",
     "@banou/media-player": "^0.10.85",
     "@banou/ponyfill": "^0.0.22",
-    "@banou/social": "^0.1.4",
+    "@banou/social": "^0.1.5",
     "@banou/watch-together": "^0.0.4",
     "@emotion/react": "^11.14.0",
     "@emotion/styled": "^11.14.1",

@@ -1,5 +1,5 @@
-import type { Widget, WidgetContext } from '@banou/social'
-import type { RecentTitle, VisiblePost } from './posts'
+import type { Widget } from '@banou/social'
+import type { RecentTitle } from './posts'
 
 import { css, Global } from '@emotion/react'
 import { render } from 'preact'
@@ -87,7 +87,7 @@ export const start = (mount: Widget) => {
   html.dir = isRightToLeft(LANGUAGE) ? 'rtl' : 'ltr'
   const root = document.body.appendChild(document.createElement('div'))
   let live = true
-  mount.watch((told: WidgetContext & { posts?: readonly VisiblePost[] }) => {
+  mount.watch(told => {
     if (!live) return
     for (const [name, value] of Object.entries(themeStyle(told?.theme))) html.style.setProperty(name, value)
     const titles = recentTitles(told?.posts)

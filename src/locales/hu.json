@@ -847,6 +847,7 @@
   "you#the viewer, among the party": "te",
   "{control}, {member}#a grant's cell: the control, then whose it is": "{control}, {member}",
   "{count, plural, one {# change imported} other {# changes imported}}": "{count, plural, one {# módosítás importálva} other {# módosítás importálva}}",
+  "{count, plural, one {# friend} other {# friends}}": "{count, plural, one {# ismerős} other {# ismerős}}",
   "{count, plural, one {# user} other {# users}}": "{count, plural, one {# felhasználó} other {# felhasználó}}",
   "{count, plural, one {All {count} on} other {All {count} on}}": "{count, plural, one {{count} bekapcsolva} other {Mind bekapcsolva ({count})}}",
   "{count, plural, one {{count} Chapter} other {{count} Chapters}}": "{count, plural, one {{count} fejezet} other {{count} fejezet}}",

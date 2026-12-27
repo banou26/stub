@@ -510,7 +510,7 @@ describe('Share live activity', () => {
     expect(status(), 'closed without changing Social').toBe('Off')
     expect(action().disabled).toBe(false)
 
-    social.access = { ...access, shownToFriends: true } as Ready
+    social.access = { ...access, shownToFriends: true }
     social.tell()
     await settle()
     expect([status(), action().textContent]).toEqual(['On', 'Change'])
@@ -555,11 +555,6 @@ describe('Share live activity', () => {
     const lists = host.querySelector<HTMLInputElement>('[data-setting="friend-lists"] input')
     const status = () => host.querySelector('[aria-label="Friends on Social"] [role="status"]')?.textContent
     expect(status()).toBe('On')
-    const { social: client } = await import('@banou/social')
-    if (!('friendLinks' in client)) {
-      expect(lists).toBeNull()
-      return
-    }
     expect(lists).not.toBeNull()
     const checked = () => (lists!.checked as boolean | undefined) ?? lists!.hasAttribute('checked')
     const press = (enabled: boolean) => act(() => {
@@ -741,7 +736,7 @@ describe('Discord connection in Tracking', () => {
     expect(popups()).toEqual([])
   })
 
-  test('uses the dedicated Discord shortcut when the Social client has it', async () => {
+  test('uses the dedicated Discord shortcut for an expired session', async () => {
     const { openDiscord } = await import('../../../src/social/discord')
     const reconnect = vi.fn(async () => NOTHING)
     const setup = vi.fn(async () => NOTHING)

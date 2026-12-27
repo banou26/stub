@@ -1,24 +1,23 @@
 import './components/dom'
 
-import type { Widget, WidgetContext } from '@banou/social'
-import type { VisiblePost } from '../../src/widget-recent/posts'
+import type { Widget, WidgetContext, WidgetPost } from '@banou/social'
 
 import { act } from 'preact/test-utils'
 import { expect, test, vi } from 'vite-plus/test'
 
 import { recentTitles } from '../../src/widget-recent/posts'
 
-const first: VisiblePost = {
-  at: Date.UTC(2026, 11, 11), kind: 'watched', detail: 'Episode 3', title: 'Show',
+const first: WidgetPost = {
+  at: Date.UTC(2026, 11, 11), friends: false, kind: 'watched', detail: 'Episode 3', title: 'Show',
   link: 'https://anime.fkn.app/title/ag:(anilist:15)/show', image: 'https://s4.anilist.co/show.jpg',
 }
-const book: VisiblePost = {
+const book: WidgetPost = {
   ...first, at: first.at + 1_000, kind: 'read', detail: 'Chapter 8', title: 'A Book',
   link: 'https://stub.fkn.app/title/ag:(malmanga:15)/book',
 }
 
 test('the newest visible update wins across the Stub sites, even with identical titles', () => {
-  const done: VisiblePost = { ...first, link: 'https://stub.fkn.app/title/ag:(anilist:15)', at: first.at + 4_000, kind: 'completed' }
+  const done: WidgetPost = { ...first, link: 'https://stub.fkn.app/title/ag:(anilist:15)', at: first.at + 4_000, kind: 'completed' }
   for (const posts of [[done, first], [first, done]]) {
     const result = recentTitles([...posts, { ...book, title: first.title }])
     expect(result).toMatchObject([
@@ -48,13 +47,13 @@ test('the widget reads only host-supplied posts, drops withdrawn titles and open
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
   const open = vi.fn(async () => true)
   const save = vi.fn()
-  let update!: (view: WidgetContext & { posts?: readonly VisiblePost[] }) => void
+  let update!: (view: WidgetContext) => void
   const host: Widget = {
     watch: async fn => { update = fn }, resize: async height => height, open, save, closed: new Promise(() => {}),
   }
-  const simulate = (posts: VisiblePost[] = [], editing = false) => act(() => update({
+  const simulate = (posts: WidgetPost[] = [], editing = false) => act(() => update({
     name: 'mika', theme: {} as WidgetContext['theme'], editing, data: { posts: [first] },
-    posts: posts.map(post => ({ ...post, friends: false })),
+    posts,
   }))
   const dispose = start(host)
   const titles = () => [...document.querySelectorAll('[data-recent] a')].map(el => el.getAttribute('title'))
