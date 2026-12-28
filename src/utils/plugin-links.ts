@@ -48,10 +48,7 @@ export const typedPluginUri = (typed: string): string => {
 // as URLSearchParams reads a '+' and a malformed escape
 const decodePart = (part: string) => new URLSearchParams(`v=${part}`).get('v')!
 
-const isPluginParam = (pair: string) => {
-  const name = decodePart(pair.split('=', 1)[0]!)
-  return name === PLUGIN_PARAM || name === LEGACY_PLUGIN_PARAM
-}
+const isPluginParam = (name: string) => name === PLUGIN_PARAM || name === LEGACY_PLUGIN_PARAM
 
 /**
  * Read comma-separated lists and older repeated parameters together, in link order. FKN's app page writes the commas of a
@@ -59,7 +56,7 @@ const isPluginParam = (pair: string) => {
  */
 export const readPluginUris = (url: string, base?: string): string[] =>
   dedupe([...parse(url, base)?.searchParams ?? []]
-    .filter(([name]) => name === PLUGIN_PARAM || name === LEGACY_PLUGIN_PARAM)
+    .filter(([name]) => isPluginParam(name))
     .flatMap(([, list]) => list.split(',').map(uri => uri.trim())))
 
 /**
@@ -71,7 +68,7 @@ export const withoutPluginUris = (path: string): string => {
   const start = path.indexOf('?')
   if (start < 0 || start > end) return path
   const kept = path.slice(start + 1, end).split('&')
-    .filter(pair => !isPluginParam(pair))
+    .filter(pair => !isPluginParam(decodePart(pair.split('=', 1)[0]!)))
   return `${path.slice(0, start)}${kept.length ? `?${kept.join('&')}` : ''}${path.slice(end)}`
 }
 
