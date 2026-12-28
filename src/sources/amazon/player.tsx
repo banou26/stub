@@ -25,6 +25,10 @@ const PAGE: PrimePageSelectors = {
   rent: '[data-automation-id^="ab-"][data-automation-id*="tvod"]',
 }
 
+// The deep link can commit its redirect before the storefront. A plain existence check
+// needs no grant, while evaluating on that intermediate page can ask for a second host.
+const STOREFRONT = [PAGE.play, PAGE.signIn, PAGE.rent, 'form[name="signIn"]', '#authportal-main-section'].join(', ')
+
 // the player's video only: the detail page's muted hero video plays outside it, in `.draper-player-container`
 const VIDEOS = '#dv-web-player video'
 
@@ -261,6 +265,7 @@ const PrimeVideoPlayer = ({ url, title }: PlayerProps) => {
     ;(async () => {
       await frame.goto(detailUrl(url), { waitUntil: 'commit' })
       const page = await poll(async () => {
+        if (!await frame.locator(STOREFRONT).exists() || cancelled) return undefined
         const state = await frame.evaluate(readPrimePage, PAGE)
         return state === 'pending' ? undefined : state
       }, isCancelled, PAGE_TIMEOUT)

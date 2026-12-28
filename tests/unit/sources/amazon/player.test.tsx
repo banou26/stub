@@ -267,6 +267,21 @@ describe('attaching the Prime Video frame', () => {
 })
 
 describe('playing an episode', () => {
+  test('a committed redirect does not ask for evaluation before the Prime storefront arrives', async () => {
+    vi.useFakeTimers()
+    const page = amazon('<p>Redirecting</p>')
+    lib.attachFrame.mockResolvedValue(page.frame)
+    render()
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(page.frame.goto).toHaveBeenCalledOnce()
+    expect(page.frame.evaluate).not.toHaveBeenCalled()
+    page.document.body.innerHTML = SIGNED_OUT_PAGE
+    await vi.advanceTimersByTimeAsync(500)
+    expect(page.frame.evaluate).toHaveBeenCalledOnce()
+    expect(remembered()).toBe('signed-out')
+    expect(page.frame.requestPermissions).toHaveBeenCalledOnce()
+  })
+
   test('opens the episode\'s detail page, presses Play and hands over the player\'s video, never the hero', async () => {
     const page = amazon(SIGNED_IN_PAGE)
     const host = await playing(page)
