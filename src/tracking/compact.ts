@@ -47,7 +47,7 @@ export type CompactTracking = {
 }
 
 /** The statuses a list holds, in the order the row offers them. */
-export const LIST_STATUSES = ['WATCHING', 'REWATCHING', 'PLANNING', 'COMPLETED', 'PAUSED', 'DROPPED'] as const
+export const LIST_STATUSES = ['PLANNING', 'WATCHING', 'REWATCHING', 'COMPLETED', 'PAUSED', 'DROPPED'] as const
 
 /**
  * The fields a change touched. A null score clears it; an absent key is left as the tracker has it.

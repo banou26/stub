@@ -208,7 +208,9 @@ test('the tracking status select holds Add to list and every status, in every of
   await page.goto(`${origin}${WATCH}`)
   const select = page.locator('select[name$="-status"]').first()
   await expect(select).toBeVisible({ timeout: 45_000 })
-  const ids = ['Add to list', ...['Watching', 'Rewatching', 'Plan to watch', 'Completed', 'Paused', 'Dropped'].map(status => `${status}#list status`)]
+  const statuses = ['Plan to watch', 'Watching', 'Rewatching', 'Completed', 'Paused', 'Dropped']
+  await expect(select.locator('option')).toHaveText(['Add to list', ...statuses])
+  const ids = ['Add to list', ...statuses.map(status => `${status}#list status`)]
   const texts = Object.entries(catalogues()).flatMap(([language, catalogue]) => ids.map(id => ({ language, text: catalogue[id]! })))
   // the control: a text longer than English's longest is found
   texts.push({ language: 'en', text: 'Plan to watch, then more' })

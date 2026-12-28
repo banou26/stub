@@ -87,7 +87,7 @@ describe('the tracking row', () => {
       'Shikimori entry', 'S', 'Shikimori cannot track this media: Names shiki:1 and shiki:2, cannot tell which',
       'Simkl entry', 'S', 'Simkl loading', 'Trakt entry', 'T', 'Save to Trakt', 'Paused for a while', 'Annict entry',
       'A', 'Save to Annict', 'Could not answer', 'Sync all', 'Score, 8 out of 10', '8', 'AniList 6 / 10, Kitsu 7.5 / 10',
-      'Status', 'Watching', 'Rewatching', 'Plan to watch', 'Completed', 'Paused', 'Dropped', 'Remove from list',
+      'Status', 'Plan to watch', 'Watching', 'Rewatching', 'Completed', 'Paused', 'Dropped', 'Remove from list',
       'AniList Paused, Kitsu Watching', 'Episodes', '/ 14', 'AniList 13, Kitsu 12', 'One episode more',
     ])
   })
@@ -98,18 +98,18 @@ describe('the tracking row', () => {
       'MyAnimeList: signed out', 'MyAnimeList: signed out', 'M', 'Stub: off', 'Stub: off', 'S',
       'Shikimori: cannot track this media', 'Shikimori: cannot track this media', 'S', 'Simkl: loading',
       'Simkl: loading', 'S', 'Trakt: paused', 'Trakt: paused', 'T', 'Annict: error', 'Annict: error', 'A', 'Sync all',
-      'Score, 8 out of 10', '8', 'AniList 6 / 10, Kitsu 7.5 / 10', 'Status', 'Watching', 'Rewatching',
-      'Plan to watch', 'Completed', 'Paused', 'Dropped', 'Remove from list', 'AniList Paused, Kitsu Watching',
+      'Score, 8 out of 10', '8', 'AniList 6 / 10, Kitsu 7.5 / 10', 'Status', 'Plan to watch', 'Watching',
+      'Rewatching', 'Completed', 'Paused', 'Dropped', 'Remove from list', 'AniList Paused, Kitsu Watching',
       'Episodes', '/ 14', 'AniList 13, Kitsu 12', 'One episode more',
     ])
   })
 
   test('before the trackers answer, folded and expanded', () => {
     expect([...words(row({ tracking: undefined, prefs: { targets: {}, expanded: false } })), ...words(row({ tracking: undefined }))]).toEqual([
-      'Quick tracking', 'Trackers loading', 'Trackers loading', 'Score, none', 'Status', 'Add to list', 'Watching',
-      'Rewatching', 'Plan to watch', 'Completed', 'Paused', 'Dropped', 'Episodes', '/ 14', 'One episode more',
+      'Quick tracking', 'Trackers loading', 'Trackers loading', 'Score, none', 'Status', 'Add to list', 'Plan to watch',
+      'Watching', 'Rewatching', 'Completed', 'Paused', 'Dropped', 'Episodes', '/ 14', 'One episode more',
       'Quick tracking', 'Trackers', 'Collapse trackers', 'Trackers loading', 'Score, none', 'Status', 'Add to list',
-      'Watching', 'Rewatching', 'Plan to watch', 'Completed', 'Paused', 'Dropped', 'Episodes', '/ 14',
+      'Plan to watch', 'Watching', 'Rewatching', 'Completed', 'Paused', 'Dropped', 'Episodes', '/ 14',
       'One episode more',
     ])
   })
@@ -120,16 +120,16 @@ describe('the tracking row', () => {
     for (const id of ['anilist', 'kitsu', 'mal', 'stub', 'shiki', 'simkl', 'trakt', 'annict']) cards.push(words(await cardOf(host, id)))
     expect(cards).toEqual([
       [
-        'AniList', 'A', 'banou', 'Score, 6 out of 10', '6', 'Status', 'Watching', 'Rewatching', 'Plan to watch',
+        'AniList', 'A', 'banou', 'Score, 6 out of 10', '6', 'Status', 'Plan to watch', 'Watching', 'Rewatching',
         'Completed', 'Paused', 'Dropped', 'Remove from list', 'Episodes', '/ 14', 'One episode more',
       ],
       [
-        'Kitsu', 'K', 'Score, 75 out of 100', '75', 'Status', 'Watching', 'Rewatching', 'Plan to watch', 'Completed',
+        'Kitsu', 'K', 'Score, 75 out of 100', '75', 'Status', 'Plan to watch', 'Watching', 'Rewatching', 'Completed',
         'Paused', 'Dropped', 'Remove from list', 'Episodes', '/ 14', 'One episode more',
       ],
       ['MyAnimeList', 'M', 'Signed out', 'Log in', 'Log in to MyAnimeList'],
       [
-        'Stub', 'S', 'This device', 'Score, none', 'Status', 'Add to list', 'Watching', 'Rewatching', 'Plan to watch',
+        'Stub', 'S', 'This device', 'Score, none', 'Status', 'Add to list', 'Plan to watch', 'Watching', 'Rewatching',
         'Completed', 'Paused', 'Dropped', 'Episodes', '/ 14', 'One episode more',
       ],
       [
@@ -137,11 +137,11 @@ describe('the tracking row', () => {
       ],
       ['Simkl', 'S'],
       [
-        'Trakt', 'T', 'Score, none', 'Status', 'Add to list', 'Watching', 'Rewatching', 'Plan to watch', 'Completed',
+        'Trakt', 'T', 'Score, none', 'Status', 'Add to list', 'Plan to watch', 'Watching', 'Rewatching', 'Completed',
         'Paused', 'Dropped', 'Episodes', '/ 14', 'One episode more', 'Paused for a while',
       ],
       [
-        'Annict', 'A', 'Score, none', 'Status', 'Add to list', 'Watching', 'Rewatching', 'Plan to watch', 'Completed',
+        'Annict', 'A', 'Score, none', 'Status', 'Add to list', 'Plan to watch', 'Watching', 'Rewatching', 'Completed',
         'Paused', 'Dropped', 'Episodes', '/ 14', 'One episode more', 'Could not answer',
       ],
     ])
@@ -155,12 +155,12 @@ describe('the tracking row', () => {
       ...words(row({ tracking: at({ status: 'COMPLETED', progress: 1, episodeCount: 1 }), movie: true, episodeCount: 1 })),
     ]).toEqual([
       'Quick tracking', 'Trackers', 'Collapse trackers', 'AniList entry', 'A', 'Save to AniList', 'Score, none',
-      'Status', 'Watching', 'Rewatching', 'Plan to watch', 'Completed', 'Paused', 'Dropped', 'Remove from list',
+      'Status', 'Plan to watch', 'Watching', 'Rewatching', 'Completed', 'Paused', 'Dropped', 'Remove from list',
       'Episodes', '/ 14', 'One episode more', 'Mark completed', 'Quick tracking', 'Trackers', 'Collapse trackers',
-      'AniList entry', 'A', 'Save to AniList', 'Score, none', 'Status', 'Watching', 'Rewatching', 'Plan to watch',
+      'AniList entry', 'A', 'Save to AniList', 'Score, none', 'Status', 'Plan to watch', 'Watching', 'Rewatching',
       'Completed', 'Paused', 'Dropped', 'Remove from list', 'Episodes', '/ 14', 'One episode more', 'Set 14 / 14',
       'Quick tracking', 'Trackers', 'Collapse trackers', 'AniList entry', 'A', 'Save to AniList', 'Score, none',
-      'Status', 'Watching', 'Rewatching', 'Plan to watch', 'Completed', 'Paused', 'Dropped', 'Remove from list',
+      'Status', 'Plan to watch', 'Watching', 'Rewatching', 'Completed', 'Paused', 'Dropped', 'Remove from list',
       'Watched', 'AniList: set progress on its card',
     ])
   })
@@ -229,16 +229,16 @@ describe("a book's row", () => {
       ...words(row({ tracking: at({ status: 'COMPLETED', progress: 334, progressVolumes: 26 }), episodeCount: 334, book: { type: 'NOVEL', volumeCount: 26 } }).querySelector('.row > .edit')!),
       ...words(row({ tracking: at({ status: 'COMPLETED', progress: 1 }), episodeCount: 1, book: { type: 'ONE_SHOT', volumeCount: 1 } }).querySelector('.row > .edit')!),
     ]).toEqual([
-      'Score, none', 'Status', 'Reading', 'Rereading', 'Plan to read', 'Completed', 'Paused', 'Dropped', 'Remove from list',
+      'Score, none', 'Status', 'Plan to read', 'Reading', 'Rereading', 'Completed', 'Paused', 'Dropped', 'Remove from list',
       'Chapters', '/ 232', 'One chapter more',
-      'Score, none', 'Status', 'Reading', 'Rereading', 'Plan to read', 'Completed', 'Paused', 'Dropped', 'Remove from list',
+      'Score, none', 'Status', 'Plan to read', 'Reading', 'Rereading', 'Completed', 'Paused', 'Dropped', 'Remove from list',
       'Volumes', '/ 26', 'One volume more',
-      'Score, none', 'Status', 'Reading', 'Rereading', 'Plan to read', 'Completed', 'Paused', 'Dropped', 'Remove from list',
+      'Score, none', 'Status', 'Plan to read', 'Reading', 'Rereading', 'Completed', 'Paused', 'Dropped', 'Remove from list',
       'Read',
     ])
     const host = row({ tracking: at({ status: 'WATCHING', progress: 97, progressVolumes: 11 }), episodeCount: 232, book: { type: 'MANGA', volumeCount: 24 } })
     expect(words(await cardOf(host, 'anilist'))).toEqual([
-      'AniList', 'A', 'banou', 'Score, 6 out of 10', '6', 'Status', 'Reading', 'Rereading', 'Plan to read', 'Completed', 'Paused',
+      'AniList', 'A', 'banou', 'Score, 6 out of 10', '6', 'Status', 'Plan to read', 'Reading', 'Rereading', 'Completed', 'Paused',
       'Dropped', 'Remove from list', 'Chapters', '/ 232', 'One chapter more', 'Volumes', '/ 24', 'One volume more',
     ])
   })
