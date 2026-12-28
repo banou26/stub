@@ -5,8 +5,8 @@ description: A third-party source is an ordinary source with a reduced contract.
 
 :::note[Earlier implementation]
 This chapter covers an earlier version of Stub. Linked line numbers open the code
-from that period. See the [current guide](/tldr/ask/) and the [file map](/reference/file-map/)
-for the current graph.
+from that period. To write a source today, follow [Build a Stub source plugin](/plugins/).
+See the [current guide](/tldr/ask/) and the [file map](/reference/file-map/) for the current graph.
 :::
 
 A plugin is a source that arrives at runtime over a `MessagePort` instead of at build time as a module

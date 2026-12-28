@@ -12,6 +12,9 @@ The worker and the link preview both use the same in-memory graph. Start with th
 [guide to the code](/reference/file-map/) to follow a request through the current
 implementation. Some long-form chapters document the earlier store and its tradeoffs.
 
+To add a catalogue, [build a source plugin](/plugins/). The example matches titles in two
+languages, answers Stub's requests and includes tests you can run before publishing.
+
 ## Follow a title
 
 Suppose a card links to `ag:(anilist:108465)`. This is an address with one known

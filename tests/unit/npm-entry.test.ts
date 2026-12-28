@@ -339,6 +339,23 @@ describe('the published file list', () => {
     }
     const PACKED = ['build/index.js', 'build/embed.html', 'build/assets/lib-embed-Dk2Ab_c-.js', 'build/assets/lib-intl-Ch66zsrE.js', 'build/assets/lib-worker-index-B6VYNi0d.js', ...LANGUAGES.map(name => `build/assets/${name}`)]
 
+    test('each plugin export needs both its runtime and declarations in the build and the package', () => {
+      const { exports } = JSON.parse(readFileSync('package.json', 'utf8'))
+      const entries = ['plugin', 'plugin-utils'].flatMap(name => {
+        expect(exports[`./${name}`]).toEqual({ types: `./build/${name}.d.ts`, import: `./build/${name}.js` })
+        return [`build/${name}.js`, `build/${name}.d.ts`]
+      })
+      const manifest = { ...MANIFEST, exports }
+      const files: Record<string, string> = { ...PLAYER_PAGE, 'package.json': '{}', ...Object.fromEntries(entries.map(path => [path, 'export {}'])) }
+      const packed = [...PACKED, 'package.json', ...entries]
+      expect(unpackedFilesProblems(manifest, treeOf(files), packed, ['en'])).toEqual([])
+      for (const path of entries) {
+        const { [path]: omitted, ...rest } = files
+        expect(unpackedFilesProblems(manifest, treeOf(rest), packed, ['en']).join()).toContain(`${path}, which does not exist`)
+        expect(unpackedFilesProblems(manifest, treeOf(files), packed.filter(file => file !== path), ['en']).join()).toContain(`${path}, and package.json "files" leaves it out`)
+      }
+    })
+
     test('passes a package with the player page\'s files and each language\'s chunks, English having none, and no worker\'s shard', () => {
       expect(unpackedFilesProblems(MANIFEST, treeOf(PLAYER_PAGE), PACKED, ['en', 'de', 'es-419', 'pt-BR'])).toEqual([])
     })
@@ -406,6 +423,10 @@ describe('the published file list', () => {
     const root = mkdtempSync(join(tmpdir(), 'stub-npm-files-'))
     const published = [
       'build/index.js',
+      'build/plugin.js',
+      'build/plugin.d.ts',
+      'build/plugin-utils.js',
+      'build/plugin-utils.d.ts',
       'build/widget-picks.js',
       'build/widget-calendar.js',
       'build/embed.html',
@@ -418,6 +439,9 @@ describe('the published file list', () => {
       'build/assets/lib-jassub-worker-CkfUMbe_.wasm',
     ]
     const left = [
+      'build/_headers',
+      'build/docs/plugins/index.html',
+      'build/sdk/stub-plugin-sdk-1.tgz',
       'build/assets/main-BvIGtXtY.js',
       'build/assets/de-CKTRf7mS.js',
       'build/assets/es-419-BuWA9Mss.js',

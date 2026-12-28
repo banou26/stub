@@ -15,7 +15,7 @@ npm run check-citations  # every src/, tests/ and scripts/ citation points insid
 
 `astro-mermaid` rewrites a ```` ```mermaid ```` fence into a holder at BUILD time and mermaid draws into
 it in the BROWSER. So a diagram with a syntax error builds perfectly and renders as an empty box for
-every reader. `npm run check` serves the build, loads all 59 pages in both themes, and asserts:
+every reader. With the preview server running, `npm run check` loads every page in both themes and asserts:
 
 - the number of holders on a page equals the number of fences in its source
 - every holder drew a real `<svg>`, and not mermaid's own syntax-error graphic
@@ -30,6 +30,20 @@ the honest budget, and a diagram wider than the pane scrolls inside its own figu
 
 The preview server must be running for `check-diagrams` (`npm run preview -- --port 4321`), and it
 resolves `playwright` by walking up to the stub repo's `node_modules`.
+
+## Plugin guide and SDK
+
+The root website build also renders [the plugin guide](src/content/docs/plugins.md) at
+`/docs/plugins/`. Edit the Markdown once for both sites. The root unit tests install the archive in
+an empty project and compile and run the named code blocks from that page.
+
+From the repository root, run `npm run sdk:check` to rebuild the two modules and declarations
+and compare the unpacked archive. The download's exact SHA-512 is pinned in
+[`plugin-sdk.test.ts`](../tests/unit/plugin-sdk.test.ts) for existing lockfiles.
+For a new SDK, increase `revision` in [the pack script](../scripts/pack-plugin-sdk.mjs), run
+`npm run sdk:pack`, add the new archive and its cache headers, and update the guide and
+consumer test. Retain every previous download and integrity check. The SDK revision is
+independent of the app version.
 
 ## Writing a page
 

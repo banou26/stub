@@ -2,6 +2,7 @@
 export const sidebar = [
   { label: 'Current catalogue', items: [
     { label: 'Stub in one page',          slug: 'index' },
+    { label: 'Build a source plugin',     slug: 'plugins' },
     { label: 'Vocabulary, in one table',  slug: 'tldr/vocabulary' },
     { label: 'The ask',                   slug: 'tldr/ask' },
     { label: 'What a source may claim',   slug: 'tldr/sources' },

@@ -384,5 +384,5 @@ the top left instead of from a bad link.
 | the fan-out driver, and the uri gate | [`src/worker/resolvers/media/index.ts#L30-L93`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/resolvers/media/index.ts#L30-L93) |
 | one yoga and one urql client per source | [`src/worker/extractor.ts#L411-L549`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L411-L549) |
 | the fan-out itself | [`src/worker/extractor.ts#L777-L851`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L777-L851) |
-| the origin resolver, and its own fan-out | `src/worker/resolvers/origin/index.ts:12-53` |
+| the origin resolver, and its own fan-out | [`src/worker/resolvers/origin/index.ts#L12-L55`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/resolvers/origin/index.ts#L12-L55) |
 | `shouldRewriteAddress` and `decodeRouteUri` | `src/utils/uri.ts:130-175` |

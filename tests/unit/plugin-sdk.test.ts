@@ -1,0 +1,58 @@
+import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { marked } from 'marked'
+import { expect, test } from 'vite-plus/test'
+
+const archive = resolve('public/sdk/stub-plugin-sdk-1.tgz')
+const integrity = 'sha512-Td7Wg72Wenv7K+BLflBfW7ZOx4jLlYw9C+0avltROj+e+vXABCx93BptGa5NEZOzeqSYI6iKhJEp2UVJYx8vgw=='
+
+test('published SDK downloads keep the exact bytes pinned by npm lockfiles', () => {
+  expect('sha512-' + createHash('sha512').update(readFileSync(archive)).digest('base64')).toBe(integrity)
+})
+
+test('the guide works with only the SDK installed and connects through the public package API', () => {
+  const guide = readFileSync('docs/src/content/docs/plugins.md', 'utf8')
+  expect(guide).toContain('https://stub.fkn.app/sdk/stub-plugin-sdk-1.tgz')
+  const snippets = new Map(marked.lexer(guide).flatMap(token =>
+    token.type === 'code' && token.lang ? [[token.lang, token.text] as const] : []))
+  const cwd = mkdtempSync(join(tmpdir(), 'stub-consumer-'))
+  const run = (bin: string, args: string[]) => execFileSync(bin, args, { cwd, encoding: 'utf8', timeout: 30_000 })
+  try {
+    const manifest = JSON.parse(snippets.get('json')!)
+    expect(manifest.keywords).toEqual(['fkn', 'fkn-type:plugin', 'fkn-plugin:stub'])
+    expect(manifest.main).toBe('dist/index.js')
+    writeFileSync(join(cwd, 'package.json'), JSON.stringify(manifest))
+    for (const file of ['source.ts', 'index.ts', 'test.mjs']) {
+      const language = file.endsWith('ts') ? 'ts' : 'js'
+      writeFileSync(join(cwd, file), snippets.get(`${language} title="${file}"`)!)
+    }
+    run('npm', ['install', '-D', '--offline', '--ignore-scripts', '--no-audit', '--no-fund', archive])
+    const { packages } = JSON.parse(readFileSync(join(cwd, 'package-lock.json'), 'utf8'))
+    expect(Object.keys(packages)).toEqual(['', 'node_modules/@banou/stub'])
+    expect(packages['node_modules/@banou/stub']).toMatchObject({ version: '0.0.0-sdk.1', dev: true, integrity })
+    const installed = join(cwd, 'node_modules/@banou/stub')
+    expect(readdirSync(installed).sort()).toEqual(['LICENSE', 'build', 'package.json'])
+    expect(readdirSync(join(installed, 'build')).sort()).toEqual(['plugin-utils.d.ts', 'plugin-utils.js', 'plugin.d.ts', 'plugin.js'])
+    expect(JSON.parse(readFileSync(join(installed, 'package.json'), 'utf8'))).not.toHaveProperty('scripts')
+    // Check the declarations without the app's types. An untyped import would accept both invalid calls.
+    writeFileSync(join(cwd, 'types.ts'), `
+      import { titleMatcher } from '@banou/stub/plugin-utils'
+      const match: (name: string) => boolean = titleMatcher(['Star Voyage'] as const)
+      // @ts-expect-error aliases are strings
+      titleMatcher([123])
+      // @ts-expect-error a candidate is a single name
+      titleMatcher([])(['Star Voyage'])
+    `)
+    const tsc = resolve('node_modules/.bin/tsc')
+    run(tsc, ['--strict', '--noEmit', '--target', 'ES2022', '--module', 'NodeNext', 'source.ts', 'types.ts'])
+    run(process.execPath, ['--test', 'test.mjs'])
+    // Only the browser entry needs FKN. Use the same package as the app without reaching the registry.
+    symlinkSync(resolve('node_modules/@fkn'), join(cwd, 'node_modules/@fkn'), 'dir')
+    run(tsc, ['--strict', '--noEmit', '--target', 'ES2022', '--module', 'preserve', '--skipLibCheck', 'index.ts'])
+  } finally {
+    rmSync(cwd, { recursive: true, force: true })
+  }
+})

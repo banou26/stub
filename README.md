@@ -160,12 +160,18 @@ register one `onConnect` provider that dispatches by protocol and keeps each con
 
 ## Writing a source
 
-A source you add is an npm package that FKN runs isolated from stub and connects to it.
-`examples/source-plugin` is a working one, a tiny static catalogue. Its contract is `StubSource` in
-`src/plugin-api.ts`, and the docs site's Plugin sources page (`docs/src/content/docs/request/plugins.md`)
-covers what stub checks on a source. Publish it with the keywords in the example's `package.json` and
-it shows up under Browse sources in Settings. While you work on one, Settings also takes a local dev
-address such as `localhost:4599`.
+Follow [Build a Stub source plugin](https://stub.fkn.app/docs/plugins/) to add a small catalogue,
+test its connection and make it discoverable under **Settings > Sources > Browse sources**.
+The [guide source](docs/src/content/docs/plugins.md) doubles as a tested example.
+
+```sh
+npm install -D https://stub.fkn.app/sdk/stub-plugin-sdk-1.tgz
+```
+
+The standalone SDK includes the [source contract](src/plugin-sdk.ts) at `@banou/stub/plugin`
+and [title matching](src/plugin-utils.ts) at `@banou/stub/plugin-utils`. Both are self-contained ES
+modules with TypeScript declarations. The [larger example](examples/source-plugin/) also shows
+how to use a package's own fetch and cloud storage.
 
 To share multiple sources, put their addresses in one comma-separated list, for example
 `?plugins=https:stub.plugins.banou.dev,npm:@banou/stub-jellyfin`. Stub also reads older links
