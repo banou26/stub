@@ -104,7 +104,11 @@ describe('Crunchyroll on the cloud', () => {
     const checked = Promise.withResolvers<void>()
     const sites = { ...fakeSites(), choosing: () => true, checkAccount: () => checked.promise }
     const { row } = render({ sites })
+    expect(chip(row('crunchyroll'))).toBe('Signed out')
     expect(button(row('crunchyroll'), 'Sign in')!.disabled).toBe(true)
+    const local = render({ sites, status: signedInTo('crunchyroll') })
+    expect(chip(local.row('crunchyroll'))).toBe('Signed in')
+    expect(button(local.row('crunchyroll'), 'Sign out')).toBeTruthy()
     await act(async () => { checked.resolve() })
   })
 

@@ -241,10 +241,11 @@ const CrunchyrollPlayer = ({ url, title, triedRelays = [], unlistedRelays, langu
   }, [])
 
   useEffect(() => {
+    if (tracker === null) return
     let cancelled = false
     void detectBackend().then(detected => { if (!cancelled) setMode(account?.linked ? 'cloud' : detected) })
     return () => { cancelled = true }
-  }, [account?.linked])
+  }, [tracker, account?.linked])
 
   useEffect(() => {
     if (!iframe || mode === 'detecting') return

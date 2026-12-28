@@ -8,6 +8,10 @@ import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
 // stub's own embed page, which reads what to play from its url and hands it to the source's player
 
 const played = vi.hoisted(() => [] as PlayerProps[])
+const account = vi.hoisted(() => ({ availability: vi.fn(), readFileSealed: vi.fn() }))
+vi.mock('../../src/tracking/account-trackers-live', () => ({ trackerLinkStorage: {
+  ...account, onChange: async () => () => {}, encryption: async () => ({ unlocked: true }),
+} }))
 vi.mock('../../src/sources/players', () => ({
   getPlayer: () => (props: PlayerProps) => {
     played.push(props)
@@ -35,10 +39,11 @@ vi.mock('../../src/sources/crunchyroll/relay-check', () => ({
 
 // the embed reads its url once, as its module loads
 const open = async (params: Record<string, string>) => {
+  const before = played.length
   vi.stubGlobal('location', { search: `?${new URLSearchParams(params)}` })
   vi.resetModules()
   await import('../../src/embed')
-  await vi.waitFor(() => expect(played).not.toHaveLength(0))
+  await vi.waitFor(() => expect(played.length).toBeGreaterThan(before))
   return played.at(-1)!
 }
 
@@ -57,6 +62,8 @@ test('a standalone embed with another site’s address starts neither the player
 beforeEach(() => {
   document.body.replaceChildren(Object.assign(document.createElement('div'), { id: 'app' }))
   played.length = 0
+  account.availability.mockReset().mockResolvedValue('disconnected')
+  account.readFileSealed.mockReset()
   check.calls = []
   lib.extension = false
   lib.taken = []
@@ -69,6 +76,21 @@ afterEach(() => {
 
 test('the player starts past the relays the watch page handed over', async () => {
   expect((await open(CRUNCHYROLL)).triedRelays).toEqual(['r1', 'r2'])
+})
+
+test('the loading screen receives the episode immediately and the saved tracker only after the account answers', async () => {
+  const pending = Promise.withResolvers<string>()
+  account.availability.mockReturnValueOnce(pending.promise)
+  account.readFileSealed.mockResolvedValue({ data: new TextEncoder().encode('["cr"]'), sealedAt: 'now', updatedAt: '1' })
+  try {
+    const opening = await open(CRUNCHYROLL)
+    expect(opening.url).toBe(CRUNCHYROLL.url)
+    expect(opening.tracker).toBeNull()
+  } finally {
+    pending.resolve('connected')
+  }
+  await vi.waitFor(() => expect(played.at(-1)?.tracker).toMatchObject({ linked: true }))
+  expect(account.readFileSealed).toHaveBeenCalledExactlyOnceWith('tracking/linked-players-v1.json')
 })
 
 test('the player starts in the languages the watch page handed over, Automatic in the viewer\'s', async () => {

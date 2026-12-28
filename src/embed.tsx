@@ -55,8 +55,8 @@ const App = () => {
   if (!mediaUri || !episodeUri || !sourceUri || !url || !Player) {
     return <div>{intl.formatMessage({ id: 'Unsupported or missing parameters', defaultMessage: 'Unsupported or missing parameters' })}</div>
   }
-  if (origin === 'cr' && !session) return null
-  return <Player key={session?.revision} tracker={session?.tracker} url={url} mediaUri={mediaUri} episodeUri={episodeUri} sourceUri={sourceUri} title={title} triedRelays={triedRelays} unlistedRelays={unlisted} languages={languages} />
+  const tracker = origin === 'cr' && !session ? null : session?.tracker
+  return <Player key={session?.revision} tracker={tracker} url={url} mediaUri={mediaUri} episodeUri={episodeUri} sourceUri={sourceUri} title={title} triedRelays={triedRelays} unlistedRelays={unlisted} languages={languages} />
 }
 
 const intl = await startLanguage()

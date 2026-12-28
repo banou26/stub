@@ -186,6 +186,15 @@ describe('while the episode loads', () => {
 })
 
 describe('cloud backend', () => {
+  test('an unresolved account shows Loading without opening a local or synced website', async () => {
+    lib.extension = true
+    const host = await render(undefined, null)
+    await act(async () => { await Promise.resolve() })
+    expect(host.querySelector('.loading-spinner')).toBeTruthy()
+    expect(host.querySelector('iframe')).toBeNull()
+    expect(lib.attachFrame).not.toHaveBeenCalled()
+  })
+
   test.each([false, true])('a new player login can follow the FKN account with native window support %s', async native => {
     lib.extension = true
     lib.operations = native ? ['attachWindow'] : []

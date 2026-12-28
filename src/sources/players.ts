@@ -28,8 +28,8 @@ export type PlayerProps = {
   unlistedRelays?: Promise<readonly string[]>
   /** the audio and subtitle languages the player starts in (src/utils/track-languages.ts) */
   languages?: TrackLanguages
-  /** The signed-in FKN account's choice for a player that is also a tracker. */
-  tracker?: { linked: boolean, begin: () => TrackerLogin }
+  /** Null while checking the FKN account. Show loading, but wait before attaching the site. */
+  tracker?: { linked: boolean, begin: () => TrackerLogin } | null
 }
 
 const players: Record<string, (props: PlayerProps) => any> = {

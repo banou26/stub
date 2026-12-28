@@ -183,9 +183,9 @@ export const neverSignedIn = (origin: string, status: Pick<AccountsProps['status
   return Boolean(entry) && remembered?.state !== 'signed-in' && !remembered?.signedInBefore
 }
 
-type StreamingProps = (typeof STREAMING_SITES)[number] & { account: StreamingAccount, heading: Heading } & Pick<AccountsProps, 'backend' | 'status'>
+type StreamingProps = (typeof STREAMING_SITES)[number] & { account: StreamingAccount, heading: Heading, choosing?: boolean } & Pick<AccountsProps, 'backend' | 'status'>
 
-const Streaming = ({ site, name, hostFor, signsInOnCloud, checked, account, heading, backend, status }: StreamingProps) => {
+const Streaming = ({ site, name, hostFor, signsInOnCloud, checked, account, heading, backend, status, choosing }: StreamingProps) => {
   const intl = useIntl()
   const host = hostFor(useViewerCountry())
   const [busy, setBusy] = useState(false)
@@ -231,7 +231,7 @@ const Streaming = ({ site, name, hostFor, signsInOnCloud, checked, account, head
             {state === 'signed-in'
               ? <ConfirmAction {...signOutLabels(intl, name)} home={heading} onConfirm={signOut}/>
               : (
-                <button type="button" disabled={busy} aria-busy={busy ? 'true' : undefined} onClick={signIn}>
+                <button type="button" disabled={busy || choosing} aria-busy={busy || choosing ? 'true' : undefined} onClick={signIn}>
                   {busy ? <LoaderCircle size={14} className="spin" aria-hidden="true"/> : undefined}{signInLabel(intl, busy)}
                 </button>
               )}
@@ -385,10 +385,10 @@ export const SourceAccount = ({ origin, heading, backend, sites, status, enabled
     return sites.watchSignInChoice?.('cr', () => setRevision(current => current + 1))
   }, [origin, sites])
   const playing = STREAMING_SITES.find(entry => entry.origin === origin)
-  if (playing?.origin === 'cr' && (sites.choosing?.() || sites.usesAccount?.('cr') || sites.syncSignIn?.('cr'))) {
+  if (playing?.origin === 'cr' && (sites.usesAccount?.('cr') || sites.syncSignIn?.('cr'))) {
     return <Tracker site="cr" name={playing.name} host="crunchyroll.com" heading={heading} backend={backend} sites={sites} status={status} canConnect={enabled}/>
   }
-  if (playing) return <Streaming {...playing} account={streaming[playing.site]} heading={heading} backend={backend} status={status}/>
+  if (playing) return <Streaming {...playing} account={streaming[playing.site]} choosing={origin === 'cr' && sites.choosing?.()} heading={heading} backend={backend} status={status}/>
   const tracking = TRACKER_SITES.find(entry => entry.site === origin)
   if (tracking) return <Tracker {...tracking} heading={heading} backend={backend} sites={sites} status={status} canConnect={origin !== 'simkl' || enabled}/>
   return origin === 'nf' ? <Netflix backend={backend}/> : null
