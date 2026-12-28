@@ -1295,6 +1295,7 @@ for (const [state, age, deferred, checks] of [
 // HOR-755: a session stub never saw cannot be checked without a permission, which Sign in asks for
 test('with nothing remembered Crunchyroll reads signed out with Sign in alone, a site not connected says so, and nothing is asked', async ({ page }) => {
   await recordFrames(page)
+  await page.addInitScript(() => localStorage.setItem('stub.website-prompts', JSON.stringify({ started: true, deferred: [] })))
   await page.goto(`${origin}/settings#sources`)
 
   await expect(page.locator('[data-account="crunchyroll"]').getByRole('button', { name: 'Sign in' })).toBeVisible()
