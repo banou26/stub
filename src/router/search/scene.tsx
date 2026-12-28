@@ -58,9 +58,12 @@ export const sceneErrorDescriptor = (error: SceneError, engines?: readonly Scene
  *
  * `movie` and `series` query SauceNAO directly via its attached frame using the in-memory picture;
  * `anime` and `stub` run `trace.moe` and SauceNAO in parallel, merging results as they land.
+ *
+ * After a No to SauceNAO, FKN asks again only while a press is fresh, and picking a file is none: `retry` is for a button.
  */
-export const useScene = (code: string | undefined): SceneAnswer | undefined => {
+export const useScene = (code: string | undefined): { answer?: SceneAnswer, retry: () => void } => {
   const [answered, setAnswered] = useState<{ code: string, answer: SceneAnswer }>()
+  const [tries, setTries] = useState(0)
   const currentSite = site
   const liveAction = currentSite === 'movie' || currentSite === 'series'
   useEffect(() => {
@@ -125,8 +128,11 @@ export const useScene = (code: string | undefined): SceneAnswer | undefined => {
     void tracePromise.then(answer => { traceDone = answer; publish() })
     void saucePromise.then(answer => { sauceDone = answer; publish() })
     return () => { current = false }
-  }, [code, currentSite, liveAction])
-  return answered && answered.code === code ? answered.answer : undefined
+  }, [code, currentSite, liveAction, tries])
+  return {
+    answer: answered?.code === code ? answered?.answer : undefined,
+    retry: () => { setAnswered(undefined); setTries(count => count + 1) },
+  }
 }
 
 /**

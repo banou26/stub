@@ -532,8 +532,8 @@ describe('the scene search', () => {
 
     for (const [error, said] of [
       ['limit', "trace.moe's daily limit is reached. Try again tomorrow."],
-      ['busy', 'trace.moe is busy. Try again in a moment.'],
-      ['failed', 'trace.moe could not search this picture.'],
+      ['busy', 'trace.moe is busy. Try again in a moment. Retry'],
+      ['failed', 'trace.moe could not search this picture. Retry'],
     ] as const) {
       scenes.search.mockResolvedValue({ error })
       page.go(`/search?scene=${error.padEnd(28, '-')}`)
@@ -543,10 +543,16 @@ describe('the scene search', () => {
   })
 
   test('a search the worker cannot answer says trace.moe is busy', async () => {
-    scenes.search.mockRejectedValue(new Error('the worker closed'))
+    scenes.search.mockRejectedValueOnce(new Error('the worker closed'))
     const page = open(`/search?scene=${CODE}`)
     await flush()
-    expect(page.status()).toBe('trace.moe is busy. Try again in a moment.')
+    expect(page.status()).toBe('trace.moe is busy. Try again in a moment. Retry')
+    scenes.search.mockResolvedValue({ matches: [] })
+    act(() => { hosts.at(-1)!.querySelector<HTMLButtonElement>('.status button')!.click() })
+    expect(page.pending(), 'while it is asked again').toBe(12)
+    await flush()
+    expect(page.status()).toBe('No results found.')
+    expect(scenes.search).toHaveBeenCalledTimes(2)
   })
 
   test('a pasted picture opens its scene address as a new step, and a paste of text is the field\'s', async () => {
@@ -679,6 +685,24 @@ describe('the scene search', () => {
       page.go('/search?scene=eOOEIPhB0IQhB8IQg-TPYQg-D0IQ')
       await flush()
       expect(page.status()).toBe('Select or paste the picture again to search SauceNAO.')
+    } finally {
+      setSite(before)
+    }
+  })
+
+  test('on movies.fkn.app Retry searches SauceNAO again with the same picture', async () => {
+    const before = site
+    setSite('movie')
+    try {
+      saucenao.search.mockResolvedValueOnce({ error: 'failed' })
+      rememberPicture(CODE, picture())
+      const page = open(`/search?scene=${CODE}`)
+      await flush()
+      expect(page.status()).toBe('SauceNAO could not search this picture. Retry')
+      act(() => { hosts.at(-1)!.querySelector<HTMLButtonElement>('.status button')!.click() })
+      await flush()
+      expect(page.status()).toBe('No results found.')
+      expect(saucenao.search.mock.calls[1]).toEqual(saucenao.search.mock.calls[0])
     } finally {
       setSite(before)
     }

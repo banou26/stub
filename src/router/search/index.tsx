@@ -110,10 +110,6 @@ const style = css`
 
   [data-for-you] {
     .status { padding-block: 1rem; }
-    .status button, .status a {
-      cursor: pointer; color: #fff; background: none; border: 0; font: inherit;
-      text-decoration: underline; text-underline-offset: 0.25em;
-    }
     [data-setting] { margin-bottom: 2rem; }
   }
 
@@ -287,6 +283,10 @@ const style = css`
   .status {
     font-size: 1.8rem;
     color: rgba(255, 255, 255, 0.5);
+    button, a {
+      cursor: pointer; color: #fff; background: none; border: 0; font: inherit;
+      text-decoration: underline; text-underline-offset: 0.25em;
+    }
   }
 
   @media (max-width: 768px) {
@@ -356,7 +356,7 @@ const Search = ({ covered = false }: { covered?: boolean }) => {
   const statuses = statusOptions(reading?.formats ?? filters.formats)
   const liveAction = site === 'movie' || site === 'series'
   const scene = sceneOf(search)
-  const sceneAnswer = useScene(scene)
+  const { answer: sceneAnswer, retry: retryScene } = useScene(scene)
   const tabs = offersCalendar() && !scene
   const personal = tabs && new URLSearchParams(search).get('view') === 'for-you'
   const choose = (value: boolean) => {
@@ -691,7 +691,14 @@ const Search = ({ covered = false }: { covered?: boolean }) => {
             ? !sceneAnswer
               ? pendingItems
               : 'error' in sceneAnswer
-                ? <div className="status">{intl.formatMessage(sceneErrorDescriptor(sceneAnswer.error, sceneAnswer.engines))}</div>
+                ? (
+                  <div className="status">
+                    {intl.formatMessage(sceneErrorDescriptor(sceneAnswer.error, sceneAnswer.engines))}
+                    {(sceneAnswer.error === 'busy' || sceneAnswer.error === 'failed') && (
+                      <>{' '}<button type="button" onClick={retryScene}>{intl.formatMessage({ id: 'Retry', defaultMessage: 'Retry' })}</button></>
+                    )}
+                  </div>
+                )
                 : sceneAnswer.matches.length
                   ? <div className={layout.className}>{sceneAnswer.matches.map(match => <SceneItem key={sceneMatchUri(match)} match={match} item={layout.item}/>)}</div>
                   : noResults

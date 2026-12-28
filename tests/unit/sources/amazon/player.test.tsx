@@ -339,26 +339,16 @@ describe('playing an episode', () => {
       expect(host.querySelector('.overlay')?.textContent).toBe('Prime Video needs the access FKN asked for.Retry')
       expect(remembered()).toBeUndefined()
     })
+
+    // after a No the cloud asks again only within 5 s of a press (@fkn/lib 0.9.117), so a Retry that waits brings no card
+    test(`Retry right after a Not now on the ${backend} attaches again at once`, async () => {
+      lib.extension = backend === 'extension'
+      const host = await afterWaits(refusing(name, message), 1_000)
+      button(host, 'Retry')!.click()
+      await vi.advanceTimersByTimeAsync(500)
+      expect(lib.attachFrame).toHaveBeenCalledTimes(2)
+    })
   }
-
-  // the cloud draws no card for 10 s after a Not now, so a Retry pressed sooner read refused again with no card
-  test('Retry right after a Not now on the cloud spins until FKN can ask again, then attaches', async () => {
-    const host = await afterWaits(refusing('LocatorDeniedError', 'frame.evaluate: the user did not grant evaluation here'), 1_000)
-    button(host, 'Retry')!.click()
-    await vi.advanceTimersByTimeAsync(8_000)
-    expect(lib.attachFrame).toHaveBeenCalledTimes(1)
-    expect(host.querySelector('.overlay [role="status"]')).toBeTruthy()
-    await vi.advanceTimersByTimeAsync(2_000)
-    expect(lib.attachFrame).toHaveBeenCalledTimes(2)
-  })
-
-  test('Retry after a Not now on the extension attaches again at once', async () => {
-    lib.extension = true
-    const host = await afterWaits(refusing('PermissionDeniedError', 'Permission denied: evaluation on www.amazon.co.jp (evaluate)'), 1_000)
-    button(host, 'Retry')!.click()
-    await vi.advanceTimersByTimeAsync(500)
-    expect(lib.attachFrame).toHaveBeenCalledTimes(2)
-  })
 
   test('a frame that cannot run page code says so at once, without waiting out the poll', async () => {
     const host = await afterWaits(refusing('LocatorUnsupportedError', 'frame.evaluate: this render proxy predates evaluate; reload the app'), 1_000)
