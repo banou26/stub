@@ -1182,14 +1182,14 @@ test('a sign out of AniList in one tab reaches its row in another, and leaves My
 
 const chip = (page: Page, site: string) => page.locator(`[data-account="${site}"] .state`)
 
-// a check asks through FKN, which this page never reaches, so what a check leaves behind is the hidden
-// frame it mounts first, named by its title and recorded even when a failed attach takes it out at once.
-// @fkn/lib mounts an untitled frame of its own on every page.
+// A failed attach can remove the hidden frame immediately. The header's FKN sign-in button is a visible iframe.
 const recordFrames = (page: Page) => page.addInitScript(() => {
   const titles: string[] = []
   Object.assign(window, { mountedFrames: titles })
   new MutationObserver(records => {
-    for (const record of records) for (const node of record.addedNodes) if (node instanceof HTMLIFrameElement && node.title) titles.push(node.title)
+    for (const record of records) for (const node of record.addedNodes) {
+      if (node instanceof HTMLIFrameElement && node.title && node.getAttribute('aria-hidden') === 'true') titles.push(node.title)
+    }
   }).observe(document, { childList: true, subtree: true })
 })
 const mountedFrames = (page: Page) => page.evaluate(() => (window as unknown as { mountedFrames: string[] }).mountedFrames)
@@ -1255,35 +1255,42 @@ test('an AniList stub learned is signed out reads Signed in, with Sign out, once
   await expect(row.getByRole('button', { name: 'Sign out of AniList', exact: true })).toBeVisible()
 })
 
-test('opening Sources checks a Crunchyroll stub knows of once what it learned is stale, asks no tracker site, and keeps the state when no answer comes', async ({ page }) => {
-  await recordFrames(page)
-  const seed = (age: number) => page.evaluate(age => {
-    localStorage.setItem('stub.sessions', JSON.stringify(['mal']))
-    localStorage.setItem('stub.site-status', JSON.stringify({
-      crunchyroll: { state: 'signed-in', checkedAt: Date.now() - age },
-      mal: { state: 'signed-in', checkedAt: Date.now() - age },
-    }))
-  }, age)
-  const backendKnown = () => expect(page.locator('[data-account="crunchyroll"]').getByRole('button', { name: 'Sign out of Crunchyroll' })).toBeVisible()
-  await page.goto(`${origin}/legal`)
-
-  await seed(0)
-  await page.goto(`${origin}/settings#sources`)
-  await backendKnown()
-  await page.waitForTimeout(1_000)
-  expect(await mountedFrames(page), 'learned just now, so nothing is asked').toEqual([])
-
-  await seed(2 * HOUR)
-  await page.reload()
-  await backendKnown()
-  await expect.poll(() => mountedFrames(page)).toEqual(['Sign-in check'])
-  await page.waitForTimeout(1_000)
-  expect(await mountedFrames(page), "the trackers' own paced reads keep their sites' states").toEqual(['Sign-in check'])
-  await expect(chip(page, 'crunchyroll')).toHaveText('Signed in')
-  await expect(chip(page, 'mal')).toHaveText('Signed in')
-  await expect(page.locator('[data-account="simkl"] [role="status"]')).toHaveText('')
-  await expect(page.locator('[data-account] [role="status"]')).toHaveText(['', '', '', '', '', '', ''])
-})
+for (const [state, age, deferred, checks] of [
+  ['before the first request', 2 * HOUR, undefined, []],
+  ['after Not now', 2 * HOUR, ['cr'], []],
+  ['while the answer is fresh', 0, [], []],
+  ['when allowed and stale', 2 * HOUR, [], ['Sign-in check']],
+] as const) {
+  test(`Sources keeps the remembered Crunchyroll sign-in without prompting ${state}`, async ({ page }) => {
+    const prompts = deferred ? JSON.stringify({ started: true, deferred }) : null
+    const questions: string[][] = []
+    await page.exposeFunction('specWebsiteCard', (reasons: string[]) => {
+      questions.push(reasons)
+      return true
+    })
+    await page.clock.install()
+    await recordFrames(page)
+    await page.addInitScript(({ age, prompts }) => {
+      if (window !== top) return
+      localStorage.setItem('stub.sessions', JSON.stringify(['mal']))
+      localStorage.setItem('stub.site-status', JSON.stringify({
+        crunchyroll: { state: 'signed-in', checkedAt: Date.now() - age },
+        mal: { state: 'signed-in', checkedAt: Date.now() - age },
+      }))
+      if (prompts) localStorage.setItem('stub.website-prompts', prompts)
+    }, { age, prompts })
+    await page.goto(`${origin}/settings#sources`)
+    await expect(page.locator('[data-account="crunchyroll"]').getByRole('button', { name: 'Sign out of Crunchyroll' })).toBeVisible()
+    if (checks.length) await expect.poll(() => mountedFrames(page)).toEqual(checks)
+    await page.clock.runFor(1_000)
+    expect(await mountedFrames(page), 'only an allowed, stale sign-in needs a check').toEqual(checks)
+    expect(questions).toEqual([])
+    expect(await page.evaluate(() => localStorage.getItem('stub.website-prompts'))).toBe(prompts)
+    await expect(chip(page, 'crunchyroll')).toHaveText('Signed in')
+    await expect(chip(page, 'mal')).toHaveText('Signed in')
+    await expect(page.locator('[data-account] [role="status"]')).toHaveText(['', '', '', '', '', '', ''])
+  })
+}
 
 // HOR-755: a session stub never saw cannot be checked without a permission, which Sign in asks for
 test('with nothing remembered Crunchyroll reads signed out with Sign in alone, a site not connected says so, and nothing is asked', async ({ page }) => {
