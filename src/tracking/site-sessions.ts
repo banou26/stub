@@ -4,6 +4,9 @@
 // the sign out that disconnects it. src/worker.ts exposes `sessionResolvers` to the worker on the
 // `sessions` osra key.
 
+import type { AuthAdapter } from '@banou/fkn-3p-auth'
+import type { WindowFrame } from '@fkn/lib'
+
 import type { WindowSignIn } from '../sources/login-window'
 import type { ReadingSite } from '../sources/reading/sites'
 import type { TapasPageApi } from '../sources/tapas/session-page'
@@ -357,17 +360,35 @@ sessionSync.onMessage(message => {
   void links.recheck(message)
 })
 
+// These windows also visit other sign-in providers. Retry only the named site, while the press still counts.
+const retryInWindow = (site: 'trakt' | 'tapas') => async (frame: WindowFrame) => {
+  if (!firstPermissions.deferred(site) || frame.backend() !== 'cloud') return
+  const target = currentSites().find(entry => entry.id === site)
+  if (!target) return
+  const [grant] = await frame.requestPermissions([{ category: 'evaluation', reason: target.reason }], { hosts: target.hosts })
+  if (grant?.allow) firstPermissions.resume(site)
+}
+
+const resumeAfterSignIn = (site: string, cloud: boolean) => {
+  // A successful sign-in does not undo a separate No to list or chapter access.
+  if (cloud && (site === 'trakt' || site === 'tapas') && firstPermissions.deferred(site)) return
+  firstPermissions.resume(site)
+}
+
 // Connect on older extensions uses an existing session. Only resume automatic reads
 // when the sign-in flow actually connects the site, before notifying its subscribers.
-const trackerConnection = (useExisting = isExtensionExposed() && !hasNativeWindow()) => ({
-  frames, useExisting,
-  connections: {
-    connect: (site: string) => {
-      firstPermissions.resume(site)
-      connections.connect(site)
+const trackerConnection = (useExisting?: boolean) => {
+  const native = isExtensionExposed()
+  return {
+    frames, useExisting: useExisting ?? (native && !hasNativeWindow()),
+    connections: {
+      connect: (site: string) => {
+        resumeAfterSignIn(site, !native)
+        connections.connect(site)
+      },
     },
-  },
-})
+  }
+}
 
 // Settings has no list subscription. Confirm the viewer on the account's inline frame,
 // which can also ask FKN to save a sign-in after the window closes.
@@ -415,7 +436,7 @@ const trackerWindows: Record<CalendarTracker, (cookies?: typeof syncedCookies) =
     permissions: [{ category: 'evaluation', reason: SIMKL_REASON }],
     isSignedIn: simklSignedIn,
   }),
-  trakt: cookies => signInWithAdapter(createTraktAuthAdapter({ cookies })),
+  trakt: cookies => signInWithAdapter(createTraktAuthAdapter({ cookies }), retryInWindow('trakt')),
 }
 
 const connectAccountTracker = async (site: CalendarTracker): Promise<WindowSignIn> => {
@@ -423,7 +444,7 @@ const connectAccountTracker = async (site: CalendarTracker): Promise<WindowSignI
   const outcome = await trackerWindows[site](syncedCookies)
   if (signal.aborted) return 'closed'
   if (outcome !== 'authed') return outcome
-  firstPermissions.resume(site)
+  resumeAfterSignIn(site, true)
   const existing = links.scope(site)
   if (connections.isConnected(site)) {
     if (site === 'trakt') rotateTraktSessionGen()
@@ -510,6 +531,10 @@ const popupOn = (url: string): Promise<WindowSignIn> => {
   })
 }
 
+const openTapas = (adapter: AuthAdapter) => isExtensionExposed()
+  ? popupOn(adapter.entryUrl)
+  : signInWithAdapter(adapter, retryInWindow('tapas'))
+
 /**
  * Opens Tapas's own log in page in an FKN window, for the episode `id` (`en.solo_leveling_comic-2099909`), which Tapas
  * returns to once logged in, or with the FKN extension a plain popup on it, which the viewer closes; whatever its end
@@ -517,7 +542,7 @@ const popupOn = (url: string): Promise<WindowSignIn> => {
  * in. Call it directly in the click handler. Throws for an id naming no episode.
  */
 export const logInToTapas = (id: string): Promise<WindowSignIn> =>
-  signInAndConnect('tapas', () => isExtensionExposed() ? popupOn(createTapasLoginAdapter(id).entryUrl) : signInWithAdapter(createTapasLoginAdapter(id)), trackerConnection(true))
+  signInAndConnect('tapas', () => openTapas(createTapasLoginAdapter(id)), trackerConnection(true))
     .then(rememberSignIn(siteStatuses, 'tapas'))
 
 /**
@@ -528,7 +553,7 @@ export const logInToTapas = (id: string): Promise<WindowSignIn> =>
  * episode.
  */
 export const unlockOnTapas = (id: string): Promise<WindowSignIn> =>
-  (isExtensionExposed() ? popupOn(createTapasUnlockAdapter(id).entryUrl) : signInWithAdapter(createTapasUnlockAdapter(id))).then(outcome => {
+  openTapas(createTapasUnlockAdapter(id)).then(outcome => {
     if (outcome !== 'blocked') frames.reload('tapas')
     return outcome
   })
@@ -560,7 +585,7 @@ const SIGN_IN_EPISODE = 'en.solo_leveling_comic-2095753'
  * directly in the click handler.
  */
 export const signInToTapas = (): Promise<WindowSignIn> =>
-  signInAndConnect('tapas', () => signInWithAdapter(createTapasLoginAdapter(SIGN_IN_EPISODE)), trackerConnection())
+  signInAndConnect('tapas', () => signInWithAdapter(createTapasLoginAdapter(SIGN_IN_EPISODE), retryInWindow('tapas')), trackerConnection())
     .then(rememberSignIn(siteStatuses, 'tapas'))
 
 /** The sites stub reaches with the viewer's own session and whose card in Settings signs in and out, by stub's name for them. */

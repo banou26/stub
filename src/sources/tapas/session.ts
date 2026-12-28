@@ -14,8 +14,8 @@ export const TAPAS_DOMAINS = ['tapas.io']
 
 /**
  * `attachFrame`'s domains for both windows, the log in and the unlock: tapas.io, and the two other ways Tapas's log in
- * page offers, Facebook and Google, through tapas.io's own `/social/` paths (measured signed out, 2026-12-12). No code
- * of stub's runs in either window, so neither asks a card, Google's log in included.
+ * page offers, Facebook and Google, through tapas.io's own `/social/` paths (measured signed out, 2026-12-12).
+ * Neither window runs page code. A separate retry for a paused chapter names only tapas.io.
  */
 export const TAPAS_WINDOW_DOMAINS = ['tapas.io', 'www.facebook.com', 'accounts.google.com']
 
@@ -78,7 +78,7 @@ const tapasWindow = (
  * The `AuthAdapter` `signInWithAdapter` opens for a chapter Tapas did not open, by its id
  * (`en.solo_leveling_comic-2099909`): Tapas's log in page, `https://tapas.io/account/signin?from=<the episode's page>`,
  * where the page's own Log in leads, ending once the window's page names the episode and has no header Log in
- * (`GUEST_MARKER`). It asks no permission and runs no code in the window. Throws for an id naming no episode.
+ * (`GUEST_MARKER`). The check runs no code in the window. Throws for an id naming no episode.
  */
 export const createTapasLoginAdapter = (id: string, options: TapasWindowOptions = {}): AuthAdapter => {
   const { episode, address } = episodeOf(id)
@@ -89,7 +89,7 @@ export const createTapasLoginAdapter = (id: string, options: TapasWindowOptions 
  * The `AuthAdapter` `signInWithAdapter` opens for a chapter Tapas still did not open logged in, by its id: the
  * episode's own page, where Tapas offers its own "Unlock episode", ending once the window's page names the episode and
  * lists a picture (`PICTURE_MARKER`), as Tapas loads it again after its own "Unlock episode" and "Yes" (2026-12-12). It
- * asks no permission, runs no code in the window and presses nothing there. Throws for an id naming no episode.
+ * runs no code in the window and presses nothing there. Throws for an id naming no episode.
  */
 export const createTapasUnlockAdapter = (id: string, options: TapasWindowOptions = {}): AuthAdapter => {
   const { episode, address } = episodeOf(id)

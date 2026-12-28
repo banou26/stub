@@ -1,4 +1,4 @@
-import type { AttachCookies, CategoryRequest, Frame } from '@fkn/lib'
+import type { AttachCookies, CategoryRequest, Frame, WindowFrame } from '@fkn/lib'
 import type { AuthAdapter, AuthStepContext, CloudCookies } from '@banou/fkn-3p-auth'
 
 import { openAuthWindow } from '@banou/fkn-3p-auth'
@@ -75,11 +75,13 @@ const defaultCookies = (cookies: AuthAdapter['cookies']): AttachCookies =>
  * Opens an `@banou/fkn-3p-auth` window adapter on FKN and resolves stub's `WindowSignIn` outcome.
  *
  * Call it directly in the click or key handler so `attachFrame` runs before anything is awaited.
+ * An optional request on open settles before the window can close on a confirmed sign-in.
  * Transient cloud render-proxy `LocatorUnsupportedError` failures during document transitions are
  * ignored while fatal permission and invalid-locator errors continue to fail fast.
  */
-export const signInWithAdapter = (adapter: AuthAdapter): Promise<WindowSignIn> => {
+export const signInWithAdapter = (adapter: AuthAdapter, onOpen?: (frame: WindowFrame) => Promise<void>): Promise<WindowSignIn> => {
   let opened = false
+  let waiting = false
   const wrapped: AuthAdapter = {
     ...adapter,
     // Older extensions without a native window report `unsupported` below.
@@ -88,7 +90,7 @@ export const signInWithAdapter = (adapter: AuthAdapter): Promise<WindowSignIn> =
     ...(adapter.onTick ? { onTick: ignoreTransientUnsupported(adapter.onTick, undefined) } : {}),
     // The cloud render proxy throws LocatorUnsupportedError while its frame or proxied document is still
     // mounting across redirects (`frame-host-locator.ts`), so treat that as not signed in yet.
-    isSignedIn: (frame, ctx) => Promise.resolve().then(() => adapter.isSignedIn(frame, ctx)).catch(error => {
+    isSignedIn: (frame, ctx) => Promise.resolve().then(() => waiting ? false : adapter.isSignedIn(frame, ctx)).catch(error => {
       if (isLocatorUnsupported(error)) return false
       throw error
     }),
@@ -98,7 +100,14 @@ export const signInWithAdapter = (adapter: AuthAdapter): Promise<WindowSignIn> =
     wrapped,
     {
       client: { attachFrame, isLocatorInvalid, isLocatorUnsupported, isPermissionDenied },
-      onOpen: () => { opened = true },
+      onOpen: frame => {
+        opened = true
+        if (!onOpen) return
+        // A slow answer can outlast several polls. Never let a timed-out poll close the window.
+        waiting = true
+        const done = () => { waiting = false }
+        void onOpen(frame).then(done, done)
+      },
     },
   ).then(outcome => {
     if (outcome.status === 'authed') return 'authed'

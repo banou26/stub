@@ -1036,6 +1036,27 @@ describe('FKN-managed tracker sign-ins', () => {
     })
   }
 
+  test('a synced Trakt window retries the cloud grant even with the extension installed', async () => {
+    extension.exposed = true
+    stored.set('stub.website-prompts', JSON.stringify({ started: true, deferred: ['trakt'] }))
+    const { signInToTrakt, checkAccountSession } = await trial()
+    const { firstPermissions, prepareSitePermissions } = await import('../../../src/tracking/permission-batch')
+    prepareSitePermissions()
+    const requestPermissions = vi.fn(async () => { throw new Error('unavailable') })
+    attach.mockResolvedValueOnce({
+      ...confirmedAniListWindow(), requestPermissions,
+      locator: (selector: string) => ({ exists: async () => selector === SIGNED_IN_MARKER, count: async () => 0 }),
+    })
+    expect(await signInToTrakt()).toBe('authed')
+    await checkAccountSession('trakt')
+    expect(attach).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ cookies: 'synced' }))
+    expect(requestPermissions).toHaveBeenCalledExactlyOnceWith(
+      [{ category: 'evaluation', reason: 'Read and update your lists' }], { hosts: ['app.trakt.tv'] },
+    )
+    expect(firstPermissions.deferred('trakt')).toBe(true)
+    expect(extensionPermissions).not.toHaveBeenCalled()
+  })
+
   test.each([false, true])('a title opens a synced window for each tracker when FKN is ready, including with the extension (%s)', async exposed => {
     extension.exposed = exposed
     const { trackerSignInChoices, storage } = await trial()
@@ -1185,6 +1206,21 @@ describe("Simkl's session on this device", () => {
 })
 
 describe("Trakt's session on this device", () => {
+  test.each(['cloud', 'extension'] as const)('a %s sign-in without a separate request for the list', async backend => {
+    extension.exposed = backend === 'extension'
+    extension.operations = ['attachWindow']
+    if (extension.exposed) stored.set('stub.website-prompts', JSON.stringify({ started: true, deferred: ['trakt'] }))
+    const { signInToTrakt } = await load()
+    const { prepareSitePermissions } = await import('../../../src/tracking/permission-batch')
+    prepareSitePermissions()
+    const requestPermissions = vi.fn()
+    attach.mockResolvedValueOnce({ ...closedWindow().login, backend: () => backend, requestPermissions })
+    expect(await signInToTrakt()).toBe('closed')
+    expect(requestPermissions).not.toHaveBeenCalled()
+    expect(cloudPermissions).not.toHaveBeenCalled()
+    expect(extensionPermissions).not.toHaveBeenCalled()
+  })
+
   test("its sign in opens Trakt in an FKN window with Google domains, asking for interaction only", async () => {
     const { trackerSignIns } = await load()
     const window = closedWindow()
@@ -1199,6 +1235,37 @@ describe("Trakt's session on this device", () => {
     })
     expect(window.goto).toHaveBeenCalledWith('https://app.trakt.tv/', expect.objectContaining({ waitUntil: 'commit' }))
     expect(stored.has('stub.sessions')).toBe(false)
+  })
+
+  test.each([true, false])('after Not now the window asks only for Trakt and keeps the list answer (%s)', async allow => {
+    stored.set('stub.website-prompts', JSON.stringify({ started: true, deferred: ['trakt', 'mal'] }))
+    const { signInToTrakt, sessionResolvers } = await load()
+    const { firstPermissions, prepareSitePermissions } = await import('../../../src/tracking/permission-batch')
+    prepareSitePermissions()
+    const decision = Promise.withResolvers<{ allow: boolean }[]>()
+    const requestPermissions = vi.fn(() => decision.promise)
+    const close = vi.fn(async () => {})
+    attach.mockResolvedValueOnce({
+      ...confirmedAniListWindow(), close, requestPermissions,
+      locator: (selector: string) => ({ exists: async () => selector === SIGNED_IN_MARKER, count: async () => 0 }),
+    })
+    const signing = signInToTrakt()
+    expect(attach, 'the original press opens the window').toHaveBeenCalledOnce()
+    try {
+      await vi.waitFor(() => expect(requestPermissions).toHaveBeenCalledExactlyOnceWith(
+        [{ category: 'evaluation', reason: 'Read and update your lists' }], { hosts: ['app.trakt.tv'] },
+      ))
+      expect(close).not.toHaveBeenCalled()
+    } finally {
+      decision.resolve([{ allow }])
+    }
+    expect(await signing).toBe('authed')
+    expect(firstPermissions.deferred('trakt')).toBe(!allow)
+    expect(firstPermissions.deferred('mal')).toBe(true)
+    attach.mockResolvedValueOnce(hiddenFrame().frame)
+    expect((await sessionResolvers.call('trakt', 'whoami', {})).kind).toBe(allow ? 'response' : 'not-connected')
+    expect(attach).toHaveBeenCalledTimes(allow ? 2 : 1)
+    expect(cloudPermissions).not.toHaveBeenCalled()
   })
 
   test('its sign in clicks the homepage Login button and resolves authed via severity-0 signed-in markers', async () => {
@@ -1480,6 +1547,26 @@ describe("Tapas's session on this device", () => {
     const locator = vi.fn((selector: string) => ({ exists: async () => marks[selector] ?? false }))
     return { login: { backend: () => 'cloud' as const, goto, closed: new Promise(() => {}), close: async () => {}, on: vi.fn(), locator, evaluate: vi.fn() }, goto, locator }
   }
+
+  test.each([true, false])('the reader retries a paused Tapas chapter only on tapas.io and respects the choice (%s)', async allow => {
+    vi.stubGlobal('location', new URL('https://stub.fkn.app'))
+    stored.set('stub.website-prompts', JSON.stringify({ started: true, deferred: ['tapas', 'trakt'] }))
+    const { logInToTapas } = await load()
+    const { firstPermissions, prepareSitePermissions } = await import('../../../src/tracking/permission-batch')
+    prepareSitePermissions()
+    const window = tapasWindow({ '[data-ep-id="2099909"]': true })
+    const requestPermissions = vi.fn(async () => [{ allow }])
+    attach.mockResolvedValueOnce({ ...window.login, requestPermissions })
+    const signing = logInToTapas(EPISODE_4)
+    expect(attach).toHaveBeenCalledOnce()
+    expect(await signing).toBe('authed')
+    expect(requestPermissions).toHaveBeenCalledExactlyOnceWith(
+      [{ category: 'evaluation', reason: 'Open chapters' }], { hosts: ['tapas.io'] },
+    )
+    expect(window.login.evaluate).not.toHaveBeenCalled()
+    expect(firstPermissions.deferred('tapas')).toBe(!allow)
+    expect(firstPermissions.deferred('trakt')).toBe(true)
+  })
 
   test('on the cloud its hidden frame is an empty page at tapas.io, running the Tapas page script with stub\'s reason, and what a read says of the log in is remembered', async () => {
     const { sessionResolvers } = await load()

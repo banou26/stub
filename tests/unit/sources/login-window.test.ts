@@ -348,6 +348,26 @@ describe('only the signed-in marker closes the window', () => {
 })
 
 describe('signInWithAdapter', () => {
+  test('a slow permission answer holds the window open without queuing repeated sign-in checks', async () => {
+    vi.useFakeTimers()
+    try {
+      const { login, close } = fakeWindow()
+      attach.mockResolvedValueOnce(login)
+      const answer = Promise.withResolvers<void>()
+      const isSignedIn = vi.fn(async () => true)
+      const result = signInWithAdapter({
+        id: 'sample', entryUrl: LOGIN_URL, domains: DOMAINS, pollMs: 10, readTimeoutMs: 30, isSignedIn,
+      }, () => answer.promise)
+      await vi.advanceTimersByTimeAsync(150)
+      expect(close).not.toHaveBeenCalled()
+      expect(isSignedIn).not.toHaveBeenCalled()
+      answer.resolve()
+      await vi.advanceTimersByTimeAsync(50)
+      expect(await result).toBe('authed')
+      expect(isSignedIn).toHaveBeenCalledOnce()
+    } finally { vi.useRealTimers() }
+  })
+
   test('opens attachFrame synchronously, preserves permissions/onDocument/onTick, and ignores transient LocatorUnsupportedError', async () => {
     const { login, close, goto } = fakeWindow()
     const unsupported = Object.assign(new Error('the proxied document is not available yet'), { name: LOCATOR_UNSUPPORTED })

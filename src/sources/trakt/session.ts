@@ -87,8 +87,7 @@ export const traktSignedIn = async (login: Frame, pageScript: string): Promise<b
 }
 
 /**
- * Severity-0 sign-in check for the Trakt login window so no `'evaluation'` permission is requested in a
- * window whose `domains` includes `accounts.google.com`.
+ * The sign-in check runs no page code. A separate retry for a paused list names only app.trakt.tv.
  */
 export const traktWindowSignedIn = async (login: Frame): Promise<boolean> => {
   if (await login.locator(GUEST_MARKER).exists()) return false
