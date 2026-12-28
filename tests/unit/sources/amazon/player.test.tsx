@@ -376,6 +376,8 @@ describe('playing an episode', () => {
     await vi.waitFor(() => expect(lib.attachFrame).toHaveBeenCalledTimes(2), { timeout: 5_000 })
     const [first, second] = lib.attachFrame.mock.calls.map(([options]) => (options as { iframe: HTMLIFrameElement }).iframe)
     expect(second).not.toBe(first)
+    expect(host.textContent).not.toContain('The FKN extension refused the frame.')
+    expect(button(host, 'Retry')).toBeFalsy()
     expect(unplayable).not.toHaveBeenCalled()
   })
 

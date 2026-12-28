@@ -708,6 +708,38 @@ describe('the scene search', () => {
     }
   })
 
+  test.each([{ matches: [] }, { error: 'limit' }])('a No to SauceNAO still offers Retry when trace.moe returns %j', async trace => {
+    scenes.search.mockResolvedValue(trace)
+    saucenao.search.mockResolvedValueOnce({ error: 'failed' }).mockResolvedValueOnce(rabbit)
+    rememberPicture(CODE, picture())
+    const page = open(`/search?scene=${CODE}`)
+    await flush()
+    expect(page.status()).toBe('SauceNAO could not search this picture. Retry')
+    act(() => { hosts.at(-1)!.querySelector<HTMLButtonElement>('.status button')!.click() })
+    await flush()
+    await showMedia()
+    expect(page.results()).toEqual(['rabbit'])
+    expect(saucenao.search.mock.calls[1]).toEqual(saucenao.search.mock.calls[0])
+  })
+
+  test('a late SauceNAO response cannot replace the results for the next picture', async () => {
+    const late = Promise.withResolvers<unknown>()
+    scenes.search.mockResolvedValueOnce({ matches: [] }).mockResolvedValueOnce(rabbit)
+    saucenao.search.mockReturnValueOnce(late.promise)
+    const next = 'eOOEIPhB0IQhB8IQg-TPYQg-D0IQ'
+    rememberPicture(CODE, picture())
+    rememberPicture(next, picture())
+    const page = open(`/search?scene=${CODE}`)
+    await flush()
+    page.go(`/search?scene=${next}`)
+    await flush()
+    await showMedia()
+    expect(page.results()).toEqual(['rabbit'])
+    late.resolve({ matches: [] })
+    await flush()
+    expect(page.results()).toEqual(['rabbit'])
+  })
+
   test('on anime.fkn.app a pasted picture merges trace.moe and SauceNAO and lets SauceNAO rescue trace.moe quota limit', async () => {
     scenes.search.mockResolvedValue({ error: 'limit' })
     saucenao.search.mockResolvedValue({
