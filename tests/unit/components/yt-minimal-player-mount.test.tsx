@@ -153,7 +153,7 @@ test('a clean profile installs FTube by contract, retries a refusal and installs
   expect(fkn.installs).toEqual([INSTALL])
   expect(onError, 'an FKN that does not install it is an error the parent hears').toHaveBeenCalledTimes(1)
   expect(fkn.mounts).toEqual([])
-  expect(frame().style.display).toBe('none')
+  expect(frame().style.visibility).toBe('hidden')
 
   fkn.declines = false
   await rerender({ url: OTHER, onError })
@@ -226,6 +226,7 @@ test('inside fkn.app FTube is mounted as a package into a frame with no address 
     playlist: ['phKPnPXm74c'],
     chromeless: true,
     fit: 'cover',
+    preferHighQuality: true,
     autoplay: true,
     mute: true,
     loop: true,
@@ -238,21 +239,21 @@ test('inside fkn.app FTube is mounted as a package into a frame with no address 
   expect(frame().getAttribute('src'), 'no website is framed, which is what asked for "Any site"').toBeNull()
   expect(frame().getAttribute('allow')).toBe('autoplay; encrypted-media; picture-in-picture; cross-origin-isolated')
   expect(frame().hasAttribute('sandbox')).toBe(false)
-  expect(frame().style.display, 'hidden while FTube starts').toBe('none')
+  expect(frame().style.visibility, 'hidden while FTube starts').toBe('hidden')
 
   await mounted!.connect()
-  expect(frame().style.display, 'connected, and not ready yet').toBe('none')
+  expect(frame().style.visibility, 'connected, and not ready yet').toBe('hidden')
   ready(mounted!)
-  expect(frame().style.display).toBe('')
+  expect(frame().style.visibility).toBe('')
   expect(called(mounted!), 'muted and playing, as the props say').toEqual(['mute', 'playVideo'])
 })
 
 test('an FTube that says it is ready before its connection is handed back is shown once both are held', async () => {
   const { frame } = await player({ url: TRAILER, volume: 0, onError: () => {} })
   ready(fkn.mounts[0]!)
-  expect(frame().style.display).toBe('none')
+  expect(frame().style.visibility).toBe('hidden')
   await fkn.mounts[0]!.connect()
-  expect(frame().style.display).toBe('')
+  expect(frame().style.visibility).toBe('')
   expect(called(fkn.mounts[0]!)).toEqual(['mute', 'playVideo'])
 })
 
@@ -276,7 +277,7 @@ test('a new onError from the parent neither mounts again nor hides the trailer',
   ready(fkn.mounts[0]!)
   await rerender({ url: TRAILER, onError: () => {} })
   expect(fkn.mounts).toHaveLength(1)
-  expect(frame().style.display).toBe('')
+  expect(frame().style.visibility).toBe('')
 })
 
 test('a video FTube cannot play is reported once and hidden, and its page is let go', async () => {
@@ -286,13 +287,13 @@ test('a video FTube cannot play is reported once and hidden, and its page is let
   ready(fkn.mounts[0]!)
   act(() => { fkn.mounts[0]!.payload.onError(150) })
   expect(onError).toHaveBeenCalledTimes(1)
-  expect(frame().style.display).toBe('none')
+  expect(frame().style.visibility).toBe('hidden')
   expect(fkn.mounts[0]!.unmounted).toBe(true)
   // what it says after that is nothing to the page
   act(() => { fkn.mounts[0]!.payload.onError(150); fkn.mounts[0]!.payload.onReady() })
   await settle()
   expect(onError).toHaveBeenCalledTimes(1)
-  expect(frame().style.display).toBe('none')
+  expect(frame().style.visibility).toBe('hidden')
   expect(fkn.mounts, 'and no mount follows its page going').toHaveLength(1)
 })
 
@@ -328,12 +329,12 @@ test('another trailer lets the first one\'s page go and mounts into a new frame'
   expect(fkn.mounts).toHaveLength(2)
   expect(frame(), 'a new element, so Back steps the app and not the trailer').not.toBe(first)
   expect(fkn.mounts[1]!.iframe).toBe(frame())
-  expect(frame().style.display, 'hidden until the new one is ready').toBe('none')
+  expect(frame().style.visibility, 'hidden until the new one is ready').toBe('hidden')
   // the first one's callbacks are dead: a late word from it shows and reports nothing
   const onError = vi.fn()
   await rerender({ url: OTHER, onError })
   act(() => { fkn.mounts[0]!.payload.onReady(); fkn.mounts[0]!.payload.onError(150) })
-  expect(frame().style.display).toBe('none')
+  expect(frame().style.visibility).toBe('hidden')
   expect(onError).not.toHaveBeenCalled()
 })
 
@@ -360,11 +361,11 @@ test('an FTube whose page starts again is mounted once more in a new frame, as o
   expect(fkn.mounts).toHaveLength(2)
   expect(frame(), 'a new frame').not.toBe(first)
   expect(fkn.mounts[1]!.iframe).toBe(frame())
-  expect(frame().style.display, 'its connection is dead').toBe('none')
+  expect(frame().style.visibility, 'its connection is dead').toBe('hidden')
   expect(onError).not.toHaveBeenCalled()
   await fkn.mounts[1]!.connect()
   ready(fkn.mounts[1]!)
-  expect(frame().style.display).toBe('')
+  expect(frame().style.visibility).toBe('')
   expect(called(fkn.mounts[1]!), 'the commands are heard again').toEqual(['mute', 'playVideo'])
 
   // it played: a page that starts again hours later is no error
@@ -379,7 +380,7 @@ test('an FTube whose page starts again is mounted once more in a new frame, as o
   await settle()
   expect(fkn.mounts).toHaveLength(3)
   expect(onError).toHaveBeenCalledTimes(1)
-  expect(frame().style.display).toBe('none')
+  expect(frame().style.visibility).toBe('hidden')
 })
 
 test('an FKN that cannot start FTube is an error the parent hears', async () => {
@@ -388,7 +389,7 @@ test('an FKN that cannot start FTube is an error the parent hears', async () => 
   await fkn.mounts[0]!.refuse(new Error('packages.mount: the package did not register a connection handler'))
   await settle()
   expect(onError).toHaveBeenCalledTimes(1)
-  expect(frame().style.display).toBe('none')
+  expect(frame().style.visibility).toBe('hidden')
 })
 
 test('FTube taken out of stub\'s packages while the page is open fails that trailer, and the next one installs it again', async () => {
@@ -448,7 +449,7 @@ test('an FTube that starts after the 20 s is let go, and shows nothing', async (
   await fkn.mounts[0]!.connect()
   ready(fkn.mounts[0]!)
   expect(fkn.mounts[0]!.unmounted).toBe(true)
-  expect(frame().style.display).toBe('none')
+  expect(frame().style.visibility).toBe('hidden')
   expect(onError).toHaveBeenCalledTimes(1)
 })
 

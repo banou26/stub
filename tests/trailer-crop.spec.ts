@@ -59,6 +59,25 @@ test.beforeEach(async ({ page }) => {
   })
 })
 
+test('FTube can size the opening stream while the trailer is still hidden', async ({ page }) => {
+  await page.route('https://ftube.fkn.app/embed/**', route => route.fulfill({
+    contentType: 'text/html',
+    body: '<!doctype html><video muted style="position:fixed;inset:0;width:100%;height:100%"></video>',
+  }))
+  await page.goto(`${ORIGIN}/?width=1280&height=720`)
+  const iframe = page.locator('iframe[title="Trailer"]')
+  const video = iframe.contentFrame().locator('video')
+  await video.waitFor({ state: 'attached' })
+  await expect(iframe).toBeHidden()
+  expect(await video.evaluate(el => [el.clientWidth, el.clientHeight])).toEqual([1280, 720])
+  await video.evaluate(() => {
+    addEventListener('message', event => {
+      if (JSON.parse(event.data).event === 'listening') parent.postMessage({ event: 'onReady' }, event.origin)
+    })
+  })
+  await expect(iframe).toBeVisible()
+})
+
 for (const { name, width, height, link } of BOXES) {
   test(`the trailer fills ${name} directly`, async ({ page }) => {
     await page.setViewportSize({ width: Math.ceil(width) + 2 * MARGIN, height: Math.ceil(height) + 2 * MARGIN })
@@ -73,6 +92,7 @@ for (const { name, width, height, link } of BOXES) {
       enablejsapi: '1',
       ui: '0',
       fit: 'cover',
+      preferHighQuality: '1',
       autoplay: '1',
       mute: '1',
       loop: '1',

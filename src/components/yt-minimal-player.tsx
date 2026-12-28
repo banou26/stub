@@ -83,6 +83,7 @@ type FtubePayload = {
     playlist: readonly string[]
     chromeless: boolean
     fit: 'cover'
+    preferHighQuality: boolean
     autoplay: boolean
     mute: boolean
     loop: boolean
@@ -103,6 +104,7 @@ const mountedOptions = (id: string): FtubePayload['initial'] => ({
   playlist: [id],
   chromeless: true,
   fit: 'cover',
+  preferHighQuality: true,
   autoplay: true,
   mute: true,
   loop: true,
@@ -140,6 +142,7 @@ const embedSrc = (id: string): string => {
     enablejsapi: '1',
     ui: '0',
     fit: 'cover',
+    preferHighQuality: '1',
     autoplay: '1',
     mute: '1',
     loop: '1',
@@ -361,7 +364,8 @@ export const YoutubeMinimalPlayer = (
 
   if (!videoId) return null
 
-  const style = { display: isReady ? '' : 'none', opacity: waitForPlayback && !started ? '0' : '' }
+  // FTube can choose its first stream before onReady. With display:none it measures a 0 by 0 video.
+  const style = { visibility: isReady ? '' : 'hidden', opacity: waitForPlayback && !started ? '0' : '' }
   const player = mounts
     ? (
       <iframe

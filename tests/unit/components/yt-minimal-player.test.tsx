@@ -127,6 +127,7 @@ test('shows the trailer once the embed answers the handshake with onReady', () =
     enablejsapi: '1',
     ui: '0',
     fit: 'cover',
+    preferHighQuality: '1',
     autoplay: '1',
     mute: '1',
     loop: '1',
@@ -139,11 +140,11 @@ test('shows the trailer once the embed answers the handshake with onReady', () =
     origin: 'https://anime.fkn.app',
   })
   expect(src.searchParams.get('modestbranding')).toBeNull()
-  expect(frame().style.display, 'hidden until the embed answers').toBe('none')
+  expect(frame().style.visibility, 'hidden until the embed answers').toBe('hidden')
 
   elapse(300)
   expect(listening(embed())).toBe(1)
-  expect(frame().style.display).toBe('')
+  expect(frame().style.visibility).toBe('')
   expect(commands(embed())).toEqual(['mute', 'playVideo'])
   expect(frame().getAttribute('title')).toBe('Trailer')
 })
@@ -164,24 +165,24 @@ test.each(['https://www.youtube.com', 'https://youtube.fkn.app'])('ignores playe
     dispatch({ event: 'onError', info: 150, channel: 'widget', id: 1 })
   })
 
-  expect(frame().style.display).toBe('none')
+  expect(frame().style.visibility).toBe('hidden')
   expect(onError).not.toHaveBeenCalled()
 })
 
 // Every parent's onError is keyed on live data, so a new one arrives after the embed is ready.
 // Restarting the handshake for it hides the frame for good, since the embed answers only
-// `alreadyInitialized` from then on: the trailer plays on behind display: none, and the pause and
+// `alreadyInitialized` from then on: the trailer plays on while hidden, and the pause and
 // volume controls are dead.
 test('a parent handing a new onError after ready leaves the trailer showing and controllable', () => {
   const { frame, embed, rerender } = player({ url: TRAILER, volume: 0, onError: () => {} })
   elapse(300)
-  expect(frame().style.display).toBe('')
+  expect(frame().style.visibility).toBe('')
   const asked = listening(embed())
 
   rerender({ url: TRAILER, volume: 0, onError: () => {} })
-  expect(frame().style.display, 'still shown right after the re-render').toBe('')
+  expect(frame().style.visibility, 'still shown right after the re-render').toBe('')
   elapse(15_000)
-  expect(frame().style.display, 'still shown once the timers ran').toBe('')
+  expect(frame().style.visibility, 'still shown once the timers ran').toBe('')
   expect(listening(embed()), 'the embed was not asked again').toBe(asked)
 
   rerender({ url: TRAILER, volume: 0, paused: true, onError: () => {} })
@@ -193,11 +194,11 @@ test('asks until the embed answers, and stops once it has', () => {
   embed().running = false
   elapse(1_000)
   expect(listening(embed()), 'repeated while the player is not running yet').toBe(4)
-  expect(frame().style.display).toBe('none')
+  expect(frame().style.visibility).toBe('hidden')
 
   embed().running = true
   elapse(300)
-  expect(frame().style.display).toBe('')
+  expect(frame().style.visibility).toBe('')
   elapse(15_000)
   expect(listening(embed())).toBe(5)
 })
@@ -217,7 +218,7 @@ test('an embed still silent after its frame loaded is reported, however long the
   expect(onError, 'not inside the budget').not.toHaveBeenCalled()
   elapse(2_000)
   expect(onError).toHaveBeenCalledTimes(1)
-  expect(frame().style.display).toBe('none')
+  expect(frame().style.visibility).toBe('hidden')
 
   const asked = listening(embed())
   elapse(15_000)
@@ -291,12 +292,12 @@ test('an embed error hides the frame for good while the parent keeps the url', (
   embed().error = 150
   elapse(300)
   expect(onError).toHaveBeenCalledTimes(1)
-  expect(frame().style.display, 'hidden by the error').toBe('none')
+  expect(frame().style.visibility, 'hidden by the error').toBe('hidden')
 
   rerender({ url: TRAILER, onError: () => onError() })
   load()
   elapse(15_000)
-  expect(frame().style.display, 'still hidden').toBe('none')
+  expect(frame().style.visibility, 'still hidden').toBe('hidden')
   expect(onError, 'reported once').toHaveBeenCalledTimes(1)
 })
 
@@ -305,12 +306,12 @@ test('an embed error belongs to its video: the next trailer still shows', () => 
   const { frame, embed, rerender } = player({ url: TRAILER, onError: () => {} })
   embed().error = 150
   elapse(300)
-  expect(frame().style.display).toBe('none')
+  expect(frame().style.visibility).toBe('hidden')
 
   rerender({ url: OTHER, onError: () => {} })
   elapse(300)
   expect(listening(embed())).toBe(1)
-  expect(frame().style.display, 'the next trailer shows').toBe('')
+  expect(frame().style.visibility, 'the next trailer shows').toBe('')
 })
 
 // The modal opens over the theater, so two players share the page's `message` listeners.
@@ -320,13 +321,13 @@ test('another player on the page erroring leaves this one shown and unreported',
   const a = player({ url: TRAILER, onError: mine })
   const b = player({ url: OTHER, onError: theirs })
   elapse(300)
-  expect(a.frame().style.display).toBe('')
-  expect(b.frame().style.display).toBe('')
+  expect(a.frame().style.visibility).toBe('')
+  expect(b.frame().style.visibility).toBe('')
 
   act(() => { b.embed().send({ event: 'onError', info: 150, channel: 'widget', id: 1 }) })
-  expect(b.frame().style.display, 'the erroring one is hidden').toBe('none')
+  expect(b.frame().style.visibility, 'the erroring one is hidden').toBe('hidden')
   expect(theirs).toHaveBeenCalledTimes(1)
-  expect(a.frame().style.display, 'this one stays shown').toBe('')
+  expect(a.frame().style.visibility, 'this one stays shown').toBe('')
   expect(mine).not.toHaveBeenCalled()
 })
 
@@ -360,11 +361,11 @@ test('a new video gets a new frame, hidden until its own embed answers', () => {
   rerender({ url: OTHER, volume: 0.42, onError: () => {} })
   expect(frame(), 'a new element, so no history entry').not.toBe(before)
   expect(frame().getAttribute('src')).toContain(`${FTUBE}/embed/iiuRyNg3giw?`)
-  expect(frame().style.display).toBe('none')
+  expect(frame().style.visibility).toBe('hidden')
 
   elapse(300)
   expect(listening(embed())).toBe(1)
-  expect(frame().style.display).toBe('')
+  expect(frame().style.visibility).toBe('')
   expect(commands(embed()).slice(-3)).toEqual(['unMute', 'setVolume', 'playVideo'])
   expect(embed().posted.find(message => message.func === 'setVolume')?.args).toEqual([42])
 })
