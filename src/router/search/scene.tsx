@@ -119,8 +119,7 @@ export const useScene = (code: string | undefined): { answer?: SceneAnswer, retr
         })
         return
       }
-      // An empty or quota-limited trace.moe answer must leave a way to retry a declined SauceNAO request.
-      if ('error' in sauceDone && sauceDone.error === 'failed' && ('matches' in traceDone || traceDone.error === 'limit')) {
+      if ('error' in sauceDone && ('matches' in traceDone || traceDone.error === 'limit')) {
         setAnswered({ code, answer: { ...sauceDone, engines: ['saucenao'] } })
         return
       }

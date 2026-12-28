@@ -357,6 +357,13 @@ const Search = ({ covered = false }: { covered?: boolean }) => {
   const liveAction = site === 'movie' || site === 'series'
   const scene = sceneOf(search)
   const { answer: sceneAnswer, retry: retryScene } = useScene(scene)
+  const retryButton = useRef<HTMLButtonElement>(null)
+  const retryFocus = useRef<string | undefined>(undefined)
+  useEffect(() => {
+    if (!sceneAnswer && retryFocus.current === scene) return
+    if (scene && retryFocus.current === scene && document.activeElement === document.body) retryButton.current?.focus({ preventScroll: true })
+    retryFocus.current = undefined
+  }, [scene, sceneAnswer])
   const tabs = offersCalendar() && !scene
   const personal = tabs && new URLSearchParams(search).get('view') === 'for-you'
   const choose = (value: boolean) => {
@@ -692,10 +699,13 @@ const Search = ({ covered = false }: { covered?: boolean }) => {
               ? pendingItems
               : 'error' in sceneAnswer
                 ? (
-                  <div className="status">
+                  <div className="status" role="status">
                     {intl.formatMessage(sceneErrorDescriptor(sceneAnswer.error, sceneAnswer.engines))}
                     {(sceneAnswer.error === 'busy' || sceneAnswer.error === 'failed') && (
-                      <>{' '}<button type="button" onClick={retryScene}>{intl.formatMessage({ id: 'Retry', defaultMessage: 'Retry' })}</button></>
+                      <>{' '}<button type="button" ref={retryButton} onClick={event => {
+                        if (event.detail === 0) retryFocus.current = scene
+                        retryScene()
+                      }}>{intl.formatMessage({ id: 'Retry', defaultMessage: 'Retry' })}</button></>
                     )}
                   </div>
                 )

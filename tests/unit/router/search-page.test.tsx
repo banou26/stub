@@ -746,6 +746,19 @@ describe('the scene search', () => {
     expect(saucenao.search.mock.calls[1]).toEqual(saucenao.search.mock.calls[0])
   })
 
+  test.each([
+    ['busy', 'SauceNAO is busy. Try again in a moment. Retry'],
+    ['limit', "SauceNAO's daily limit is reached. Try again tomorrow."],
+  ])('an empty trace.moe result leaves the SauceNAO %s message visible', async (error, message) => {
+    scenes.search.mockResolvedValue({ matches: [] })
+    saucenao.search.mockResolvedValue({ error })
+    rememberPicture(CODE, picture())
+    const page = open(`/search?scene=${CODE}`)
+    await flush()
+    expect(page.status()).toBe(message)
+    expect(hosts.at(-1)!.querySelector('.status')?.getAttribute('role')).toBe('status')
+  })
+
   test('a late SauceNAO response cannot replace the results for the next picture', async () => {
     const late = Promise.withResolvers<unknown>()
     scenes.search.mockResolvedValueOnce({ matches: [] }).mockResolvedValueOnce(rabbit)

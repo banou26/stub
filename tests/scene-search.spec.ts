@@ -195,6 +195,16 @@ test('the address alone reopens the search on a reload, and a refusal is its one
   expect(asked).toHaveLength(2)
 })
 
+test('a keyboard retry keeps focus if the picture search is still busy', async ({ page }) => {
+  const { asked } = await traceMoe(page, () => ({ status: 503, json: { error: 'Busy' } }))
+  await page.goto(at('anime.localhost', `/search?scene=${FRAME_CODE}`))
+  const retry = page.locator('.status').getByRole('button', { name: 'Retry' })
+  await retry.press('Enter')
+  await expect.poll(() => asked.length).toBe(2)
+  await expect(retry).toBeFocused({ timeout: 5_000 })
+  await expect(page.locator('.status')).toHaveAttribute('role', 'status')
+})
+
 test('a Movies scene link waits to request access until the matching picture is selected', async ({ page }) => {
   const { asked } = await traceMoe(page)
   const link = at('movies.localhost', `/search?scene=${FRAME_CODE}`)
