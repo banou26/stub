@@ -96,8 +96,8 @@ const makeFrame = () => {
 
 const hosts: HTMLElement[] = []
 
-const render = async (languages?: TrackLanguages) => {
-  const host = mount(withIntl(<CrunchyrollPlayer url={EPISODE} mediaUri="" episodeUri="" sourceUri="" languages={languages} />))
+const render = async (languages?: TrackLanguages, tracker?: Parameters<typeof CrunchyrollPlayer>[0]['tracker']) => {
+  const host = mount(withIntl(<CrunchyrollPlayer url={EPISODE} mediaUri="" episodeUri="" sourceUri="" languages={languages} tracker={tracker} />))
   hosts.push(host)
   return host
 }
@@ -186,6 +186,52 @@ describe('while the episode loads', () => {
 })
 
 describe('cloud backend', () => {
+  test.each([false, true])('a new player login can follow the FKN account with native window support %s', async native => {
+    lib.extension = true
+    lib.operations = native ? ['attachWindow'] : []
+    const save = vi.fn(async () => true)
+    signIn.mockResolvedValue('authed')
+    const host = await render(undefined, { linked: false, begin: () => ({ signal: new AbortController().signal, save }) })
+    await vi.waitFor(() => expect(host.textContent).toContain(SIGNED_OUT_NOTE))
+    // First try playback with the existing browser connection.
+    expect(lib.attachFrame).toHaveBeenCalledWith(expect.objectContaining({ cookies: 'native' }))
+    button(host, 'Sign in to Crunchyroll')!.click()
+    expect(signIn).toHaveBeenCalledWith(expect.objectContaining({ cookies: 'synced' }))
+    await vi.waitFor(() => expect(save).toHaveBeenCalledOnce())
+    expect(open).not.toHaveBeenCalled()
+    expect(connected()).toEqual([])
+  })
+
+  test('a linked tracker and its player use the same account sign-in without creating a device connection', async () => {
+    const scope = new AbortController()
+    const save = vi.fn(async () => true)
+    const tracker = { linked: true, begin: () => ({ signal: scope.signal, save }) }
+    signIn.mockResolvedValue('authed')
+    const host = await render(undefined, tracker)
+    const press = await signedOut(host, 'Sign in to Crunchyroll')
+    expect(lib.attachFrame).toHaveBeenCalledWith(expect.objectContaining({ cookies: 'synced' }))
+    press.click()
+    expect(signIn).toHaveBeenCalledWith(expect.objectContaining({ cookies: 'synced' }))
+    await vi.waitFor(() => expect(save).toHaveBeenCalledOnce())
+    expect(connected()).toEqual([])
+    expect(told).toEqual(['cr'])
+  })
+
+  test('a different account cannot inherit the result of a pending player sign-in', async () => {
+    const scope = new AbortController()
+    const save = vi.fn(async () => true)
+    const outcome = Promise.withResolvers<WindowSignIn>()
+    signIn.mockReturnValue(outcome.promise)
+    const host = await render(undefined, { linked: true, begin: () => ({ signal: scope.signal, save }) })
+    ;(await signedOut(host, 'Sign in to Crunchyroll')).click()
+    scope.abort()
+    outcome.resolve('authed')
+    await outcome.promise
+    expect(save).not.toHaveBeenCalled()
+    expect(connected()).toEqual([])
+    expect(told).toEqual([])
+  })
+
   // every control runs as page code (see cr-page.ts), so Interaction and Site data are never asked
   test('the attach asks upfront for Evaluation alone, for tracks, quality, seeking and thumbnails', async () => {
     await render()

@@ -7,6 +7,7 @@
  * for the 353 kB this separation keeps off every page load).
  */
 import type { TrackLanguages } from '../utils/track-languages'
+import type { TrackerLogin } from '../tracking/account-trackers'
 
 import PrimeVideoPlayer from './amazon/player'
 import CrunchyrollPlayer from './crunchyroll/player'
@@ -27,6 +28,8 @@ export type PlayerProps = {
   unlistedRelays?: Promise<readonly string[]>
   /** the audio and subtitle languages the player starts in (src/utils/track-languages.ts) */
   languages?: TrackLanguages
+  /** The signed-in FKN account's choice for a player that is also a tracker. */
+  tracker?: { linked: boolean, begin: () => TrackerLogin }
 }
 
 const players: Record<string, (props: PlayerProps) => any> = {

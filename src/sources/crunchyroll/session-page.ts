@@ -11,7 +11,7 @@ import { forPage, saidError } from '../../i18n/said'
 import { installSessionServer, randomNonce } from '../../tracking/page-install'
 import { findSeason, resolveSeasonId } from './season-id'
 import { CRUNCHYROLL_BASE_URL } from './session'
-import { answeredError, askForToken, TOKEN_REQUEST } from './sign-in-check'
+import { answeredError, askForToken, playbackState, TOKEN_REQUEST } from './sign-in-check'
 
 /** A season as a `cr:` id names it: its series, and the season as the id carries it. */
 export type WatchedRequest = { seriesId: string, seasonId: string }
@@ -39,6 +39,7 @@ export type SaveAnswer = TokenAnswer & { refused?: Said }
 
 /** What the page serves over its port. */
 export type CrunchyrollPageApi = {
+  whoami: () => Promise<ReturnType<typeof playbackState>>
   watched: (request: WatchedRequest) => Promise<WatchedAnswer>
   save: (request: SaveRequest) => Promise<SaveAnswer>
 }
@@ -178,6 +179,7 @@ export const run = (arg: ServeArg) => {
   const page = globalThis as typeof globalThis & Record<symbol, unknown>
   const send: PageFetch = (input, init) => page.fetch(input, init)
   const api: CrunchyrollPageApi = {
+    whoami: async () => playbackState(await askForToken(TOKEN_REQUEST, send)),
     watched: request => readWatched(request, send),
     save: request => saveWatched(request, send),
   }

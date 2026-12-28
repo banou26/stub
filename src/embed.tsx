@@ -10,7 +10,9 @@ import { receiveEmbedTitle } from './embed-title'
 import { startLanguage } from './i18n'
 import { unlistedRelays } from './sources/crunchyroll/relay-check'
 import { playerUrl } from './sources/playable'
-import { getPlayer } from './sources/players'
+import { getPlayer, type PlayerProps } from './sources/players'
+import { accountTrackers } from './tracking/account-trackers'
+import { trackerLinkStorage } from './tracking/account-trackers-live'
 import { fromUri } from './utils/uri'
 
 // the lib's default reloads this player under the viewer; the watch page framing it reloads both at its own safe moment
@@ -33,11 +35,28 @@ const unlisted = Player && origin === 'cr' && url && !isExtensionExposed() ? unl
 const App = () => {
   const intl = useIntl()
   const [title, setTitle] = useState<string>()
+  const [session, setSession] = useState<{ revision: number, tracker?: PlayerProps['tracker'] }>()
   useEffect(() => receiveEmbedTitle(setTitle), [])
+  // The player lives in its own document. On an account switch discard the old frame
+  // before it can report another viewer's sign-in.
+  useEffect(() => {
+    if (!Player || origin !== 'cr') return
+    let revision = 0
+    const refresh = () => {
+      if (links.choosing()) return setSession(undefined)
+      const tracker = links.ready() ? { linked: !!links.scope('cr'), begin: () => links.begin('cr') } : undefined
+      setSession({ revision: ++revision, tracker })
+    }
+    const links = accountTrackers(trackerLinkStorage, refresh, { include: 'players' })
+    links.watchChoice(refresh)
+    void links.check()
+    return links.close
+  }, [])
   if (!mediaUri || !episodeUri || !sourceUri || !url || !Player) {
     return <div>{intl.formatMessage({ id: 'Unsupported or missing parameters', defaultMessage: 'Unsupported or missing parameters' })}</div>
   }
-  return <Player url={url} mediaUri={mediaUri} episodeUri={episodeUri} sourceUri={sourceUri} title={title} triedRelays={triedRelays} unlistedRelays={unlisted} languages={languages} />
+  if (origin === 'cr' && !session) return null
+  return <Player key={session?.revision} tracker={session?.tracker} url={url} mediaUri={mediaUri} episodeUri={episodeUri} sourceUri={sourceUri} title={title} triedRelays={triedRelays} unlistedRelays={unlisted} languages={languages} />
 }
 
 const intl = await startLanguage()

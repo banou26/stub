@@ -163,8 +163,8 @@ export const STORED: readonly StoredItem[] = [
   },
   {
     id: 'calendar-trackers',
-    title: 'Calendar trackers',
-    what: 'When you sign in to AniList, MyAnimeList, Simkl or Trakt through an FKN window while connected to your FKN account, Stub remembers which tracker to ask for your live list. This file holds only the tracker names. FKN saves the sign-in separately, only if you select that option on the permission card.',
+    title: 'Connected trackers',
+    what: 'When you sign in to AniList, MyAnimeList, Simkl, Trakt or Crunchyroll through an FKN window while connected to your FKN account, Stub remembers which tracker to ask about your progress. These files hold only the tracker names. FKN saves the sign-in separately, only if you select that option on the permission card.',
     where: 'Your FKN account, encrypted on your device before upload. Sign-ins from your browser through the extension stay in your browser.',
     lasts: 'Signing out of a tracker in Stub affects this device only. Removing Stub’s saved sign-ins in FKN Account clears them together across devices as Stub next connects. The tracker names stay until you delete Stub’s FKN data or your account.',
   },

@@ -31,7 +31,8 @@ import { waitForUnavailablePage } from './unavailable-page'
 // signing in to watch turns Crunchyroll's tracking on as Log in on its chip does (tracking/connections.ts).
 // The player runs in the embed's own document, so the app's page hears it as a storage event, or on the
 // channel when Crunchyroll was connected already (tracking/site-sessions.ts)
-const connections = createConnections(() => localStorage, new BroadcastChannel(CONNECTED_CHANNEL))
+const channel = new BroadcastChannel(CONNECTED_CHANNEL)
+const connections = createConnections(() => localStorage, channel)
 
 // leave the scrubber (`.timeline-slider`) layout-measurable so the Bitmovin-seek adapter can drive it
 const CRUNCHYROLL_OUTER_CSS = `
@@ -183,9 +184,11 @@ const styles = css`
   }
 `
 
-const CrunchyrollPlayer = ({ url, title, triedRelays = [], unlistedRelays, languages = {} }: PlayerProps) => {
+const CrunchyrollPlayer = ({ url, title, triedRelays = [], unlistedRelays, languages = {}, tracker }: PlayerProps) => {
   const intl = useIntl()
   const [mode, setMode] = useState<Backend>('detecting')
+  const account = tracker && !connections.isConnected(CRUNCHYROLL_TRACKER_ID) ? tracker : undefined
+  const synced = !!account && mode === 'cloud'
   const [iframe, setIframe] = useState<HTMLIFrameElement | null>(null)
   const [frame, setFrame] = useState<Frame | null>(null)
   const [loading, setLoading] = useState(true)
@@ -239,9 +242,9 @@ const CrunchyrollPlayer = ({ url, title, triedRelays = [], unlistedRelays, langu
 
   useEffect(() => {
     let cancelled = false
-    void detectBackend().then(detected => { if (!cancelled) setMode(detected) })
+    void detectBackend().then(detected => { if (!cancelled) setMode(account?.linked ? 'cloud' : detected) })
     return () => { cancelled = true }
-  }, [])
+  }, [account?.linked])
 
   useEffect(() => {
     if (!iframe || mode === 'detecting') return
@@ -254,7 +257,7 @@ const CrunchyrollPlayer = ({ url, title, triedRelays = [], unlistedRelays, langu
         return attachFrame({
           iframe,
           domains: CRUNCHYROLL_DOMAINS,
-          cookies: attachCookies(mode),
+          cookies: synced ? 'synced' : attachCookies(mode),
           // none: the viewer's default relay
           relay: excluded.current.length ? { exclude: excluded.current } : undefined,
           permissions: [
@@ -277,7 +280,7 @@ const CrunchyrollPlayer = ({ url, title, triedRelays = [], unlistedRelays, langu
         setError(err?.message || intl.formatMessage({ id: 'Failed to load player', defaultMessage: 'Failed to load player' }))
       })
     return () => { cancelled = true }
-  }, [iframe, mode])
+  }, [iframe, mode, synced])
 
   // bumping attachKey remounts the iframe so attachFrame runs against a fresh element: the cloud backend refuses to re-attach an iframe it already attached
   const remount = useCallback(() => {
@@ -308,6 +311,7 @@ const CrunchyrollPlayer = ({ url, title, triedRelays = [], unlistedRelays, langu
       if (!state) throw new Error(intl.formatMessage({ id: '{name} did not answer. Try again.', defaultMessage: '{name} did not answer. Try again.' }, { name: 'Crunchyroll' }))
       siteStatuses.record('crunchyroll', state.isLoggedIn ? 'signed-in' : 'signed-out')
       if (!state.isLoggedIn) return 'signed-out' as const
+      if (synced) void frame.flushCookies({ signedIn: true }).catch(() => {})
       if (mode === 'cloud') await frame.addStyleTag({ content: CRUNCHYROLL_OUTER_CSS })
       return isSettled() ? null : waitForVideoElement(frame, isSettled)
     }
@@ -350,7 +354,7 @@ const CrunchyrollPlayer = ({ url, title, triedRelays = [], unlistedRelays, langu
       setLoading(false)
     })
     return () => { cancelled = true }
-  }, [frame, url, reloadKey, mode, invalidateTracks, remount])
+  }, [frame, url, reloadKey, mode, invalidateTracks, remount, synced])
 
   useEffect(() => {
     if (!frame || !remoteVideo) return
@@ -524,16 +528,24 @@ const CrunchyrollPlayer = ({ url, title, triedRelays = [], unlistedRelays, langu
   const openLoginWindow = useCallback(() => {
     if (windowPending.current) return
     windowPending.current = true
+    // An existing browser sign-in can still play. A new sign-in uses the account
+    // window even with the extension, and saving the link switches the embed to it.
+    const attempt = account?.begin()
     const signingIn = signInThroughWindow({
       url: LOGIN_URL,
       domains: CRUNCHYROLL_DOMAINS,
+      ...attempt && { cookies: 'synced' as const },
       isSignedIn: crunchyrollSignedIn,
     })
     setPopupBlocked(false)
     setWindowOpen(true)
     signingIn
-      .then(outcome => {
-        if (outcome === 'authed') connections.connect(CRUNCHYROLL_TRACKER_ID)
+      .then(async outcome => {
+        if (attempt?.signal.aborted) return
+        if (outcome === 'authed') {
+          if (!attempt) connections.connect(CRUNCHYROLL_TRACKER_ID)
+          else if (await attempt.save() && !attempt.signal.aborted) channel.postMessage(CRUNCHYROLL_TRACKER_ID)
+        }
         if (!mounted.current) return
         if (outcome === 'blocked') {
           setPopupBlocked(true)
@@ -561,7 +573,7 @@ const CrunchyrollPlayer = ({ url, title, triedRelays = [], unlistedRelays, langu
         windowPending.current = false
         if (mounted.current) setWindowOpen(false)
       })
-  }, [remount])
+  }, [remount, account])
 
   // leave the popup itself open: closing it mid sign-in would abort the SSO before the shared session cookie is set
   useEffect(() => () => {
@@ -594,7 +606,7 @@ const CrunchyrollPlayer = ({ url, title, triedRelays = [], unlistedRelays, langu
     remount()
   }, [remount])
 
-  const plainPopup = (loggedOut || popupBlocked) && mode === 'extension' && !hasNativeWindow()
+  const plainPopup = (loggedOut || popupBlocked) && mode === 'extension' && !account && !hasNativeWindow()
   const overlay = (loading || error || popupBlocked || loggedOut || unavailable) && (
     <div className="overlay">
       {unavailable && intl.formatMessage({ id: 'This episode is not available on Crunchyroll in your region. Try another source.', defaultMessage: 'This episode is not available on Crunchyroll in your region. Try another source.' })}

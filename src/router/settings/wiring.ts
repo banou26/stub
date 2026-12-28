@@ -3,7 +3,7 @@ import type { AccountsProps } from './accounts'
 import { attachFrame, fetch } from '@fkn/lib'
 
 import { checkSettings } from '../../settings-account'
-import { isCalendarTracker } from '../../tracking/account-trackers'
+import { isAccountTracker } from '../../tracking/account-trackers'
 import { firstPermissions } from '../../tracking/permission-batch'
 import { clearCloudCookies } from '../../sources/cloud-sign-out'
 import { PRIME_DOMAINS, primeSignedIn, primeSignInUrl, primeSiteFor } from '../../sources/amazon/session'
@@ -27,14 +27,15 @@ export const prime: AccountsProps['prime'] = {
   signOut: () => clearCloudCookies(PRIME_DOMAINS).then(() => siteStatuses.recordSignOut('prime')),
 }
 
-/** What the AniList, MyAnimeList, Trakt and Tapas cards in Settings reach. */
+/** Shared sign-in actions for trackers and Tapas in Settings. */
 export const sites: AccountsProps['sites'] = {
+  choosing: trackerSignInChoices.choosing,
   isConnected: isSiteConnected,
   requestLists: requestTrackerLists,
   usesAccount: usesAccountSession,
   checkAccount: checkAccountSession,
   syncSignIn: trackerSignInChoices.sync,
-  watchSignInChoice: (site, listener) => isCalendarTracker(site) ? trackerSignInChoices.watch(listener) : undefined,
+  watchSignInChoice: (site, listener) => isAccountTracker(site) ? trackerSignInChoices.watch(listener) : undefined,
   retryPermission: site => firstPermissions.deferred(site) ? () => retryTrackerPermission(site) : undefined,
   watchPermission: firstPermissions.watch,
   watch: watchSite,

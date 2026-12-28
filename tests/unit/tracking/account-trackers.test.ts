@@ -41,7 +41,7 @@ const device = (storage: ReturnType<typeof account>, timeout?: number) => {
     availability: vi.fn<TrackerLinkStorage['availability']>().mockResolvedValue('connected'),
     encryption: vi.fn(async () => ({ unlocked: true })),
   } satisfies TrackerLinkStorage
-  const links = accountTrackers(broker, reload, timeout)
+  const links = accountTrackers(broker, reload, { timeout })
   return { ...links, broker, reload, stop, change: (switched = true) => change({ switched }) }
 }
 

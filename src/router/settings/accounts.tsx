@@ -9,6 +9,7 @@ import { LoaderCircle } from 'lucide-react'
 import { defineMessages, useIntl } from 'react-intl'
 
 import { siteAsks } from '../../site'
+import { statusSite } from '../../tracking/account-trackers'
 import { ConfirmAction } from './confirm'
 import { primePlaysOnCloud, primeSiteFor } from '../../sources/amazon/session'
 import { viewerCountry } from '../../sources/country'
@@ -35,6 +36,7 @@ export type AccountsProps = {
   crunchyroll: StreamingAccount
   prime: StreamingAccount
   sites: {
+    choosing?: () => boolean
     isConnected: (site: TrackerSite) => boolean
     requestLists?: (ids: readonly string[]) => void
     /** Whether Sign in uses an account window and Sign out affects this device alone. */
@@ -256,7 +258,7 @@ const TRACKER_SITES = ([
   { site: 'tapas', name: 'Tapas', host: 'tapas.io' },
 ] satisfies { site: TrackerSite, name: string, host: string }[]).filter(entry => siteAsks(entry.site))
 
-const Tracker = ({ site, name, host, heading, backend, sites, status, canConnect }: (typeof TRACKER_SITES)[number] & { heading: Heading, canConnect: boolean } & Pick<AccountsProps, 'backend' | 'sites' | 'status'>) => {
+const Tracker = ({ site, name, host, heading, backend, sites, status, canConnect }: { site: TrackerSite, name: string, host: string, heading: Heading, canConnect: boolean } & Pick<AccountsProps, 'backend' | 'sites' | 'status'>) => {
   const intl = useIntl()
   const connection = () => ({ connected: sites.isConnected(site), managed: sites.usesAccount?.(site) ?? false })
   const [{ connected, managed }, setConnection] = useState(connection)
@@ -268,7 +270,7 @@ const Tracker = ({ site, name, host, heading, backend, sites, status, canConnect
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState<Note>()
   const mounted = useMounted()
-  const remembered = useSiteStatus(status, site)
+  const remembered = useSiteStatus(status, statusSite(site))
   // Older versions also stored a connection when a cloud login was canceled.
   const signedIn = connected && (cloudSession ? remembered?.state === 'signed-in' : remembered?.state !== 'signed-out')
   const showSignOut = !busy && (signedIn || (connected && !canConnect))
@@ -325,7 +327,7 @@ const Tracker = ({ site, name, host, heading, backend, sites, status, canConnect
 
   return (
     <Account
-      id={site}
+      id={statusSite(site)}
       state={!connected ? intl.formatMessage({ id: 'Not connected', defaultMessage: 'Not connected' }) : remembered && intl.formatMessage(STATE_LABEL[remembered.state])}
       on={signedIn}
     >
@@ -376,7 +378,16 @@ const Netflix = ({ backend }: Pick<AccountsProps, 'backend'>) => {
  * sources stub signs in to on this site; nothing for the others. `heading` is the card's.
  */
 export const SourceAccount = ({ origin, heading, backend, sites, status, enabled = true, ...streaming }: AccountsProps & { origin: string, heading: Heading, enabled?: boolean }) => {
+  // Crunchyroll's local playback login stays available when the tracker has no FKN account.
+  const [, setRevision] = useState(0)
+  useLayoutEffect(() => {
+    if (origin !== 'cr') return
+    return sites.watchSignInChoice?.('cr', () => setRevision(current => current + 1))
+  }, [origin, sites])
   const playing = STREAMING_SITES.find(entry => entry.origin === origin)
+  if (playing?.origin === 'cr' && (sites.choosing?.() || sites.usesAccount?.('cr') || sites.syncSignIn?.('cr'))) {
+    return <Tracker site="cr" name={playing.name} host="crunchyroll.com" heading={heading} backend={backend} sites={sites} status={status} canConnect={enabled}/>
+  }
   if (playing) return <Streaming {...playing} account={streaming[playing.site]} heading={heading} backend={backend} status={status}/>
   const tracking = TRACKER_SITES.find(entry => entry.site === origin)
   if (tracking) return <Tracker {...tracking} heading={heading} backend={backend} sites={sites} status={status} canConnect={origin !== 'simkl' || enabled}/>

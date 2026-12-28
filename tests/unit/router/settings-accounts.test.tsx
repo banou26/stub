@@ -11,6 +11,7 @@ import type { SiteState, StatusSite } from '../../../src/tracking/site-status'
 import type { FknBackend } from '../../../src/utils/fkn-backend'
 
 import { createRefresh, createSiteStatuses, FRESH_MS, recordTrackerAnswers } from '../../../src/tracking/site-status'
+import { statusSite } from '../../../src/tracking/account-trackers'
 import { pickCountry } from '../../../src/sources/country'
 import { viewerIn } from '../sources/justwatch/viewer'
 
@@ -99,6 +100,25 @@ test('lists the sites stub signs in to, and not the FKN account the header alrea
 })
 
 describe('Crunchyroll on the cloud', () => {
+  test('the Crunchyroll sign-in waits for the account choice in Settings', async () => {
+    const checked = Promise.withResolvers<void>()
+    const sites = { ...fakeSites(), choosing: () => true, checkAccount: () => checked.promise }
+    const { row } = render({ sites })
+    expect(button(row('crunchyroll'), 'Sign in')!.disabled).toBe(true)
+    await act(async () => { checked.resolve() })
+  })
+
+  test('a restored tracker uses the same device-only sign-out as other saved trackers', async () => {
+    const sites = { ...fakeSites(['cr']), usesAccount: (site: TrackerSite) => site === 'cr', checkAccount: vi.fn() }
+    const { row } = render({ sites, status: signedInTo('crunchyroll') })
+    expect(sites.checkAccount).toHaveBeenCalledWith('cr')
+    await act(async () => { button(row('crunchyroll'), 'Sign out')!.click() })
+    expect(row('crunchyroll').textContent).toContain('on this device')
+    expect(row('crunchyroll').textContent).not.toContain('every fkn.app app')
+    await act(async () => { button(row('crunchyroll'), 'Yes, sign out')!.click() })
+    expect(sites.signOut).toHaveBeenCalledWith('cr', 'cloud')
+  })
+
   test('signs in through a window', async () => {
     const { row, props } = render()
     await act(async () => { button(row('crunchyroll'), 'Sign in')!.click() })
@@ -659,7 +679,7 @@ describe('a connected tracking site whose session stub learned is signed out', (
 
   const signedOut = (site: TrackerSite, backend: FknBackend = 'cloud') => {
     const { status, statuses } = fakeStatus()
-    statuses.record(site, 'signed-out', NOW)
+    statuses.record(statusSite(site), 'signed-out', NOW)
     const sites = fakeSites([site])
     return { ...render({ backend, status, sites }), sites, statuses }
   }
@@ -899,12 +919,12 @@ describe('a connected tracking site whose session stub learned is signed out', (
       ...base,
       signIn: vi.fn(async (signingIn: TrackerSite) => {
         const outcome = await base.signIn(signingIn)
-        statuses.record(signingIn, 'signed-in', NOW)
+        statuses.record(statusSite(signingIn), 'signed-in', NOW)
         return outcome
       }),
       signOut: vi.fn(async (signingOut: TrackerSite, backend: FknBackend) => {
         await base.signOut(signingOut, backend)
-        statuses.record(signingOut, 'signed-out', NOW)
+        statuses.record(statusSite(signingOut), 'signed-out', NOW)
       }),
     }
     const { row } = render({ status, sites })

@@ -99,7 +99,7 @@ export const crunchyrollSignInState = ({ status, body }: TokenAnswer): SiteState
 }
 
 /** A logged-in account without a subscription still works for tracking. */
-const playbackState = (answer: TokenAnswer) =>
+export const playbackState = (answer: TokenAnswer) =>
   answer.status === 200 && answer.hasPlan === false ? 'no-plan' : crunchyrollSignInState(answer)
 
 type Attach = (options: Pick<AttachFrameOptions, 'iframe' | 'blank' | 'cookies' | 'permissions'>) => Promise<Pick<Frame, 'evaluate'>>

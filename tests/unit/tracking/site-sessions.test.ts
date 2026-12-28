@@ -121,13 +121,19 @@ describe('FKN-managed tracker sign-ins', () => {
       availability: async () => 'connected',
       encryption: async () => ({ unlocked: true }),
       readFileSealed: vi.fn(async () => ({
-        data: new TextEncoder().encode(JSON.stringify(names)), updatedAt: '1', sealedAt: 'now',
+        data: new TextEncoder().encode(JSON.stringify(names.filter(name => name !== 'cr'))), updatedAt: '1', sealedAt: 'now',
+      })),
+      readPlayers: vi.fn(async () => ({
+        data: new TextEncoder().encode(JSON.stringify(names.filter(name => name === 'cr'))), updatedAt: '7', sealedAt: 'now',
       })),
       write: vi.fn(async () => '2'),
       remove: vi.fn(async () => {}),
       signedIn: vi.fn(async (_frame: unknown) => {}),
     }
-    vi.doMock('../../../src/tracking/account-trackers-live', () => ({ trackerLinkStorage: { ...storage, cookies: 'synced' } }))
+    vi.doMock('../../../src/tracking/account-trackers-live', () => ({ trackerLinkStorage: {
+      ...storage, cookies: 'synced',
+      readFileSealed: (path: string) => path === 'tracking/linked-players-v1.json' ? storage.readPlayers() : storage.readFileSealed(),
+    } }))
     watchAccount.mockImplementationOnce(({ check, focused, periodic }) => { refresh = check; returnToPage = focused; tick = periodic })
     const app = await load()
     await refresh()
@@ -241,7 +247,7 @@ describe('FKN-managed tracker sign-ins', () => {
 
   test('Calendar asks for linked trackers alone and a retry requests only the chosen one', async () => {
     extension.exposed = true
-    const { sessionResolvers, startCalendarPermissions, retryTrackerPermission } = await trial(['anilist', 'mal'])
+    const { sessionResolvers, startCalendarPermissions, retryTrackerPermission } = await trial(['anilist', 'mal', 'cr'])
     cloudPermissions.mockResolvedValueOnce([{ allow: false }]).mockResolvedValueOnce([{ allow: false }]).mockResolvedValueOnce([{ allow: true }])
     startCalendarPermissions()
     expect(await sessionResolvers.call('mal', 'whoami', {})).toEqual({ kind: 'not-connected' })
@@ -577,6 +583,7 @@ describe('FKN-managed tracker sign-ins', () => {
     storage.readFileSealed.mockRejectedValueOnce(new Error('offline'))
     await refresh()
     expect(worker).not.toHaveBeenCalled()
+    storage.readPlayers.mockRejectedValueOnce(new Error('unavailable'))
     await refresh()
     expect(worker).toHaveBeenCalledExactlyOnceWith('refresh')
     expect(changed).not.toHaveBeenCalled()
@@ -764,8 +771,7 @@ describe('FKN-managed tracker sign-ins', () => {
     switchAccount()
     await vi.waitFor(() => expect(storage.readFileSealed).toHaveBeenCalledTimes(2))
     expect(trackerSignInChoices.read()).toHaveProperty('anilist', undefined)
-    for (const site of ['mal', 'simkl', 'trakt']) expect(trackerSignInChoices.read()[site]).toBeUndefined()
-    expect(trackerSignInChoices.read().cr).toBe(trackerSignIns.cr)
+    for (const site of ['mal', 'simkl', 'trakt', 'cr']) expect(trackerSignInChoices.read()[site]).toBeUndefined()
     switchAccount(['anilist'])
     await vi.waitFor(() => expect(storage.readFileSealed).toHaveBeenCalledTimes(3))
     first.resolve({ data: new TextEncoder().encode('[]'), updatedAt: '2', sealedAt: 'now' })
@@ -1085,15 +1091,98 @@ describe('FKN-managed tracker sign-ins', () => {
   test.each([false, true])('a title opens a synced window for each tracker when FKN is ready, including with the extension (%s)', async exposed => {
     extension.exposed = exposed
     const { trackerSignInChoices, storage } = await trial()
-    for (const site of ['anilist', 'mal', 'simkl', 'trakt']) {
+    for (const site of ['anilist', 'mal', 'simkl', 'trakt', 'cr']) {
       attach.mockResolvedValueOnce(closedWindow().login)
       const attempt = trackerSignInChoices.read()[site]!()
       expect(attach).toHaveBeenLastCalledWith(expect.objectContaining({ cookies: 'synced', window: expect.any(Object) }))
       expect(await attempt).toBe('closed')
     }
-    expect(attach).toHaveBeenCalledTimes(4)
+    expect(attach).toHaveBeenCalledTimes(5)
     expect(stored.has('stub.sessions')).toBe(false)
     expect(storage.write).not.toHaveBeenCalled()
+  })
+
+  test('a Crunchyroll tracker login on Anime can be confirmed on All without a local sign-in', async () => {
+    const first = await trial(['mal'])
+    const login = { ...confirmedAniListWindow(), locator: () => ({ exists: async () => true }) }
+    const confirmation = hiddenFrame({ whoami: async () => 'signed-in' })
+    attach.mockResolvedValueOnce(login).mockResolvedValueOnce(confirmation.frame)
+    expect(await first.signInToCrunchyroll()).toBe('authed')
+    await first.checkAccountSession('cr')
+    expect(attach.mock.calls.map(([options]) => options.cookies)).toEqual(['synced', 'synced'])
+    // Installed Calendar widgets reject their entire list if it includes an unfamiliar tracker.
+    expect(first.storage.write).toHaveBeenCalledExactlyOnceWith('tracking/linked-players-v1.json', '["cr"]', '7')
+    expect(first.storage.signedIn).toHaveBeenCalledExactlyOnceWith(confirmation.frame)
+    expect(stored.has('stub.sessions')).toBe(false)
+
+    attach.mockClear()
+    stored.clear()
+    vi.stubGlobal('location', new URL('https://stub.fkn.app'))
+    extension.exposed = true
+    const other = await trial(['mal', 'cr'])
+    expect(other.isSiteConnected('cr')).toBe(true)
+    expect(other.readSiteStatus('crunchyroll')).toBeUndefined()
+    expect(attach).not.toHaveBeenCalled()
+    const restored = hiddenFrame({ watched: async () => ({ status: 200, body: null, hasPlan: false }) })
+    attach.mockResolvedValueOnce(restored.frame)
+    expect(await other.sessionResolvers.call('cr', 'watched', SEASON)).toEqual({ kind: 'response', response: { status: 200, body: null } })
+    expect(attach).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ cookies: 'synced', domains: CRUNCHYROLL_DOMAINS }))
+    expect(other.readSiteStatus('crunchyroll')).toMatchObject({ state: 'signed-in', noPlan: true })
+    expect(other.storage.signedIn).toHaveBeenCalledExactlyOnceWith(restored.frame)
+    const clearCookies = vi.fn(async () => {})
+    attach.mockResolvedValueOnce({ clearCookies })
+    await other.signOutOfCrunchyroll()
+    expect(attach).toHaveBeenLastCalledWith(expect.objectContaining({ cookies: 'synced', domains: CRUNCHYROLL_DOMAINS }))
+    expect(clearCookies).toHaveBeenCalledOnce()
+    expect(other.isSiteConnected('cr')).toBe(false)
+    expect(other.isSiteConnected('mal')).toBe(true)
+    expect(other.storage.write).not.toHaveBeenCalled()
+  })
+
+  test('a saved tracker name never proves a Crunchyroll viewer or asks for access on arrival', async () => {
+    const other = await trial(['cr'])
+    expect(other.isSiteConnected('cr')).toBe(true)
+    const batch = await import('../../../src/tracking/permission-batch')
+    batch.prepareSitePermissions()
+    other.setTrackerView(false)
+    await other.checkAccountSession('cr')
+    expect(await other.sessionResolvers.call('cr', 'watched', SEASON)).toEqual({ kind: 'not-connected' })
+    expect(attach).not.toHaveBeenCalled()
+    expect(cloudPermissions).not.toHaveBeenCalled()
+    expect(other.storage.signedIn).not.toHaveBeenCalled()
+    expect(other.readSiteStatus('crunchyroll')).toBeUndefined()
+  })
+
+  test('an unreadable player file cannot hide the Calendar trackers or be overwritten by them', async () => {
+    const app = await trial()
+    app.storage.readPlayers.mockRejectedValue(new Error('unavailable'))
+    app.switchAccount(['mal', 'cr'])
+    await app.checkAccountSession('mal')
+    expect(app.isSiteConnected('mal')).toBe(true)
+    expect(app.isSiteConnected('cr')).toBe(false)
+    expect(app.storage.write).not.toHaveBeenCalled()
+    expect(attach).not.toHaveBeenCalled()
+  })
+
+  test.each(['series', 'movies'])('%s restores its two trackers without looking up playback on Crunchyroll', async site => {
+    vi.stubGlobal('location', new URL(`https://${site}.fkn.app`))
+    const app = await trial(['simkl', 'trakt', 'cr'])
+    expect(app.isSiteConnected('simkl')).toBe(true)
+    expect(app.isSiteConnected('trakt')).toBe(true)
+    expect(app.isSiteConnected('cr')).toBe(false)
+    expect(app.storage.readPlayers).not.toHaveBeenCalled()
+    expect(attach).not.toHaveBeenCalled()
+  })
+
+  test('a Crunchyroll notification alone does not establish a linked viewer', async () => {
+    const { isSiteConnected, storage, sessionResolvers } = await trial()
+    const channel = new BroadcastChannel(CONNECTED_CHANNEL)
+    channel.postMessage('cr')
+    await vi.waitFor(() => expect(storage.readFileSealed).toHaveBeenCalledTimes(2))
+    expect(isSiteConnected('cr')).toBe(false)
+    expect(await sessionResolvers.call('cr', 'watched', SEASON)).toEqual({ kind: 'not-connected' })
+    expect(attach).not.toHaveBeenCalled()
+    channel.close()
   })
 
   test('an open widget rechecks the account on a sign-in or sign-out in another tab', async () => {
@@ -1550,6 +1639,7 @@ test('a cross-tab localStorage.clear() reloads all connected sites through creat
 
 test('a sign in in another document to a site already connected arrives on the channel, and reads that site again here, and no other', async () => {
   const { sessionResolvers } = await load()
+  stored.set('stub.sessions', '["cr"]')
   const heard = { anilist: vi.fn(), mal: vi.fn(), cr: vi.fn() }
   for (const [site, listener] of Object.entries(heard)) sessionResolvers.watch(site, listener)
 

@@ -52,7 +52,7 @@ describe('what stub keeps per viewer', () => {
   })
   test('distinguishes the tracker names from the sign-ins saved by FKN with permission', () => {
     const trackers = byId('calendar-trackers')
-    expect(trackers.what).toContain('AniList, MyAnimeList, Simkl or Trakt')
+    expect(trackers.what).toContain('AniList, MyAnimeList, Simkl, Trakt or Crunchyroll')
     expect(trackers.what).toContain('only the tracker names')
     expect(trackers.what).toContain('only if you select that option on the permission card')
     expect(trackers.where).toContain('encrypted on your device')
