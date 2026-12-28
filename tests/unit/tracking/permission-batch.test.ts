@@ -11,30 +11,20 @@ const yes = { allow: true }
 const no = { allow: false }
 
 describe('the first permission card', () => {
-  test('one cloud entry per purpose, including the actual tracker and player hosts', () => {
-    const rows = permissionRows('cloud', targets)
-    expect(rows.map(row => row.reason)).toEqual([
-      'Read and update your lists', 'Play episodes and films', 'Open chapters', 'Find a scene from a picture',
-    ])
-    expect(rows.every(row => row.category === 'evaluation' && row.hosts.length <= 16)).toBe(true)
-    expect(rows[0]!.hosts).toEqual(['anilist.co', 'myanimelist.net', 'simkl.com', 'app.trakt.tv'])
-    expect(rows[1]!.hosts).toEqual([...CRUNCHYROLL_DOMAINS, 'www.amazon.co.jp'])
-    expect(rows[2]!.hosts).toEqual(['mangaplus.shueisha.co.jp', 'tapas.io'])
-    expect(rows[3]!.hosts).toEqual(['saucenao.com'])
-  })
-
-  test('one entry per website on the extension, including just the regional Prime site', () => {
-    const rows = permissionRows('extension', firstSites('stub', 'FR', []))
+  test('one entry for each website with its own hosts, and only the regional Prime site', () => {
+    const rows = permissionRows(firstSites('stub', 'FR', []))
     expect(rows.map(row => row.hosts)).toEqual([
       ['anilist.co'], ['myanimelist.net'], ['simkl.com'], ['app.trakt.tv'], CRUNCHYROLL_DOMAINS,
       ['www.primevideo.com'], ['mangaplus.shueisha.co.jp'], ['tapas.io'], ['saucenao.com'],
     ])
-    expect(rows.slice(0, 4).every(row => row.reason === 'Read and update your lists')).toBe(true)
+    const [lists, play, read, scene] = ['Read and update your lists', 'Play episodes and films', 'Open chapters', 'Find a scene from a picture']
+    expect(rows.map(row => row.reason)).toEqual([lists, lists, lists, lists, play, play, read, read, scene])
+    expect(rows.every(row => row.category === 'evaluation')).toBe(true)
   })
 
   test('leaves out disabled sources and the ones a branded site never reaches', () => {
     for (const site of ['movie', 'series'] as const) {
-      const rows = permissionRows('cloud', firstSites(site, 'GB', ['simkl']))
+      const rows = permissionRows(firstSites(site, 'GB', ['simkl']))
       expect(rows.map(row => row.hosts)).toEqual([['app.trakt.tv'], ['www.amazon.co.uk'], ['saucenao.com']])
     }
     expect(firstSites('anime', 'DE', ['cr', 'mal']).map(site => site.id))
@@ -54,7 +44,7 @@ describe('the first permission card', () => {
     expect(gate.before('plugin')).toBeUndefined()
     await vi.waitFor(() => expect(ask).toHaveBeenCalledOnce())
     expect(result).not.toHaveBeenCalled()
-    pending.resolve([no, yes, yes, no])
+    pending.resolve(targets.map(({ id }) => id === 'cr' ? yes : no))
     await read
     expect(result).toHaveBeenCalledExactlyOnceWith(false)
     expect(await gate.before('trakt')).toBe(false)
@@ -68,14 +58,17 @@ describe('the first permission card', () => {
     expect(await again.before('mal')).toBe(false)
   })
 
-  test('partial extension choices apply only to their own websites', async () => {
-    const ask = vi.fn(async () => targets.map(site => site.id === 'mal' ? no : yes))
+  test.each(['cloud', 'extension'] as const)('a No to one website on the %s card pauses that one alone, after a reload too', async backend => {
     const store = memory()
-    const gate = createFirstPermissions(ask, () => store)
-    gate.start('app', async () => ({ backend: 'extension', sites: targets }))
-    expect(await gate.before('mal')).toBe(false)
-    expect(await gate.before('anilist')).toBe(true)
-    expect(ask).toHaveBeenCalledExactlyOnceWith('extension', permissionRows('extension', targets))
+    // FKN says yes to an entry only where every host of it was allowed.
+    const ask = vi.fn(async (_: string, rows: { hosts: string[] }[]) => rows.map(row => ({ allow: !row.hosts.includes('app.trakt.tv') })))
+    for (let visit = 0; visit < 2; visit++) {
+      const gate = createFirstPermissions(ask, () => store)
+      gate.start('app', async () => ({ backend, sites: targets }))
+      const allowed = await Promise.all(targets.map(async ({ id }) => [id, await gate.before(id)]))
+      expect(allowed).toEqual(targets.map(({ id }) => [id, id !== 'trakt']))
+    }
+    expect(ask).toHaveBeenCalledExactlyOnceWith(backend, permissionRows(targets))
   })
 
   test('Home handles Not now, a silent refusal after reload and Allow on a fresh Calendar', async () => {
@@ -89,13 +82,13 @@ describe('the first permission card', () => {
       expect(await tile.before('anilist')).toBe(allowed)
       expect(tile.deferred('anilist')).toBe(!allowed)
     }
-    expect(ask.mock.calls).toEqual(Array(3).fill(['cloud', permissionRows('cloud', targets.slice(0, 1))]))
+    expect(ask.mock.calls).toEqual(Array(3).fill(['cloud', permissionRows(targets.slice(0, 1))]))
     expect(store.getItem(FIRST_PERMISSIONS_KEY)).toBeNull()
 
-    const app = createFirstPermissions(ask.mockResolvedValueOnce([yes, yes, yes, yes]), () => store)
+    const app = createFirstPermissions(ask.mockResolvedValueOnce(targets.map(() => yes)), () => store)
     app.start('app', async () => ({ backend: 'cloud', sites: targets }))
     expect(await app.before('anilist')).toBe(true)
-    expect(ask).toHaveBeenLastCalledWith('cloud', permissionRows('cloud', targets))
+    expect(ask).toHaveBeenLastCalledWith('cloud', permissionRows(targets))
   })
 
   test.each([
@@ -133,7 +126,7 @@ describe('the first permission card', () => {
     const store = memory()
     const previous = JSON.stringify({ started: false, widget: ['anilist', 'mal'], deferred: ['anilist', 'mal'] })
     store.setItem(FIRST_PERMISSIONS_KEY, previous)
-    const ask = vi.fn(async () => [yes]).mockResolvedValueOnce([no]).mockResolvedValueOnce([no])
+    const ask = vi.fn(async (_: string, rows: unknown[]) => rows.map(() => yes)).mockResolvedValueOnce([no]).mockResolvedValueOnce([no])
     const load = async () => ({ backend: 'cloud' as const, sites: targets.slice(0, 2) })
     for (const allowed of [false, true]) {
       const tile = createFirstPermissions(ask, () => store)
@@ -193,7 +186,7 @@ describe('the first permission card', () => {
     try {
       await vi.waitFor(() => expect(read).toHaveBeenCalledExactlyOnceWith(true))
       expect(waiting).not.toHaveBeenCalled()
-      expect(ask.mock.calls).toEqual(targets.slice(0, 2).map(site => ['cloud', permissionRows('cloud', [site])]))
+      expect(ask.mock.calls).toEqual(targets.slice(0, 2).map(site => ['cloud', permissionRows([site])]))
     } finally {
       answer.resolve([no])
       await Promise.all([first, second])
@@ -231,12 +224,12 @@ describe('the first permission card', () => {
     stop()
     expect(await gate.before('mal')).toBe(false)
     expect(await gate.before('anilist')).toBe(true)
-    expect(ask).toHaveBeenLastCalledWith('cloud', permissionRows('cloud', targets.slice(0, 1)))
+    expect(ask).toHaveBeenLastCalledWith('cloud', permissionRows(targets.slice(0, 1)))
   })
 
   test('a browser that denies the lock still asks once and respects Not now', async () => {
     const store = memory()
-    const ask = vi.fn(async () => [no, no, no, no])
+    const ask = vi.fn(async () => targets.map(() => no))
     const gate = createFirstPermissions(ask, () => store)
     vi.stubGlobal('navigator', { locks: { request: async () => { throw Error('Unavailable') } } })
     try {
@@ -250,7 +243,7 @@ describe('the first permission card', () => {
 
   test('a later refusal leaves only that site paused, including after reload and an unsuccessful retry', async () => {
     const store = memory()
-    const ask = vi.fn(async () => [yes, yes, yes, yes])
+    const ask = vi.fn(async () => targets.map(() => yes))
     const app = createFirstPermissions(ask, () => store)
     app.start('app', async () => ({ backend: 'cloud', sites: targets }))
     expect(await app.before('simkl')).toBe(true)
@@ -276,12 +269,26 @@ describe('the first permission card', () => {
     const visit = async () => ({ backend: 'cloud' as const, sites: targets })
     first.start('app', visit)
     second.start('app', visit)
+    const waiting = second.before('mal')
     await vi.waitFor(() => expect(ask).toHaveBeenCalledOnce())
-    answer.resolve([yes, no, yes, yes])
+    answer.resolve(targets.map(({ id }) => id === 'cr' ? no : yes))
     expect(await first.before('mal')).toBe(true)
-    expect(await second.before('mal')).toBe(true)
+    expect(await waiting).toBe(true)
     expect(await second.before('cr')).toBe(false)
     expect(ask).toHaveBeenCalledOnce()
+  })
+
+  test('a sign-in while the card is open outlasts a No to all of it', async () => {
+    const answer = Promise.withResolvers<{ allow: boolean }[]>()
+    const ask = vi.fn(() => answer.promise)
+    const store = memory()
+    const gate = createFirstPermissions(ask, () => store)
+    gate.start('app', async () => ({ backend: 'cloud', sites: targets }))
+    await vi.waitFor(() => expect(ask).toHaveBeenCalledOnce())
+    gate.resume('trakt')
+    answer.resolve(targets.map(() => no))
+    expect(await gate.before('trakt')).toBe(true)
+    expect(await gate.before('mal')).toBe(false)
   })
 
   test('a blocked local store and a failed request leave the app usable', async () => {

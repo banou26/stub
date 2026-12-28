@@ -98,7 +98,8 @@ test('a first visit by link renders while the website card is open, and Not now 
   await page.goto(`${origin}/settings?source=simkl#sources`)
   await expect(page.locator('[data-account="simkl"]')).toBeVisible()
   await expect.poll(() => questions).toEqual([[
-    'Read and update your lists', 'Play episodes and films', 'Open chapters', 'Find a scene from a picture',
+    ...Array(4).fill('Read and update your lists'), ...Array(2).fill('Play episodes and films'),
+    ...Array(2).fill('Open chapters'), 'Find a scene from a picture',
   ]])
   await page.getByRole('link', { name: 'Privacy', exact: true }).first().click()
   await expect(page.getByRole('heading', { name: 'Privacy', exact: true })).toBeVisible()

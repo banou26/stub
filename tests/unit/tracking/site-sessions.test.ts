@@ -160,13 +160,14 @@ describe('FKN-managed tracker sign-ins', () => {
     const { firstPermissions, firstSites } = await import('../../../src/tracking/permission-batch')
     const answer = Promise.withResolvers<{ allow: boolean }[]>()
     cloudPermissions.mockReturnValueOnce(answer.promise)
-    firstPermissions.start('app', async () => ({ backend: 'cloud', sites: firstSites('stub', 'JP', []) }))
+    const sites = firstSites('stub', 'JP', [])
+    firstPermissions.start('app', async () => ({ backend: 'cloud', sites }))
     const first = sessionResolvers.call('anilist', 'graphql', {})
     const second = sessionResolvers.call('simkl', 'whoami', null)
     await vi.waitFor(() => expect(cloudPermissions).toHaveBeenCalledOnce())
-    expect(cloudPermissions.mock.calls[0]![0]).toHaveLength(4)
+    expect(cloudPermissions.mock.calls[0]![0]).toHaveLength(sites.length)
     expect(attach).not.toHaveBeenCalled()
-    answer.resolve(Array.from({ length: 4 }, () => ({ allow: false })))
+    answer.resolve(sites.map(() => ({ allow: false })))
     expect(await first).toEqual({ kind: 'not-connected' })
     expect(await second).toEqual({ kind: 'not-connected' })
     await returnToPage()
@@ -2038,8 +2039,8 @@ describe('batching permissions across concurrent connected sites', () => {
 
     expect(cloudPermissions).toHaveBeenCalledTimes(1)
     expect(cloudPermissions.mock.calls[0]![0]).toEqual(expect.arrayContaining([
-      { category: 'evaluation', hosts: ['anilist.co', 'myanimelist.net', 'simkl.com', 'app.trakt.tv'], reason: 'Read and update your lists' },
-      { category: 'evaluation', hosts: expect.arrayContaining(CRUNCHYROLL_DOMAINS), reason: 'Play episodes and films' },
+      { category: 'evaluation', hosts: ['myanimelist.net'], reason: 'Read and update your lists' },
+      { category: 'evaluation', hosts: CRUNCHYROLL_DOMAINS, reason: 'Play episodes and films' },
     ]))
     expect(attach).toHaveBeenCalledTimes(1)
     expect(malAnswer).toEqual({ kind: 'response', response: 'mal-user' })

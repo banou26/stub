@@ -117,7 +117,6 @@ vi.stubGlobal('localStorage', {
 })
 
 const { default: Watch } = await import('../../../../src/router/watch/index')
-const { CRUNCHYROLL_DOMAINS } = await import('../../../../src/sources/crunchyroll/session')
 const { firstPermissions } = await import('../../../../src/tracking/permission-batch')
 const { CONNECTED_KEY } = await import('../../../../src/tracking/connections')
 const { Router } = await import('wouter')
@@ -198,7 +197,8 @@ describe('watch permission batching', () => {
     const { firstSites, createFirstPermissions } = await import('../../../../src/tracking/permission-batch')
     const gate = createFirstPermissions(cloudPermissionsForSites, () => localStorage)
     function cloudPermissionsForSites(_backend: unknown, requests: unknown) { return cloudPermissions(requests) }
-    gate.start('app', async () => ({ backend: 'cloud', sites: firstSites('stub', 'JP', []) }))
+    const sites = firstSites('stub', 'JP', [])
+    gate.start('app', async () => ({ backend: 'cloud', sites }))
     vi.spyOn(firstPermissions, 'active').mockReturnValue(true)
     vi.spyOn(firstPermissions, 'before').mockImplementation(gate.before)
     const tracker = gate.before('mal')
@@ -211,8 +211,8 @@ describe('watch permission batching', () => {
     await vi.waitFor(() => expect(firstPermissions.before).toHaveBeenCalledWith('amazon'))
     expect(host.querySelector('iframe[src*="/embed.html"]')).toBeNull()
     expect(cloudPermissions).toHaveBeenCalledOnce()
-    expect(cloudPermissions.mock.calls[0]![0][1].hosts).toEqual([...CRUNCHYROLL_DOMAINS, 'www.amazon.co.jp'])
-    decision.resolve([{ allow: false }, { allow: true }, { allow: false }, { allow: false }])
+    expect(cloudPermissions.mock.calls[0]![0].map(({ hosts }: { hosts: string[] }) => hosts)).toContainEqual(['www.amazon.co.jp'])
+    decision.resolve(sites.map(({ id }) => ({ allow: id === 'amazon' })))
     expect(await tracker).toBe(false)
     await vi.waitFor(() => expect(host.querySelector('iframe[src*="/embed.html"]')).not.toBeNull())
     expect(cloudPermissions).toHaveBeenCalledOnce()

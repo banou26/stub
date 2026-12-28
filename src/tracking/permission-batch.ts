@@ -43,22 +43,14 @@ const websites = (country: string): Website[] => [
 ]
 const known = new Set(websites('US').map(entry => entry.id))
 
-/** The same website can have several hosts. Keep them together on the extension's sheet. */
 export const firstSites = (current: Site, country: string, disabled: readonly string[]): Website[] =>
   websites(country).filter(({ id, reason }) => !disabled.includes(id) && siteAsks(id, current) && (reason !== READ || asksReading(current)))
 
 export const currentSites = () => firstSites(site, viewerCountry(), readDisabledSources())
 
-/** The cloud card has room for eight groups. The extension names only the first website of an entry. */
-export const permissionRows = (backend: FknBackend, sites: readonly Website[]): BatchRequestItem[] => {
-  const rows: BatchRequestItem[] = []
-  for (const { hosts, reason } of sites) {
-    const group = backend === 'cloud' && rows.find(row => row.reason === reason)
-    if (group) group.hosts.push(...hosts)
-    else rows.push({ category: 'evaluation', hosts: [...hosts], reason })
-  }
-  return rows
-}
+/** One entry for each website, since FKN says yes to an entry only where every host of it was allowed. */
+export const permissionRows = (sites: readonly Website[]): BatchRequestItem[] =>
+  sites.map(({ hosts, reason }) => ({ category: 'evaluation', hosts, reason }))
 
 type Visit = { backend: FknBackend, sites: Website[], synced?: string[] }
 type Store = Pick<Storage, 'getItem' | 'setItem'>
@@ -98,6 +90,10 @@ export const createFirstPermissions = (request: BatchRequester, storage: () => S
     try { storage().setItem(FIRST_PERMISSIONS_KEY, JSON.stringify(data)) } catch { volatile = true }
     if (settled) notify()
   }
+  const allowedOf = async (backend: FknBackend, sites: readonly Website[]) => {
+    const answers = await request(backend, permissionRows(sites))
+    return sites.filter((_, i) => answers[i]?.allow).map(site => site.id)
+  }
   const show = async (kind: 'app' | 'calendar', { backend, sites }: Visit) => {
     const prior = read()
     if (prior.started) return
@@ -112,16 +108,9 @@ export const createFirstPermissions = (request: BatchRequester, storage: () => S
     const visit = kind === 'app' ? { started: true } : { widget: [...prior.widget ?? [], ...ids] }
     write({ ...visit, deferred: [...deferred] })
     if (!fresh.length) return
-    const rows = permissionRows(backend, fresh)
-    const answers = await request(backend, rows)
-    if (answers.length !== rows.length) return
-    const allowed = new Set<string>()
-    for (const [i, site] of fresh.entries()) {
-      const index = backend === 'extension' ? i : rows.findIndex(row => row.reason === site.reason)
-      if (answers[index]?.allow) allowed.add(site.id)
-    }
+    const allowed = await allowedOf(backend, fresh)
     const latest = read()
-    write({ ...latest, deferred: latest.deferred?.filter(id => !allowed.has(id)) })
+    write({ ...latest, deferred: latest.deferred?.filter(id => !allowed.includes(id)) })
   }
   const remember = (site: string, defer: boolean) => {
     if (!opening) return
@@ -141,14 +130,8 @@ export const createFirstPermissions = (request: BatchRequester, storage: () => S
   }
   const resume = (site: string) => remember(site, false)
   const deferred = (site: string) => managedByHome(site) ? paused.has(site) : settled && !!read().deferred?.includes(site)
-  const askOne = async (backend: FknBackend, target: Website) => {
-    try {
-      const answer = await request(backend, permissionRows(backend, [target]))
-      return answer.length === 1 && answer[0]?.allow === true
-    } catch {
-      return false
-    }
-  }
+  const askOne = (backend: FknBackend, target: Website) =>
+    allowedOf(backend, [target]).then(allowed => allowed.length > 0, () => false)
   const wait = async (site: string) => {
     await opening
     if (managedByHome(site)) return homeRequests.get(site)
