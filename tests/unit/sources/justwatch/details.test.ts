@@ -136,7 +136,7 @@ test('the details form goes out only when asked, and the modal and listing bodie
   }
 
   const listing = await listed({ search: 'Dune' })
-  expect(sha256(listing[0]!), 'the listing body').toBe('93f123a924a7f67313ac046ed0fa6adab162f074d58f2efb33f4ebf9723e2344')
+  expect(sha256(listing[0]!), 'the listing body').toBe('abf65c5ce7c4cc911ff38e7f091bd83796130445a26078221ebd8751c532da6b')
 })
 
 const listed = async (input: object, language?: string) => {
@@ -146,9 +146,21 @@ const listed = async (input: object, language?: string) => {
   return bodies
 }
 
-// taken before a search or a home row asked a translation of anyone
-test('an English, Japanese or Chinese viewer\'s search and home row bodies are the ones every viewer sent before', async () => {
-  const pinned = { US: ['93f123a924a7f67313ac046ed0fa6adab162f074d58f2efb33f4ebf9723e2344', '046335eec39e3ec725553bd7476c83617fe8455a4e9e6c124cfc7d5e36296294'], FR: ['90bd4767da2baf9865d4131130f1309196ab8a4dc076a76f721305b267f038e2', 'cb787a81a127fdb4814eebd01451cc2fbded21381913efc59c8745915e8ead7c'] }
+test('listings leave seasons to the title request so one broken season cannot empty the catalogue', async () => {
+  viewerIn('Asia/Tokyo')
+  for (const input of [{ categories: ['SERIES'] }, { genres: ['Drama'] }, { seasonYear: 2022 }, { search: 'The Gilded Age' }]) {
+    const requests = await listed(input)
+    expect(requests).toHaveLength(1)
+    const { query } = JSON.parse(requests[0]!)
+    expect(query).toContain('popularTitles(')
+    expect(query).not.toMatch(/\bseasons\b/)
+  }
+  const { bodies } = await open(CHERNOBYL, 'jw:88632-104891', true)
+  expect(JSON.parse(bodies[0]!).query).toMatch(/\bseasons\b/)
+})
+
+test('English, Japanese and Chinese viewers share the same search and home row bodies per country', async () => {
+  const pinned = { US: ['abf65c5ce7c4cc911ff38e7f091bd83796130445a26078221ebd8751c532da6b', '8aa2ed1cdaa831e0ce50e2bb77a3a1c5e16426d25c4ab09e40762752218e1ffa'], FR: ['997fbbd312e271c503b9c59716dd2c31c542b2f91821a8de25880ccd2066931e', '35ff49806aa4d69d9ff5f80ac2c12a68765ef6ebc38f3fcf0dc68b4cf5e21417'] }
   for (const [country, zone] of [['US', 'America/New_York'], ['FR', 'Europe/Paris']] as const) {
     viewerIn(zone)
     for (const language of [undefined, 'en-US', 'en-GB', 'ja-JP', 'zh-Hans', 'zh-TW']) {

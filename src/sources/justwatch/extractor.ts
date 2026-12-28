@@ -121,7 +121,8 @@ const jwFetch = async <T>(query: string, variables: Record<string, unknown>, ctx
   return res.json() as T
 }
 
-// one catalogue's most popular titles under `field`, every one read in the US, and `translated` beside
+// Fetch seasons only on the title itself. A single unavailable season (The Gilded Age, 2026-12-29)
+// makes JustWatch return null for the entire list, including unrelated shows.
 const titlesIn = (field: string, country: string, extra: string, translated: string) => `
     ${field}(country: ${country}, filter: $searchTitlesFilter, first: $first, sortBy: POPULAR, sortRandomSeed: 0) {
       edges {
@@ -148,16 +149,6 @@ const titlesIn = (field: string, country: string, extra: string, translated: str
           offers(country: $offerCountry, platform: WEB, filter: { bestOnly: true }) {${OFFER}
           }
           extraOffers: offers(country: $extraCountry, platform: WEB, filter: { bestOnly: true }) {${OFFER}
-          }
-          ... on Show {
-            seasons(sortDirection: ASC) {
-              objectId
-              totalEpisodeCount
-              content(country: $country, language: $language) {
-                seasonNumber
-                isReleased
-              }
-            }
           }
         }
       }
@@ -432,8 +423,6 @@ interface JWSearchNode {
   offers: JWOffer[]
   /** the same offers read on the second country; see `offerCountries` */
   extraOffers?: JWOffer[]
-  /** present on a Show; the search query asks for it so a result can be expanded per season */
-  seasons?: JWSeason[]
 }
 
 interface JWSeason {
@@ -445,15 +434,7 @@ interface JWSeason {
     title?: string | null
     seasonNumber: number
     isReleased: boolean
-    /**
-     * The year THIS season premiered, which is the only date JustWatch exposes at season level and the
-     * one the search gate's date axis reads. NODE_QUERY has always asked for it; the field was simply
-     * dropped on the way into this type, so the gate had nothing but the show-level
-     * `content.originalReleaseYear` to compare against and could not tell season 1 from season 4.
-     *
-     * Optional because a search's seasons block asks only for seasonNumber and isReleased, so a
-     * season that came off a search payload genuinely does not carry it.
-     */
+    /** The season's own premiere year, used to match later seasons independently of the show's first year. */
     originalReleaseYear?: number | null
     /**
      * The DAY this season premiered, `YYYY-MM-DD`, which NODE_QUERY now asks for beside the year.
@@ -462,8 +443,6 @@ interface JWSeason {
      * one. It is the season's own day and never the show's, which is why the two that do not fall
      * back to the year rather than to `node.content.originalReleaseDate` (Mushoku's season row is
      * 2026-07-04 while its show row is 2021-01-11).
-     *
-     * Optional for the same reason the year is: a search's seasons block does not ask for it.
      */
     originalReleaseDate?: string | null
   }
@@ -829,8 +808,7 @@ const normalizeMedia = async (
     titles: title ? [{ language: 'en', title, score: SCORE }] : [],
     ...desc(shortDescription, SCORE),
     covers: img(resolveImageUrl(node.content.posterUrl), SCORE),
-    // the search query carries totalEpisodeCount but not the episodes themselves, so an expanded
-    // season still reports how long it is - which is also what season matching elsewhere keys on
+    // A season can have a declared count before any episodes have been released.
     episodeCount: released.length || filteredSeasons.reduce((total, season) => total + (season.totalEpisodeCount ?? 0), 0) || undefined,
     // the SEASON's own date, and its own year when it names no day. A season media publishing the show's
     // date publishes the franchise's FIRST season's as its own start date, which every date comparison
@@ -1270,7 +1248,6 @@ export const resolvers: Resolvers = {
           return yield { mediaPage: { nodes: nodes.filter((media): media is GQLMedia => media !== null) } }
         }
         if (!search) return yield { mediaPage: { nodes: [] } }
-        // the search query does not fetch seasons, so normalizeMedia declines every series result and only movies come through;
         // anime.fkn.app's year is a season's, which JustWatch's titles never carry
         const year = site === 'anime' ? undefined : input.seasonYear
         const nodes = await Promise.all(listed(await searchTitles(search, ctx, translationOf(ctx), year)).map(node => normalizeMedia(node, {}, ctx, policy)))
