@@ -32,6 +32,8 @@ vi.mock('../../../src/tracking/fkn-cloud-live', () => ({
   },
 }))
 
+const { saidError } = await import('../../../src/i18n/said')
+const { STORAGE_UNAVAILABLE } = await import('../../../src/sources/stub/storage-resolvers')
 const { setSourceEnabled } = await import('../../../src/sources/disabled-sources')
 const { readAutoPause, autoPauseAccountChanged, setAutoPause } = await import('../../../src/tracking/auto-pause-setting')
 const { ActivitySettings } = await import('../../../src/router/settings/activity')
@@ -130,6 +132,26 @@ test('locked storage and a missing tracker do not create a misleading download',
   await press('Download JSON')
   await vi.waitFor(() => expect(host.textContent).toContain('Could not read the list on Trakt'))
   expect(testData.download).not.toHaveBeenCalled()
+})
+
+// Safari gives a private window no storage for the list, which only a regular tab helps
+test('a private window is told to use a regular tab, and another failure keeps its own words', async () => {
+  await open()
+  await press('Export My list')
+  for (const label of ['Download JSON', 'View JSON']) {
+    testData.exportList.mockRejectedValueOnce(saidError(STORAGE_UNAVAILABLE)).mockRejectedValueOnce(new Error('Failed to fetch'))
+    await press(label)
+    await vi.waitFor(() => expect(host.querySelector('[role="alert"]')?.textContent).toBe('Storage unavailable. Try a regular tab.'))
+    await press(label)
+    await vi.waitFor(() => expect(host.querySelector('[role="alert"]')?.textContent).toBe('Could not download file.'))
+  }
+  await press('Cancel')
+  testData.clear.mockRejectedValueOnce(saidError(STORAGE_UNAVAILABLE)).mockRejectedValueOnce(new Error('Failed to fetch'))
+  for (const words of ['Storage unavailable. Try a regular tab.', 'Not saved.']) {
+    await press('Clear history')
+    await press('Clear history')
+    await vi.waitFor(() => expect(host.querySelector('[role="status"]')?.textContent).toBe(words))
+  }
 })
 
 test('viewing JSON keeps it local until Copy, and switching accounts closes the text', async () => {

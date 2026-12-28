@@ -14,6 +14,7 @@ const fake = vi.hoisted(() => ({
   unlock: vi.fn(async () => true),
   changed: () => {},
   invalidate: async () => {},
+  refuses: undefined as Error | undefined,
 }))
 
 vi.mock('lucide-react', () => ({ ChevronLeft: () => null }))
@@ -23,6 +24,7 @@ vi.mock('../../../src/router/rewind/view', () => ({
 vi.mock('../../../src/worker', () => ({
   trackerCheck: fake.check,
   openRewind: async (notify: () => Promise<void>) => {
+    if (fake.refuses) throw fake.refuses
     fake.invalidate = notify
     return { read: fake.read, current: fake.current, close: fake.close }
   },
@@ -33,16 +35,22 @@ vi.mock('../../../src/tracking/fkn-cloud-live', () => ({
 }))
 
 const { default: RewindPage } = await import('../../../src/router/rewind')
+const { saidError } = await import('../../../src/i18n/said')
+const { STORAGE_UNAVAILABLE } = await import('../../../src/sources/stub/storage-resolvers')
 let root: HTMLElement
-const display = async () => {
+const show = async () => {
   const { hook } = memoryLocation({ path: '/rewind' })
   await act(async () => { root = mount(withIntl(<Router hook={hook}><RewindPage/></Router>)) })
+}
+const display = async () => {
+  await show()
   await vi.waitFor(() => expect(fake.read).toHaveBeenCalled())
   await act(async () => {})
 }
 const answer = (year: number): YearAnswer => ({ state: 'ready', revision: 1, data: { year, years: [year], records: [] } })
 beforeEach(() => {
   vi.clearAllMocks()
+  fake.refuses = undefined
   fake.read.mockReset()
   fake.read.mockResolvedValue(answer(2026))
 })
@@ -89,4 +97,13 @@ test('a failed read has a retry, not an empty year', async () => {
   expect(root.textContent).toContain('Could not load history')
   await act(async () => { button(root, 'Retry')!.click() })
   await vi.waitFor(() => expect(root.textContent).toContain('2026'))
+})
+
+test('a private window is told to use a regular tab, and another failure to start keeps its own words', async () => {
+  fake.refuses = saidError(STORAGE_UNAVAILABLE)
+  await show()
+  await vi.waitFor(() => expect(root.querySelector('.state p')?.textContent).toBe('Storage unavailable. Try a regular tab.'))
+  fake.refuses = new Error('Failed to fetch')
+  await act(async () => { button(root, 'Retry')!.click() })
+  await vi.waitFor(() => expect(root.querySelector('.state p')?.textContent).toBe('Could not load history'))
 })

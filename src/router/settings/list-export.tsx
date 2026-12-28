@@ -5,6 +5,7 @@ import { css } from '@emotion/react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 
+import { wordsOfError } from '../../i18n'
 import { siteAsks } from '../../site'
 import { readDisabledSources, watchDisabledSources } from '../../sources/disabled-sources'
 import { CALENDAR_TRACKERS, TRACKER_NAMES, type CalendarTracker } from '../../tracking/account-trackers'
@@ -147,8 +148,8 @@ export const ListExport = ({ sites, label, close }: Pick<AccountsProps, 'sites'>
       if (action === 'view') return setJson(result.json)
       downloadFile('stub-list.json', new Blob([result.json], { type: 'application/json' }))
       close()
-    } catch {
-      if (!signal.aborted) setError(failed)
+    } catch (error) {
+      if (!signal.aborted) setError(wordsOfError(error, failed))
     } finally {
       if (pending.current === task) {
         pending.current = undefined

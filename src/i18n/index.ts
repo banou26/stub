@@ -8,7 +8,7 @@
 import { parse, TYPE, type MessageFormatElement } from '@formatjs/icu-messageformat-parser'
 import { createIntl, createIntlCache, type IntlShape } from 'react-intl'
 
-import type { Said, SaidValue } from './said'
+import { saidOf, type Said, type SaidValue } from './said'
 
 import { formatLocale, isRightToLeft, uiLanguage } from './languages'
 
@@ -74,6 +74,12 @@ export const wordsOf = (said: Said): string => {
   // forPage.formatMessage writes it, and its id is its English
   const descriptor = { id: said.message, defaultMessage: said.message }
   return intl.formatMessage(descriptor, said.values && Object.fromEntries(Object.entries(said.values).map(([name, value]) => [name, written(value)])))
+}
+
+/** The words saidError gave an error, in the language shown, or else `otherwise`: an error's own message is for the console. */
+export const wordsOfError = (error: unknown, otherwise: string): string => {
+  const said = saidOf(error)
+  return typeof said === 'string' ? otherwise : wordsOf(said)
 }
 
 // one chunk per language, by its path as the pattern writes it. No type argument: Vitest 5 leaves a module out of its

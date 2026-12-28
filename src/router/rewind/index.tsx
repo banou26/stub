@@ -4,6 +4,7 @@ import { useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 import { useLocation } from 'wouter'
 
+import { wordsOfError } from '../../i18n'
 import { onTrackerAccountChange, unlockTracker } from '../../tracking/fkn-cloud-live'
 import type { YearAnswer } from '../../tracking/rewind-session'
 import { getRoutePath, Route } from '../path'
@@ -25,7 +26,7 @@ const style = css`
   .state button { margin-block-start: 2rem; padding: 1rem 2rem; background: white; color: #171717; border-radius: .5rem; }
 `
 
-type Page = YearAnswer | { state: 'loading' }
+type Page = YearAnswer | { state: 'loading' } | { state: 'unavailable', reason: string }
 type Worker = typeof import('../../worker')
 type Connection = Awaited<ReturnType<Worker['openRewind']>>
 const zone = () => new Intl.DateTimeFormat().resolvedOptions().timeZone + ':' + new Date().getFullYear()
@@ -38,6 +39,7 @@ export default function RewindPage() {
   const [page, setPage] = useState<Page>({ state: 'loading' })
   const select = useRef<(year?: number) => void>(() => {})
   const [attempt, retry] = useState(0)
+  const unloaded = intl.formatMessage({ id: 'Could not load history', defaultMessage: 'Could not load history' })
 
   useLayoutEffect(() => {
     let mounted = true
@@ -94,7 +96,7 @@ export default function RewindPage() {
       connection = opened
       await load()
     }
-    void start().catch(() => { if (mounted) setPage({ state: 'unavailable' }) })
+    void start().catch(error => { if (mounted) setPage({ state: 'unavailable', reason: wordsOfError(error, unloaded) }) })
     const check = () => {
       const next = zone()
       if (calendar !== next) { calendar = next; refresh() }
@@ -140,7 +142,7 @@ export default function RewindPage() {
       ) : (
         <div className="state" role="status">
           <p>{locked ? intl.formatMessage({ id: "The FKN account's storage is locked on this device", defaultMessage: "The FKN account's storage is locked on this device" })
-            : failed ? intl.formatMessage({ id: 'Could not load history', defaultMessage: 'Could not load history' })
+            : failed ? 'reason' in page ? page.reason : unloaded
             : intl.formatMessage({ id: 'Loading...', defaultMessage: 'Loading...' })}</p>
           {(locked || failed) && <button onClick={() => void again()}>{locked
             ? intl.formatMessage({ id: 'Unlock', defaultMessage: 'Unlock' })

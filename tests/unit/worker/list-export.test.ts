@@ -64,3 +64,19 @@ test.each(['switch', 'clear', 'cancel'])('an export retires its subscription on 
   expect(mocked.unsubscribe).toHaveBeenCalledOnce()
   expect(mocked.stop).toHaveBeenCalledOnce()
 })
+
+test('the account check of a slow start, over before the list is read, refuses nothing, and a later switch still does', async () => {
+  const { change } = await setup()
+  const open = mocked.open.getMockImplementation()!
+  // the snapshot waits for that check (linkLock, sources/stub/tracker.ts), so the list it reads is the checked one
+  mocked.open.mockImplementation(async (invalidate: () => void) => {
+    const view = await open(invalidate)
+    return { ...view, snapshot: (select: never) => { view.changed(); return view.snapshot(select) } }
+  })
+  expect(await exportList({ trackers: ['stub'], history: false }, new AbortController().signal)).toMatchObject({ state: 'ready' })
+  const reply = exportList(all, new AbortController().signal)
+  await vi.waitFor(() => expect(mocked.listen).toHaveBeenCalledOnce())
+  change()
+  expect(await reply).toEqual({ state: 'stale' })
+  expect(mocked.unsubscribe).toHaveBeenCalledOnce()
+})

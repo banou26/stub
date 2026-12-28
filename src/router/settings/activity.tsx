@@ -4,6 +4,7 @@ import { css } from '@emotion/react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 
+import { wordsOfError } from '../../i18n'
 import { siteAsks } from '../../site'
 import { readDisabledSources, watchDisabledSources } from '../../sources/disabled-sources'
 import { onTrackerAccountChange } from '../../tracking/fkn-cloud-live'
@@ -121,8 +122,8 @@ export const ActivitySettings = ({ sites }: Pick<AccountsProps, 'sites'>) => {
         return
       }
       if (!task.signal.aborted) setStatus(saved)
-    } catch {
-      if (!task.signal.aborted) setStatus(intl.formatMessage({ id: 'Not saved.', defaultMessage: 'Not saved.' }))
+    } catch (error) {
+      if (!task.signal.aborted) setStatus(wordsOfError(error, intl.formatMessage({ id: 'Not saved.', defaultMessage: 'Not saved.' })))
     } finally {
       if (pending.current?.task === task) {
         pending.current = null
