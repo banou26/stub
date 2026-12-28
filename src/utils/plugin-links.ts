@@ -45,8 +45,7 @@ export const typedPluginUri = (typed: string): string => {
   return path ? `https:${link.host}@${btoa(path).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}` : `https:${link.host}`
 }
 
-// Keep URLSearchParams' handling of '+' and malformed escapes, but split the list before decoding
-// so an escaped comma inside a source address cannot introduce another source.
+// as URLSearchParams reads a '+' and a malformed escape
 const decodePart = (part: string) => new URLSearchParams(`v=${part}`).get('v')!
 
 const isPluginParam = (pair: string) => {
@@ -54,18 +53,14 @@ const isPluginParam = (pair: string) => {
   return name === PLUGIN_PARAM || name === LEGACY_PLUGIN_PARAM
 }
 
-/** Read comma-separated lists and older repeated parameters together, in link order. */
-export const readPluginUris = (url: string, base?: string): string[] => {
-  const parsed = parse(url, base)
-  if (!parsed) return []
-  const uris: string[] = []
-  for (const pair of parsed.search.slice(1).split('&')) {
-    const mark = pair.indexOf('=')
-    if (mark < 0 || !isPluginParam(pair)) continue
-    for (const value of pair.slice(mark + 1).split(',')) uris.push(decodePart(value).trim())
-  }
-  return dedupe(uris)
-}
+/**
+ * Read comma-separated lists and older repeated parameters together, in link order. FKN's app page writes the commas of a
+ * list as `%2C`, and no address of a source has one of its own.
+ */
+export const readPluginUris = (url: string, base?: string): string[] =>
+  dedupe([...parse(url, base)?.searchParams ?? []]
+    .filter(([name]) => name === PLUGIN_PARAM || name === LEGACY_PLUGIN_PARAM)
+    .flatMap(([, list]) => list.split(',').map(uri => uri.trim())))
 
 /**
  * A path with its source list taken out, every other byte kept. Every address carries the viewer's own

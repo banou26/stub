@@ -19,11 +19,12 @@ describe('writePluginUris', () => {
     expect(withoutPluginUris(written)).toBe('https://stub.moe/watch/a/b?t=42#frag')
   })
 
-  test('escapes a comma inside an address separately from the commas between addresses', () => {
-    const sources = ['https://example.org/a,b?c=d+e&g=h', SRC_PLUGIN]
-    const written = writePluginUris('/', sources, BASE)
-    expect(written).toContain('a%2Cb%3Fc%3Dd%2Be%26g%3Dh,npm:')
-    expect(readPluginUris(written)).toEqual(sources)
+  test('reads the same sources once a page has written the address again, as FKN\'s app page does', () => {
+    const sources = ['https:stub.plugins.banou.dev', 'npm:@banou/stub-jellyfin']
+    const again = new URL(writePluginUris('/settings?t=42#sources', sources, BASE))
+    again.search = new URLSearchParams(again.search).toString()
+    expect(again.search).toContain('plugins=https%3Astub.plugins.banou.dev%2Cnpm%3A')
+    expect(readPluginUris(again.href)).toEqual(sources)
   })
 
   test('a bare path picks up the registered plugins, which is what every <Link> hands over', () => {
