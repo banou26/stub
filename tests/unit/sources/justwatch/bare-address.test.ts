@@ -132,6 +132,18 @@ test('a site that keeps films and shows still waits for the cluster to say which
     .toEqual({ asked: ['tm403680'], listened: true, uri: 'jw:403680', scope: 'RUN', categories: ['ANIME', 'MOVIE'], title: 'Penguin Highway' })
 })
 
+test('on the mixed site a listed show opens as a show, while an identified season keeps its episodes', async () => {
+  current.site = 'stub'
+  const show = await listed('SERIES', POPULAR_SHOWS, '224087')
+  for (const slug of [undefined, 'ted-lasso']) {
+    expect(await askJustWatch('ag:(jw:224087)', show, undefined, slug))
+      .toEqual({ asked: ['ts224087'], listened: false, ...drawn(show) })
+  }
+  const run = { scope: 'RUN', categories: ['SERIES'], titles: [{ title: 'Ted Lasso' }], startDate: '2021-07-23', episodeCount: 12 }
+  expect(await askJustWatch('ag:(jw:224087)', run, undefined, 'ted-lasso'))
+    .toMatchObject({ uri: 'jw:224087-274066', scope: 'RUN' })
+})
+
 // stub.fkn.app keeps films and shows, and a page opened cold has no cluster to say which the id names: after the wait
 // the show was asked, and a film whose number no show has answered nothing (Spider-Man: Brand New Day, 2026-12-08)
 test('a site that keeps films and shows, opened cold: a film whose id names no show is that film', async () => {

@@ -1132,11 +1132,13 @@ const nodesOf = (objectId: string, ctx: ExtractorServerContext, details?: boolea
   }
 }
 
-// On a site keeping films and shows, an address naming the bare id alone that no cluster holds yet, as a page opened
-// cold, has nothing but its name to say which of the id's two titles it means: the one whose title it spells, when only
-// one is, and both nodes answered. Without it, the cluster's format is waited for 15 s, and never comes.
-const namedNode = async (uri: string, nodeOf: NodeOf, ctx: ExtractorServerContext, slug?: string | null) => {
-  if (!slug || SITE_NODES[site] || formatted(await ctx.findAggregatedMedia(uri))) return undefined
+// On a mixed site a listed show is already a container, even when the preview omits the slug.
+// A cold link has only its name to distinguish the show from a film with the same number.
+const listedOrNamedNode = async (uri: string, nodeOf: NodeOf, ctx: ExtractorServerContext, slug?: string | null) => {
+  if (SITE_NODES[site]) return undefined
+  const known = formatted(await ctx.findAggregatedMedia(uri))
+  if (known?.scope === 'CONTAINER' && known.categories?.includes('SERIES')) return nodeOf('ts')
+  if (known || !slug) return undefined
   const nodes = await Promise.all([nodeOf('ts'), nodeOf('tm')]).catch(() => [])
   const [named, ...others] = nodes.filter(node => node && [node.content.title, node.translated?.title].some(title => slugOf(title) === slug))
   return others.length ? undefined : named
@@ -1169,13 +1171,11 @@ const resolveMedia = async (uri: string, ctx: ExtractorServerContext, details?: 
     const nodeOf = nodesOf(objectId, ctx, details)
     const bare = seasonObjectId == null && isAggregatedUri(uri)
     const alone = originsOfUri(uri).every(member => member === origin)
-    const named = bare && alone ? await namedNode(uri, nodeOf, ctx, slug) : undefined
-    const node = named ?? (bare ? await bareNode(uri, nodeOf, ctx) : await nodeOf('ts'))
+    const identified = bare && alone ? await listedOrNamedNode(uri, nodeOf, ctx, slug) : undefined
+    const node = identified ?? (bare ? await bareNode(uri, nodeOf, ctx) : await nodeOf('ts'))
     if (!node) return null
-    // a show its address names alone has no run to pick, so it is the show, as the home row answers it; only on
-    // series.fkn.app or where the address's name picked it, since elsewhere the node is the cluster's guess at which
-    // of two titles the id names
-    if (seasonObjectId == null && alone && (site === 'series' || (named && showRequiresSeason(named.objectType)))) {
+    // Only a known show can send the page to its first season. A bare number can also name a film.
+    if (seasonObjectId == null && alone && (site === 'series' || (identified && showRequiresSeason(identified.objectType)))) {
       const show = await showAsContainer(node, ctx, UNKNOWN_POLICY, true)
       return show && { ...show, seasons: seasonLinks(node) }
     }

@@ -201,6 +201,21 @@ test('series.fkn.app lists JustWatch\'s popular shows, each a card of its own', 
   await expect(row(page, 'Popular movies')).toHaveCount(0)
 })
 
+for (const host of ['series.localhost', 'stub.localhost']) {
+  test(`${host} opens the seasons and episodes of a show from Popular shows`, async ({ page }) => {
+    await page.goto(at(host))
+    await cards(page, 'Popular shows').and(page.locator('a.card[href$="/ted-lasso"]')).click()
+    await page.locator('.modal a.more').click()
+    const seasons = page.locator('[data-seasons] a')
+    await expect(seasons).toHaveText(['Season 1', 'Season 2', 'Season 3', 'Season 4'])
+    await expect(seasons.first()).toHaveAttribute('aria-current', 'page')
+    await expect(page.locator('a[href^="/watch/"][href*="jw:4314060"]').first()).toBeVisible()
+    await seasons.nth(1).click()
+    await expect(seasons.nth(1)).toHaveAttribute('aria-current', 'page')
+    await expect(page.locator('a[href^="/watch/"][href*="jw:5119267"]').first()).toBeVisible()
+  })
+}
+
 test.describe('on the store screenshots\' desktop page', () => {
   test.use(DESKTOP)
   for (const host of ['anime.localhost', 'movies.localhost', 'series.localhost']) {
@@ -555,7 +570,7 @@ test('stub.fkn.app\'s banner under All lands on a book or a film by the load, pa
 })
 
 test('stub.fkn.app’s mixed banner opens More details for a series with no episodes', async ({ page }) => {
-  // The third listing is Popular shows. The rig has their covers and trailers but no episodes.
+  // The third listing is Popular shows. Its cards have covers and trailers but no episodes.
   await holdRandom(page, 0.6)
   await page.goto(at('stub.localhost'))
   const title = banner(page).locator('.information > .title')

@@ -10,6 +10,7 @@ import FRIEREN_THEMES from './fixtures/themes/animethemes-frieren.json'
 import POPULAR_MOVIES from './fixtures/justwatch/popular-movies.json'
 import POPULAR_SHOWS from './fixtures/justwatch/popular-shows.json'
 import PRIME_COUNTRIES from './fixtures/justwatch/prime-countries.json'
+import TED_LASSO from './fixtures/justwatch/ted-lasso.json'
 import FRIEREN_SEASONS from './fixtures/tmdb/seasons-frieren.html?raw'
 import SQUID_GAME_SEASONS from './fixtures/tmdb/seasons-squid-game.html?raw'
 import FRIEREN_SHOW from './fixtures/tmdb/show-frieren.html?raw'
@@ -491,6 +492,7 @@ export const answer = async (input: RequestInfo | URL, init?: FetchInit): Promis
       const edges = popular.filter(({ node }) => !genres.length || node.content.genres.some(genre => genres.includes(genre.shortName)))
       return Response.json({ data: { popularTitles: { edges } } })
     }
+    if (variables?.nodeId === 'ts224087') return Response.json({ data: { node: TED_LASSO.ts224087 } })
     const theBoys = PRIME_COUNTRIES['the-boys'] as Record<string, unknown>
     if (variables?.nodeId === 'ts78125') {
       // An in-app watch route carries the episode id, which is the same in Canada and the UK.
