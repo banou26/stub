@@ -2,8 +2,7 @@ import type { YogaServerInstance } from 'graphql-yoga'
 
 import { createSchema, createYoga } from 'graphql-yoga'
 
-import { typeDefs } from '../../../src/generated/schema/typeDefs.generated'
-import { defaultResolvers } from '../../../src/worker/extractor-defaults'
+import { defaultResolvers, providerTypeDefs } from '../../../src/worker/extractor-defaults'
 import { merge } from '../../../src/utils/merge'
 
 /**
@@ -14,7 +13,7 @@ import { merge } from '../../../src/utils/merge'
 export const providerServer = (origin: string, resolvers: object, context: Record<string, unknown> = {}) => {
   const server = createYoga({
     schema: createSchema({
-      typeDefs,
+      typeDefs: providerTypeDefs,
       resolvers: merge(
         defaultResolvers({ id: origin, url: null, name: origin, icon: null, color: null, isApiOnly: true }),
         resolvers as Record<string, unknown>,

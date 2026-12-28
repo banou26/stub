@@ -112,7 +112,7 @@ const SHOWN: Record<Row, (tab: HomeTab) => boolean> = {
   shows: tab => !tab || tab === MediaCategory.Series,
   books: tab => !tab || tab === 'BOOKS',
 }
-// JustWatch alone fills these, so the banner has no better source to wait for once they answer (`TheaterListing`)
+// The first usable ranking wins, so the banner can show it immediately.
 const FINAL: Row[] = ['movies', 'shows']
 
 /** One row's listing, asked only on a site that shows the row. */

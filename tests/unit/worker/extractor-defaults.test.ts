@@ -7,11 +7,30 @@ import { payloads, providerServer, yogaClient } from './yoga-client'
 
 const bare = providerServer('bare', {})
 
+test('a field error inside one card preserves the other results on the provider stream', async () => {
+  const card = (id: string) => ({ origin: 'example', id, uri: 'example:' + id, covers: [{ url: 'https://example.org/' + id }] })
+  const source = providerServer('example', {
+    Subscription: { mediaPage: { subscribe: async function* () {
+      yield { mediaPage: { nodes: [card('first'), { ...card('bad'), covers: [{}] }, card('last')] } }
+    } } },
+  })
+  const { results } = await payloads(source, 'subscription { mediaPage(input: {}) { nodes { uri covers { url } } } }', {}, 1)
+  expect(results[0].data?.mediaPage?.nodes).toEqual([
+    { uri: 'example:first', covers: [{ url: 'https://example.org/first' }] },
+    null,
+    { uri: 'example:last', covers: [{ url: 'https://example.org/last' }] },
+  ])
+  expect(results[0].errors[0].path).toEqual(['mediaPage', 'nodes', 1, 'covers', 0, 'url'])
+})
+
 test('a malformed entry cannot turn a provider page with valid cards into a GraphQL error', async () => {
   const card = (id: string) => ({ origin: 'example', id, uri: 'example:' + id, titles: [{ title: id, language: 'en' }] })
   const source = providerServer('example', {
     Subscription: { mediaPage: { subscribe: async function* () {
-      yield { mediaPage: { nodes: [card('first'), null, {}, { ...card('bad'), titles: [null] }, card('last')] } }
+      yield { mediaPage: { nodes: [
+        card('first'), null, {}, { ...card('bad'), titles: [null] },
+        { get uri() { throw Error('unreadable') } }, card('last'),
+      ] } }
     } } },
   })
   const { results } = await payloads(source, 'subscription { mediaPage(input: {}) { nodes { uri titles { title } } } }', {}, 1)

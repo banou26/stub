@@ -14,12 +14,11 @@ import { pipe, tap } from 'wonka'
 
 import { attach } from '@fkn/lib/packages'
 
-import { typeDefs } from '../generated/schema/typeDefs.generated'
 import { sourceList } from '../sources/list'
 import { mediumOfCategories, siteLists } from '../site'
 import { popularFilter } from '../sources/popular'
 import { merge } from '../utils/merge'
-import { defaultResolvers } from './extractor-defaults'
+import { defaultResolvers, providerTypeDefs } from './extractor-defaults'
 import { askEntry, collectUris, joinWithFallback, leaveFanout, openFanout, rejoinFanout, type Fanout, type Settling } from './fanout'
 import { askable, disabledOrigins, joinOpenFanouts } from './disabled-origins'
 import { shouldAskOnOrigins, type Answerable } from '../sources/supported'
@@ -472,7 +471,7 @@ export const makeExtractor = (
       return { fetch: tracked }
     },
     schema: createSchema<Omit<ExtractorServerContext, keyof YogaInitialContext>>({
-      typeDefs,
+      typeDefs: providerTypeDefs,
       resolvers: merge(defaultResolvers(originData), extractor.resolvers) as Resolvers
     }),
     plugins: [

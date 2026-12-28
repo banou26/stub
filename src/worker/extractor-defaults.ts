@@ -2,8 +2,33 @@
 // worker/extractor.ts so a test can build a server from exactly these: that module reaches urql and
 // cannot load under vitest.
 
-import type { Resolvers } from '../generated/schema/types.generated'
+import type { Media, Resolvers } from '../generated/schema/types.generated'
 import type { Origin } from './store/types'
+
+import { parseType, visit } from 'graphql'
+import { typeDefs } from '../generated/schema/typeDefs.generated'
+
+// A resolver for any nested field (for example a cover URL) can fail after the
+// page arrives. Let GraphQL null just that provider card. Stub's public schema
+// still promises a list of non-null cards, built from the surviving addresses.
+export const providerTypeDefs = visit(typeDefs, {
+  ObjectTypeDefinition(node) {
+    if (node.name.value !== 'MediaPage') return false
+    return { ...node, fields: node.fields?.map(field => field.name.value === 'nodes'
+      ? { ...field, type: parseType('[Media]!') } : field) }
+  },
+})
+
+const readableCard = (node: Media) => {
+  try {
+    return typeof node?.uri === 'string' && node.uri && typeof node.origin === 'string' && node.origin
+      && typeof node.id === 'string' && node.id
+      && (node.titles == null || (Array.isArray(node.titles) && node.titles.every(title =>
+        typeof title?.title === 'string' && typeof title.language === 'string')))
+  } catch {
+    return false
+  }
+}
 
 /**
  * The resolvers `makeExtractor` merges UNDER a provider's own.
@@ -14,13 +39,8 @@ import type { Origin } from './store/types'
  * which the app reads as "this provider takes no writes".
  */
 export const defaultResolvers = (originData: Origin) => ({
-  // GraphQL declares nodes and titles non-null. A broken entry would null the entire page.
   MediaPage: {
-    nodes: ({ nodes }) => Array.isArray(nodes) ? nodes.filter(node =>
-      typeof node?.uri === 'string' && node.uri && typeof node.origin === 'string' && node.origin
-      && typeof node.id === 'string' && node.id
-      && (node.titles == null || (Array.isArray(node.titles) && node.titles.every(title =>
-        typeof title?.title === 'string' && typeof title.language === 'string')))) : [],
+    nodes: ({ nodes }) => Array.isArray(nodes) ? nodes.filter(readableCard) : [],
   },
   Media: {
     _id: (parent) => parent.uri,
