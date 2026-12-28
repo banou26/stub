@@ -6,7 +6,8 @@ import { Router } from 'wouter'
 import { memoryLocation } from 'wouter/memory-location'
 
 vi.mock('lucide-react', () => ({ ChevronRight: (props: Record<string, unknown>) => <svg {...props}/> }))
-const page = vi.hoisted(() => ({ path: '/' }))
+const page = vi.hoisted(() => ({ path: '/', setTrackerView: vi.fn() }))
+vi.mock('../../../src/tracking/site-sessions', () => ({ setTrackerView: page.setTrackerView }))
 vi.mock('../../../src/router/page-under', () => ({
   useAppLocation: () => [page.path, () => {}],
   usePageLocation: () => [page.path, () => {}],
@@ -73,18 +74,34 @@ test('RowTitle renders an h2 heading whether linked or plain', () => {
   expect(h2Plain.textContent).toBe('Popular')
 })
 
-test.each([['/', 'Home page'], ['/rewind', 'Rewind'], ['/manga', 'MANGA'], ['/webtoons', 'WEBTOONS']])('RouterRoot wraps %s in a main landmark', (path, content) => {
-  page.path = path
+const openPage = (path: string) => {
+  const url = new URL(path, 'https://stub.fkn.app')
+  page.path = url.pathname
+  page.setTrackerView.mockClear()
   // Interface previews use browser history alongside the mocked page route.
-  vi.stubGlobal('location', new URL(path, 'https://stub.fkn.app'))
+  vi.stubGlobal('location', url)
   vi.stubGlobal('history', { state: null })
   vi.stubGlobal('addEventListener', window.addEventListener.bind(window))
   vi.stubGlobal('removeEventListener', window.removeEventListener.bind(window))
   const host = mount(withIntl(<RouterRoot/>))
   hosts.push(host)
+  return host
+}
 
+test.each([['/', 'Home page'], ['/rewind', 'Rewind'], ['/manga', 'MANGA'], ['/webtoons', 'WEBTOONS']] as const)('RouterRoot wraps %s in a main landmark', (path, content) => {
+  const host = openPage(path)
   const main = host.querySelector('main.content')!
   expect(main).not.toBeNull()
   expect(main.textContent).toBe(content)
   expect(host.querySelectorAll('[data-party-page], [data-party-pointer]')).toHaveLength(path === '/rewind' ? 0 : 2)
+})
+
+test.each([
+  ['/', false], ['/privacy', false], ['/settings#sources', false], ['/search?q=film', false],
+  ['/list', true], ['/calendar', true], ['/continue', true], ['/search?view=for-you', true],
+  ['/settings#tracking', true], ['/title/anilist:1', true], ['/media/anilist:1', true],
+  ['/watch/anilist:1/ep:1', true], ['/read/tapas:1', true],
+] as const)('a connected tracker may start its first request on %s only if the view needs it (%s)', (path, visible) => {
+  openPage(path)
+  expect(page.setTrackerView).toHaveBeenCalledExactlyOnceWith(visible)
 })
