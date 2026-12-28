@@ -301,7 +301,7 @@ const searchTitles = async (query: string, ctx: ExtractorServerContext, translat
       first: 10, searchTitlesFilter: filter, language: LANGUAGE, country: COUNTRY, ...countries, ...translation ? { translation } : {}
     }, ctx)
   )
-  const nodes = [...data?.popularTitles?.edges ?? [], ...data?.viewerTitles?.edges ?? []].map(edge => edge.node)
+  const nodes = [...hits(data?.popularTitles), ...hits(data?.viewerTitles)]
   return nodes.filter((node, index) => nodes.findIndex(other => other.id === node.id) === index)
 }
 
@@ -706,7 +706,7 @@ export const showAsContainer = async (
     genres: genresOf(node),
     score: SCORE,
     handles,
-    titles: [{ language: 'en', title: node.content.title, score: SCORE }],
+    titles: node.content.title ? [{ language: 'en', title: node.content.title, score: SCORE }] : [],
     ...desc(node.content.shortDescription ?? undefined, SCORE),
     covers: img(resolveImageUrl(node.content.posterUrl), SCORE),
     banners: bannersOf(node),
@@ -1216,8 +1216,22 @@ const repeatsASeries = (film: JWSearchNode, nodes: readonly JWSearchNode[]) => {
       && content.shortDescription?.trim() === description)
 }
 
-/** A JustWatch answer's titles as a listing draws them: every one but a film that only repeats a series of the answer. */
-const listed = (nodes: readonly JWSearchNode[]) => nodes.filter(node => !repeatsASeries(node, nodes))
+const hits = (page?: JWSearchResponse['data']['popularTitles']) => Array.isArray(page?.edges)
+  ? page.edges.flatMap(edge => {
+    const node = edge?.node
+    return node?.objectId && node.content && (node.content.title == null || typeof node.content.title === 'string')
+      && (node.content.shortDescription == null || typeof node.content.shortDescription === 'string') ? [node] : []
+  }) : []
+
+/** One malformed offer or missing image must not discard any of the other titles in a page. */
+const listed = async (nodes: readonly JWSearchNode[], ctx: ExtractorServerContext, policy: RequestPolicy, popular: boolean) => {
+  const cards = await Promise.allSettled(nodes.map(async node => {
+    if (repeatsASeries(node, nodes)) return null
+    if (popular && node.objectType === 'SHOW') return showAsContainer(node, ctx, policy, true)
+    return normalizeMedia(node, {}, ctx, policy)
+  }))
+  return cards.flatMap(card => card.status === 'fulfilled' && card.value ? [card.value] : [])
+}
 
 export const resolvers: Resolvers = {
   Subscription: {
@@ -1241,17 +1255,15 @@ export const resolvers: Resolvers = {
         const policy = policyFor(input)
         const popular = search ? undefined : popularFilter(input)
         if (popular) {
-          const edges = (await popularTitles(popular, ctx)).data?.popularTitles?.edges ?? []
+          const page = (await popularTitles(popular, ctx)).data?.popularTitles
           // films as runs, and shows as the CONTAINER a show is until a season of it is picked
-          const nodes = await Promise.all(listed(edges.map(({ node }) => node)).map(node =>
-            node.objectType === 'MOVIE' ? normalizeMedia(node, {}, ctx, policy) : showAsContainer(node, ctx, policy, true)))
-          return yield { mediaPage: { nodes: nodes.filter((media): media is GQLMedia => media !== null) } }
+          return yield { mediaPage: { nodes: await listed(hits(page), ctx, policy, true) } }
         }
         if (!search) return yield { mediaPage: { nodes: [] } }
         // anime.fkn.app's year is a season's, which JustWatch's titles never carry
         const year = site === 'anime' ? undefined : input.seasonYear
-        const nodes = await Promise.all(listed(await searchTitles(search, ctx, translationOf(ctx), year)).map(node => normalizeMedia(node, {}, ctx, policy)))
-        yield { mediaPage: { nodes: nodes.filter((media): media is GQLMedia => media !== null) } }
+        const nodes = await searchTitles(search, ctx, translationOf(ctx), year)
+        yield { mediaPage: { nodes: await listed(nodes, ctx, policy, false) } }
       }
     }
   },

@@ -232,7 +232,8 @@ export const resolvers = {
             ctx,
             'MEDIA_PAGE',
             (result: { data: { mediaPage: MediaPage } }) => {
-              const uris = result?.data?.mediaPage?.nodes?.map(({ uri }) => uri)
+              const nodes = result?.data?.mediaPage?.nodes
+              const uris = Array.isArray(nodes) ? nodes.flatMap(node => node?.uri ? [node.uri] : []) : []
               if (narrowed && uris?.length) iterator.wake()
               return uris
             },

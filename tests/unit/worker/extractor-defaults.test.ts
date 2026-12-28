@@ -7,6 +7,20 @@ import { payloads, providerServer, yogaClient } from './yoga-client'
 
 const bare = providerServer('bare', {})
 
+test('a malformed entry cannot turn a provider page with valid cards into a GraphQL error', async () => {
+  const card = (id: string) => ({ origin: 'example', id, uri: 'example:' + id, titles: [{ title: id, language: 'en' }] })
+  const source = providerServer('example', {
+    Subscription: { mediaPage: { subscribe: async function* () {
+      yield { mediaPage: { nodes: [card('first'), null, {}, { ...card('bad'), titles: [null] }, card('last')] } }
+    } } },
+  })
+  const { results } = await payloads(source, 'subscription { mediaPage(input: {}) { nodes { uri titles { title } } } }', {}, 1)
+  expect(results).toEqual([{ data: { mediaPage: { nodes: [
+    { uri: 'example:first', titles: [{ title: 'first' }] },
+    { uri: 'example:last', titles: [{ title: 'last' }] },
+  ] } } }])
+})
+
 test('a provider with no tracking resolver yields a null tracking rather than ending', async () => {
   const { status, results } = await payloads(bare, TRACKING_DOCUMENT, { input: { uri: 'ag:(anilist:1)' } }, 1)
 

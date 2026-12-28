@@ -4,6 +4,7 @@ import type { Origin, Resolvers } from '../../../generated/schema/types.generate
 // @ts-expect-error
 import _schema from './schema.gql?raw'
 import { extractors } from '../../extractor'
+import { openFanout } from '../../fanout'
 import { originsOf } from '../../graph/read'
 import { listenIterator } from '../../store/events'
 
@@ -18,12 +19,7 @@ export const resolvers = {
       subscribe: async function* (_parent, args, ctx: ExtractorServerContext) {
         if (!args.input.ids || args.input.ids.length === 0) return
 
-        const subscriptions = extractors.map(extractor =>
-          extractor.client.subscription(
-            ctx.params.query!,
-            ctx.params.variables
-          ).subscribe(() => {})
-        )
+        const { subscriptions } = openFanout({ entries: extractors, query: ctx.params.query, variables: ctx.params.variables })
 
         const filters = args.input.filters?.map(f => f as 'IS_API_ONLY' | 'IS_NOT_API_ONLY') ?? undefined
 

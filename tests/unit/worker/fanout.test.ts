@@ -122,6 +122,29 @@ describe('openFanout', () => {
     expect(late.unsubscribed).toBe(1)
     expect(fanout.subscriptions).toHaveLength(1)
   })
+
+  test('an uncooperative provider cannot block teardown, keep the page pending or publish after removal', () => {
+    const source = fake('bad cleanup')
+    const other = fake('healthy')
+    const onResult = vi.fn()
+    const settling = createSettling(vi.fn())
+    const fanout = openFanout({ entries: [source, other], query: 'Q', variables: {}, settling, onResult })
+    const unsubscribe = vi.fn(() => { throw new Error('closed') })
+    const original = source.client.subscription
+    source.client.subscription = (...args) => {
+      const operation = original(...args)
+      return { subscribe: sink => { operation.subscribe(sink); return { unsubscribe } } }
+    }
+    leaveFanout(fanout, source)
+    joinFanout(fanout, source)
+    expect(() => leaveFanout(fanout, source)).not.toThrow()
+    expect(unsubscribe).toHaveBeenCalledOnce()
+    source.emit({ data: 'too late' })
+    other.emit({ data: 'ok', hasNext: false })
+    expect(onResult).toHaveBeenCalledOnce()
+    expect(onResult).toHaveBeenCalledWith(other, { data: 'ok', hasNext: false })
+    expect(settling.settled()).toBe(true)
+  })
 })
 
 // stub asks a plugin source again once the viewer is done with the window its `check` opened
@@ -175,6 +198,14 @@ describe('rejoinFanout, a source asked its question again', () => {
 })
 
 describe('collectUris, the media page hook', () => {
+  test('only usable addresses reach the shared page reader', () => {
+    const inserted = new Set<string>()
+    const collect = collectUris(result => result.nodes, inserted)
+    collect(fake('one'), { nodes: [null, 'one:1', {}, 42, ''] })
+    collect(fake('two'), { nodes: 'bad' })
+    expect([...inserted]).toEqual(['one:1'])
+  })
+
   test('gathers every uri every answer names into one set', () => {
     const a = fake('a')
     const b = fake('b')

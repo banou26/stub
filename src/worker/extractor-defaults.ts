@@ -14,6 +14,14 @@ import type { Origin } from './store/types'
  * which the app reads as "this provider takes no writes".
  */
 export const defaultResolvers = (originData: Origin) => ({
+  // GraphQL declares nodes and titles non-null. A broken entry would null the entire page.
+  MediaPage: {
+    nodes: ({ nodes }) => Array.isArray(nodes) ? nodes.filter(node =>
+      typeof node?.uri === 'string' && node.uri && typeof node.origin === 'string' && node.origin
+      && typeof node.id === 'string' && node.id
+      && (node.titles == null || (Array.isArray(node.titles) && node.titles.every(title =>
+        typeof title?.title === 'string' && typeof title.language === 'string')))) : [],
+  },
   Media: {
     _id: (parent) => parent.uri,
     handles: (parent) => parent.handles ?? [],

@@ -85,21 +85,36 @@ export type Settling = ReturnType<typeof createSettling>
  */
 export const askEntry = <E extends FanoutEntry>(fanout: Fanout<E>, entry: E, variables: Record<string, unknown>, onEnd?: () => void): FanoutSubscription | undefined => {
   const settled = fanout.settling?.ask()
+  let active = true
+  let ended = false
   const done = () => {
-    settled?.()
+    if (ended) return
+    ended = true
     onEnd?.()
+    settled?.()
   }
   try {
-    return entry.client.subscription(fanout.query, variables).subscribe((result) => {
-      if (result?.hasNext === false) done()
-      if (!fanout.onResult) return
+    const subscription = entry.client.subscription(fanout.query, variables).subscribe((result) => {
+      if (!active) return
       try {
-        fanout.onResult(entry, result)
+        fanout.onResult?.(entry, result)
       } catch (error) {
         console.error(new Error(`Extractor ${entry.name} produced an unreadable fan-out result`, { cause: error }))
+      } finally {
+        // A final event can carry the only data. Deliver it before deciding whether another source is needed.
+        if (result?.hasNext === false) done()
       }
     })
+    return {
+      unsubscribe() {
+        if (!active) return
+        active = false
+        done()
+        try { void Promise.resolve(subscription.unsubscribe()).catch(() => {}) } catch { /* Already closed. */ }
+      },
+    }
   } catch (error) {
+    active = false
     console.error(new Error(`Extractor ${entry.name} failed to join the fan-out`, { cause: error }))
     done()
     return undefined
@@ -121,7 +136,7 @@ export const leaveFanout = <E extends FanoutEntry>(fanout: Fanout<E>, entry: E) 
   fanout.joined.delete(entry)
   const index = fanout.subscriptions.indexOf(subscription)
   if (index !== -1) fanout.subscriptions.splice(index, 1)
-  Promise.resolve(subscription.unsubscribe()).catch(() => {})
+  subscription.unsubscribe()
 }
 
 /**
@@ -160,5 +175,7 @@ export const openFanout = <E extends FanoutEntry>(
 /** The media page's hook: every uri an answer names, gathered into `into`. */
 export const collectUris = (extractUris: (result: any) => string[] | undefined, into: Set<string>): OnResult<FanoutEntry> =>
   (_entry, result) => {
-    for (const uri of extractUris(result) ?? []) into.add(uri)
+    const uris = extractUris(result)
+    if (!Array.isArray(uris)) return
+    for (const uri of uris) if (typeof uri === 'string' && uri) into.add(uri)
   }

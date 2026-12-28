@@ -91,6 +91,14 @@ test('the series site\'s home row is JustWatch\'s most popular shows, each a CON
   expect(row.map((media: any) => [media.scope, media.categories, media.handles])).toEqual(Array(4).fill(['CONTAINER', ['SERIES'], []]))
 })
 
+test('a missing or malformed JustWatch hit costs only its own card', async () => {
+  const [first, second, third, last] = POPULAR_SHOWS.data.popularTitles.edges
+  const edges = [first, null, { node: null }, { node: { ...second!.node, content: null } },
+    { node: { ...third!.node, content: { ...third!.node.content, genres: [null] } } }, last]
+  const { nodes } = await listing({ categories: ['SERIES'] }, { data: { popularTitles: { edges } } })
+  expect(nodes.map((media: any) => media.titles[0].title)).toEqual(['Lanterns', 'Lioness'])
+})
+
 test('a season, a search or two categories is not a home row, so it asks nothing popular', async () => {
   for (const input of [
     { categories: ['MOVIE'], season: 'FALL', seasonYear: 2026 },

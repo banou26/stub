@@ -289,6 +289,18 @@ describe('the Answer log', () => {
     spy.mockRestore()
   })
 
+  test('a single unreadable card leaves the other answers in the same list intact and in order', async () => {
+    const info = { path: { prev: { prev: undefined, key: 'mediaPage', typename: 'Subscription' }, key: 'nodes', typename: 'MediaPage' }, variableValues: {} }
+    const card = (id: string) => ({ origin: 'mal', id, uri: `mal:${id}`, titles: [{ title: id }] })
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      await recordAnswers(info, 'Media', [card('9111'), { ...card('9112'), value: 1n }, card('9113')])
+      expect((await exportAnswers()).filter(row => row.uri.startsWith('mal:911')).map(row => row.uri)).toEqual(['mal:9111', 'mal:9113'])
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
   // the link preview's copy (src/preview), where a long series' episodes in every source's answer were most of its heap
   test('with episodes off, a media answer is kept without them and an episode answer not at all', async () => {
     const before = new Set((await exportAnswers()).map(row => row.key))

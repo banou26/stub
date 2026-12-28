@@ -264,24 +264,25 @@ export const recordAnswers = (
   const kind = answerKindOf(info, typeName)
   if (!kind || (kind === 'episode' && !episodesKept && !CONSUMER_EPISODES.has(positionKeyOf(info)))) return undefined
   const values = (Array.isArray(result) ? result : [result]).filter(isRecord)
-    .map(value => episodesKept ? value
-      : kind === 'media' ? { ...value, episodes: undefined }
-      : kind === 'episode' ? Object.fromEntries(CONSUMER_EPISODE_FIELDS.map(field => [field, value[field]]))
-      : value)
   if (!values.length) return undefined
   const operation = operationOf(info)
-  return Promise.all(values.map(value => draftOf(kind, operation, value)))
+  const keep = episodesKept
+  return Promise.all(values.map(async value => {
+    try {
+      return await draftOf(kind, operation, keep ? value
+        : kind === 'media' ? { ...value, episodes: undefined }
+        : kind === 'episode' ? Object.fromEntries(CONSUMER_EPISODE_FIELDS.map(field => [field, value[field]]))
+        : value)
+    } catch {
+      console.error('graph: skipped an unreadable provider row')
+      return undefined
+    }
+  }))
     .then(drafts => {
       const usable = drafts.filter((draft): draft is Draft => draft !== undefined)
       if (!usable.length) return
-      pending.push(...usable)
+      for (const draft of usable) pending.push(draft)
       return schedule()
-    })
-    .catch(error => {
-      // the returned promise is awaited by the resolve hook, so it must never reject: a value JSON
-      // cannot express (a circular franchise, a BigInt) would otherwise take the source's answer
-      // down with it
-      console.error(new Error('graph: the answer log could not read a resolver return value', { cause: error }))
     })
 }
 
