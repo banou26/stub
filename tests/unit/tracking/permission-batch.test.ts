@@ -345,6 +345,32 @@ describe('the first permission card', () => {
     expect(ask).toHaveBeenCalledOnce()
   })
 
+  test.each([true, false])('a retry in another tab shares the pending answer (%s) instead of asking twice', async allow => {
+    const store = memory()
+    const answer = Promise.withResolvers<{ allow: boolean }[]>()
+    const ask = vi.fn(async () => [yes]).mockReturnValueOnce(answer.promise)
+    const first = createFirstPermissions(ask, () => store)
+    const second = createFirstPermissions(ask, () => store)
+    const visit = async () => ({ backend: 'cloud' as const, sites: targets })
+    first.start('app', visit)
+    second.start('app', visit)
+    const reading = first.before('mal')
+    await vi.waitFor(() => expect(ask).toHaveBeenCalledOnce())
+    expect(second.deferred('mal')).toBe(true)
+    const retry = second.retry('mal', 'cloud')
+    try {
+      await vi.waitFor(async () => {
+        const { pending } = await navigator.locks.query()
+        expect(pending?.some(lock => lock.name === FIRST_PERMISSIONS_KEY)).toBe(true)
+      })
+    } finally {
+      answer.resolve(targets.map(() => ({ allow })))
+    }
+    expect(await reading).toBe(allow)
+    expect(await retry).toBe(allow)
+    expect(ask).toHaveBeenCalledOnce()
+  })
+
   test('a sign-in while the card is open outlasts a No to all of it', async () => {
     const answer = Promise.withResolvers<{ allow: boolean }[]>()
     const ask = vi.fn(() => answer.promise)

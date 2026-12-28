@@ -226,7 +226,17 @@ export const createFirstPermissions = (request: BatchRequester, storage: () => S
     retry: async (site: string, backend: FknBackend) => {
       await wait(site)
       const target = currentSites().find(entry => entry.id === site)
-      if (!target || !await askOne(backend, target)) return false
+      if (!target) return false
+      // Another tab marks its sites deferred while the first card is still open.
+      if (loadApp && !opening) {
+        try {
+          const locks = globalThis.navigator?.locks
+          if (locks && !await locks.request(FIRST_PERMISSIONS_KEY, { ifAvailable: true }, lock => !!lock)) {
+            return await locks.request(FIRST_PERMISSIONS_KEY, () => !deferred(site))
+          }
+        } catch { /* A browser without locks can still retry. */ }
+      }
+      if (!await askOne(backend, target)) return false
       resume(site)
       return true
     },
