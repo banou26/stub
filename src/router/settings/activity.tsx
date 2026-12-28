@@ -8,6 +8,7 @@ import { wordsOfError } from '../../i18n'
 import { siteAsks } from '../../site'
 import { readDisabledSources, watchDisabledSources } from '../../sources/disabled-sources'
 import { onTrackerAccountChange } from '../../tracking/fkn-cloud-live'
+import { pauseTrackers } from '../../tracking/auto-pause'
 import { readAutoPause, setAutoPause, watchAutoPause } from '../../tracking/auto-pause-setting'
 import { useSetting } from '../../utils/use-setting'
 import { ConfirmAction } from './confirm'
@@ -114,6 +115,7 @@ export const ActivitySettings = ({ sites }: Pick<AccountsProps, 'sites'>) => {
         const { sessionResolvers } = await import('../../tracking/site-sessions')
         task.signal.throwIfAborted()
         if (!importAllowed(sites)) throw new Error()
+        sites.requestLists?.(['anilist'])
         const rows = await readAniListHistory(sessionResolvers, task.signal)
         task.signal.throwIfAborted()
         if (!importAllowed(sites)) throw new Error()
@@ -142,7 +144,7 @@ export const ActivitySettings = ({ sites }: Pick<AccountsProps, 'sites'>) => {
         {review
           ? <PauseReview sites={sites} close={() => { returnFocus.current = 'check'; setReview(false) }}/>
           : <button type="button" className="secondary" disabled={!!busy || exporting} ref={check}
-            onClick={() => { setStatus(''); setReview(true) }}>
+            onClick={() => { sites.requestLists?.([...pauseTrackers]); setStatus(''); setReview(true) }}>
             {intl.formatMessage({ id: 'Check now', defaultMessage: 'Check now' })}
           </button>}
       </div>

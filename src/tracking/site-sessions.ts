@@ -210,7 +210,8 @@ const rememberViewer = (site: CalendarTracker, scope: AbortSignal, state: SiteSt
   if (previous?.state !== state) siteStatuses.record(site, state, checkedAt)
 }
 
-const listRefresh = new Map(CALENDAR_TRACKERS.map(site => [site, new Set<() => void>()]))
+type ListListener = Parameters<SiteSessionResolvers['watch']>[1]
+const listReaders = new Map(CALENDAR_TRACKERS.map(site => [site, new Set<ListListener>()]))
 
 // FKN restores a saved sign-in when attaching. The tracker name can arrive
 // before that sign-in, so give a signed-out page a fresh frame on return.
@@ -229,7 +230,7 @@ const resumeTrackers = async (reason: 'return' | 'timer' = 'return') => {
     const current = () => accountScope(site) === scope && viewers.get(scope) === previous && !turnedOff(site)
     if (!current()) continue
     if (previous.state === 'signed-in') {
-      for (const notify of listRefresh.get(site)!) notify()
+      for (const notify of listReaders.get(site)!) notify('refresh')
       continue
     }
     // A timer never wakes signed-out sites. Only a return can schedule a retry.
@@ -295,11 +296,22 @@ export const setTrackerView = (visible: boolean) => {
   skipped.clear()
 }
 
+/** Settings can display local data without opening the connected lists. */
+export const requestTrackerLists = (ids: readonly string[]) => {
+  const needed = currentSites().find(({ id }) => ids.includes(id) && isSiteConnected(id) && firstPermissions.unasked(id))
+  if (needed) void firstPermissions.before(needed.id)
+  // Only invalidate the worker's cached absence. A session change would cancel the export.
+  for (const site of ids) {
+    if (!isCalendarTracker(site) || !skipped.delete(site)) continue
+    for (const notify of listReaders.get(site)!) notify()
+  }
+}
+
 export const sessionResolvers: SiteSessionResolvers = {
   ...resolvers,
   watch: (site, listener) => {
     resolvers.watch(site, listener)
-    if (isCalendarTracker(site)) listRefresh.get(site)!.add(() => listener('refresh'))
+    if (isCalendarTracker(site)) listReaders.get(site)!.add(listener)
   },
   // what a read of a Tapas episode on the session says of its log in is remembered, as a tracker's answers are
   call: async (site, method, arg, options) => {

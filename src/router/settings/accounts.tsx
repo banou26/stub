@@ -36,6 +36,7 @@ export type AccountsProps = {
   prime: StreamingAccount
   sites: {
     isConnected: (site: TrackerSite) => boolean
+    requestLists?: (ids: readonly string[]) => void
     /** Whether Sign in uses an account window and Sign out affects this device alone. */
     usesAccount?: (site: TrackerSite) => boolean
     /** Settle the sign-in choice and check a restored viewer, if needed. */

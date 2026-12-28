@@ -99,7 +99,7 @@ test.each([['/', 'Home page'], ['/rewind', 'Rewind'], ['/manga', 'MANGA'], ['/we
 test.each([
   ['/', false], ['/privacy', false], ['/settings#sources', false], ['/search?q=film', false],
   ['/list', true], ['/calendar', true], ['/continue', true], ['/search?view=for-you', true],
-  ['/settings#tracking', true], ['/title/anilist:1', true], ['/media/anilist:1', true],
+  ['/settings#tracking', false], ['/title/anilist:1', true], ['/media/anilist:1', true],
   ['/watch/anilist:1/ep:1', true], ['/read/tapas:1', true],
 ] as const)('a connected tracker may start its first request on %s only if the view needs it (%s)', (path, visible) => {
   openPage(path)

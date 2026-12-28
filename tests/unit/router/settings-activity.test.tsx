@@ -39,6 +39,7 @@ const { readAutoPause, autoPauseAccountChanged, setAutoPause } = await import('.
 const { ActivitySettings } = await import('../../../src/router/settings/activity')
 const sites = {
   isConnected: () => testData.connected,
+  requestLists: vi.fn(),
   watch: () => () => {},
   signIn: async () => 'authed' as const,
   signOut: async () => {},
@@ -88,8 +89,10 @@ test('exports only the requested lists and keeps history off until chosen', asyn
   for (const service of ['AniList', 'MyAnimeList', 'Simkl', 'Trakt']) expect(option(service)).toBeTruthy()
   choose('Include Stub history')
   choose('Simkl')
+  expect(sites.requestLists).not.toHaveBeenCalled()
   await press('Download JSON')
   await vi.waitFor(() => expect(testData.download).toHaveBeenCalledOnce())
+  expect(sites.requestLists).toHaveBeenCalledExactlyOnceWith(['stub', 'simkl'])
   expect(testData.exportList.mock.calls[0]![0]).toEqual({ trackers: ['stub', 'simkl'], history: true })
   const [name, file] = testData.download.mock.calls[0]!
   expect([name, file.type, await file.text()]).toEqual(['stub-list.json', 'application/json', '{"version":1}'])
@@ -222,7 +225,9 @@ test('Check now previews only eligible titles and trackers before a separate exp
   }))
   await open()
   expect(testData.subscription).not.toHaveBeenCalled()
+  expect(sites.requestLists).not.toHaveBeenCalled()
   await press('Check now')
+  expect(sites.requestLists).toHaveBeenCalledExactlyOnceWith(['stub', 'anilist', 'mal'])
   await vi.waitFor(() => expect(button(host, 'Pause listed titles')).toBeTruthy())
   const rows = [...host.querySelectorAll('li')].map(item => item.textContent)
   expect(rows).toHaveLength(2)
@@ -388,6 +393,7 @@ test('import is explicit and clear needs confirmation, with no write to a remote
   expect(testData.read).not.toHaveBeenCalled()
   await press('Import AniList history')
   await vi.waitFor(() => expect(testData.save).toHaveBeenCalledWith('device-a', []))
+  expect(sites.requestLists).toHaveBeenCalledExactlyOnceWith(['anilist'])
   expect(host.textContent).toContain('1 change imported')
   await press('Clear history')
   expect(testData.clear).not.toHaveBeenCalled()

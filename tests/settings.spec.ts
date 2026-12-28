@@ -125,6 +125,23 @@ test('Home and Settings stay quiet until My list needs a connected tracker, and 
   await expect(retry).toBeEnabled()
 })
 
+test('Tracking waits until an export uses a connected list before asking for access', async ({ page }) => {
+  const questions: string[][] = []
+  await page.exposeFunction('specWebsiteCard', (reasons: string[]) => {
+    questions.push(reasons)
+    return false
+  })
+  await page.addInitScript(() => { localStorage.setItem('stub.sessions', '["mal"]') })
+  await page.goto(`${origin}/settings#tracking`)
+  await page.getByRole('button', { name: 'Export My list' }).click()
+  const form = page.locator('[data-setting="tracking-activity"] fieldset')
+  await form.getByRole('checkbox', { name: 'MyAnimeList' }).check()
+  expect(questions).toEqual([])
+  await form.getByRole('button', { name: 'View JSON' }).click()
+  await expect.poll(() => questions.length, { timeout: 15_000 }).toBe(1)
+  expect(questions[0]).toContain('Read and update your lists')
+})
+
 const CATEGORIES = ['Sources', 'Tracking', 'Playback', 'Appearance', 'Language']
 const HOUR = 3_600_000
 

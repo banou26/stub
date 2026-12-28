@@ -115,7 +115,6 @@ const shellStyle = css`
 
 const showsTrackers = () => /^\/(list|calendar|continue|media|title|read|watch)(\/|$)/i.test(location.pathname)
   || (location.pathname === '/search' && new URLSearchParams(location.search).get('view') === 'for-you')
-  || (location.pathname === '/settings' && location.hash === '#tracking')
 
 const Browsing = () => {
   const entry = useInterfaceEntry()

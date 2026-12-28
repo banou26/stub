@@ -29,6 +29,7 @@ vi.mock('../../../src/sources/cloud-sign-out', () => ({ clearCloudCookies: calls
 vi.mock('../../../src/sources/login-window', () => ({ signInThroughWindow: calls.signInThroughWindow }))
 vi.mock('../../../src/tracking/site-sessions', () => ({
   isSiteConnected: () => false,
+  requestTrackerLists: vi.fn(),
   checkAccountSession: vi.fn(),
   readSiteStatus: vi.fn(),
   usesAccountSession: (site: string) => site === 'anilist',

@@ -136,6 +136,7 @@ export const ListExport = ({ sites, label, close }: Pick<AccountsProps, 'sites'>
         return selected.every(id => id === 'stub' || live.includes(id))
       }
       if (!usable()) return setError(failed)
+      sites.requestLists?.(selected)
       const result = await exportList({ trackers: selected, history: history && selected.includes('stub') }, signal)
       if (signal.aborted) return
       if (result.state === 'locked') return setError(intl.formatMessage({

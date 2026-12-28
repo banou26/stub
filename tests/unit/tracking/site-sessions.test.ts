@@ -180,6 +180,28 @@ describe('FKN-managed tracker sign-ins', () => {
     expect(attach).toHaveBeenCalledOnce()
   })
 
+  test('an export wakes a skipped list only when selected, without reporting an account change', async () => {
+    const { sessionResolvers, setTrackerView, requestTrackerLists, watchSite } = await trial(['mal'])
+    const { prepareSitePermissions } = await import('../../../src/tracking/permission-batch')
+    prepareSitePermissions()
+    setTrackerView(false)
+    const reload = vi.fn()
+    const switched = vi.fn()
+    sessionResolvers.watch('mal', reload)
+    watchSite('mal', switched)
+    expect(await sessionResolvers.call('mal', 'whoami', {})).toEqual({ kind: 'not-connected' })
+    requestTrackerLists(['stub'])
+    expect(reload).not.toHaveBeenCalled()
+    expect(cloudPermissions).not.toHaveBeenCalled()
+    cloudPermissions.mockImplementationOnce(async rows => rows.map(() => ({ allow: true })))
+    attach.mockResolvedValueOnce(hiddenFrame().frame)
+    requestTrackerLists(['stub', 'mal'])
+    expect(reload).toHaveBeenCalledOnce()
+    expect(switched).not.toHaveBeenCalled()
+    expect(await sessionResolvers.call('mal', 'whoami', {})).toEqual({ kind: 'response', response: 'the page answered' })
+    expect(cloudPermissions).toHaveBeenCalledOnce()
+  })
+
   test('Home can still read a connected list after the first card has been answered', async () => {
     stored.set('stub.website-prompts', JSON.stringify({ started: true, deferred: ['mal'] }))
     const { sessionResolvers, setTrackerView } = await trial(['anilist', 'mal'])
@@ -202,10 +224,13 @@ describe('FKN-managed tracker sign-ins', () => {
     firstPermissions.start('app', async () => ({ backend: 'cloud', sites }))
     const first = sessionResolvers.call('anilist', 'graphql', {})
     const second = sessionResolvers.call('simkl', 'whoami', null)
-    await vi.waitFor(() => expect(cloudPermissions).toHaveBeenCalledOnce())
-    expect(cloudPermissions.mock.calls[0]![0]).toHaveLength(sites.length)
-    expect(attach).not.toHaveBeenCalled()
-    answer.resolve(sites.map(() => ({ allow: false })))
+    try {
+      await vi.waitFor(() => expect(cloudPermissions).toHaveBeenCalledOnce())
+      expect(cloudPermissions.mock.calls[0]![0]).toHaveLength(sites.length)
+      expect(attach).not.toHaveBeenCalled()
+    } finally {
+      answer.resolve(sites.map(() => ({ allow: false })))
+    }
     expect(await first).toEqual({ kind: 'not-connected' })
     expect(await second).toEqual({ kind: 'not-connected' })
     await returnToPage()
