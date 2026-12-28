@@ -6,7 +6,7 @@ import { afterEach, describe, expect, test, vi } from 'vite-plus/test'
 import { Client, fetchExchange } from '@urql/core'
 import { createSchema, createYoga } from 'graphql-yoga'
 
-import { ASK_BOUND_MS, askEntry, collectUris, createSettling, joinFanout, leaveFanout, openFanout, rejoinFanout, type FanoutEntry } from '../../../src/worker/fanout'
+import { ASK_BOUND_MS, askEntry, collectUris, createSettling, joinFanout, joinWithFallback, leaveFanout, openFanout, rejoinFanout, type FanoutEntry } from '../../../src/worker/fanout'
 import { closeRoot, openRoot, resetRegistry } from '../../../src/worker/request-context'
 
 type Fake = FanoutEntry & { asked: { query: unknown, variables: any }[], emit: (result: unknown) => void, unsubscribed: number }
@@ -147,7 +147,82 @@ describe('openFanout', () => {
   })
 })
 
-// stub asks a plugin source again once the viewer is done with the window its `check` opened
+describe('a ranked list with a second provider', () => {
+  const start = (enabled = () => true, primary = fake('first')) => {
+    vi.useFakeTimers()
+    const backup = fake('backup')
+    const unrelated = fake('unrelated')
+    const seen: string[] = []
+    const settling = createSettling(vi.fn())
+    const fanout = openFanout({
+      entries: [unrelated], query: 'Q', variables: {}, settling,
+      onResult: (_, result) => { if (result.title) seen.push(result.title) },
+    })
+    const stop = joinWithFallback(fanout, primary, backup, result => !!result.title, enabled, 100)
+    unrelated.emit({ title: 'other', hasNext: false })
+    return { primary, backup, seen, settling, stop }
+  }
+
+  test('a result in the final event needs only one request', () => {
+    const { primary, backup, seen, settling } = start()
+    primary.emit({ title: 'first', hasNext: false })
+    vi.advanceTimersByTime(120)
+    expect(backup.asked).toHaveLength(0)
+    expect(seen).toEqual(['other', 'first'])
+    expect(settling.settled()).toBe(true)
+  })
+
+  test('an empty or failed answer starts its replacement immediately, without a false settled state', () => {
+    const { primary, backup, seen, settling } = start()
+    primary.emit({ data: null, hasNext: false })
+    expect(backup.asked).toHaveLength(1)
+    expect(settling.settled()).toBe(false)
+    backup.emit({ title: 'second', hasNext: false })
+    expect(seen).toEqual(['other', 'second'])
+    expect(settling.settled()).toBe(true)
+  })
+
+  test('a source that cannot subscribe still leaves its replacement available', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const broken = fake('broken')
+    broken.client.subscription = () => { throw new Error('offline') }
+    const { backup, seen } = start(() => true, broken)
+    backup.emit({ title: 'second', hasNext: false })
+    expect(seen).toEqual(['other', 'second'])
+  })
+
+  test('a hung provider does not delay other sources, and its late result cannot reorder the list', () => {
+    const { primary, backup, seen, settling } = start()
+    vi.advanceTimersByTime(99)
+    expect(seen).toEqual(['other'])
+    expect(backup.asked).toHaveLength(0)
+    vi.advanceTimersByTime(1)
+    backup.emit({ title: 'second', hasNext: false })
+    expect(primary.unsubscribed).toBe(1)
+    expect(settling.settled()).toBe(true)
+    primary.emit({ title: 'late', hasNext: false })
+    expect(seen).toEqual(['other', 'second'])
+  })
+
+  test('a fast primary still wins when the backup is slow or fails', () => {
+    const { primary, backup, seen } = start()
+    vi.advanceTimersByTime(100)
+    backup.emit({ error: true, hasNext: false })
+    primary.emit({ title: 'first', hasNext: false })
+    expect(seen).toEqual(['other', 'first'])
+  })
+
+  test('a closed request and a disabled source both spare the backup', () => {
+    const closed = start()
+    closed.stop()
+    const disabled = start(() => false)
+    disabled.primary.emit({ hasNext: false })
+    vi.advanceTimersByTime(200)
+    expect(closed.backup.asked).toHaveLength(0)
+    expect(disabled.backup.asked).toHaveLength(0)
+  })
+})
+
 describe('rejoinFanout, a source asked its question again', () => {
   test('asks the entry again as it first was, in place of its last ask, and resolves once that answer ends', async () => {
     const source = fake('source')

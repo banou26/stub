@@ -1,5 +1,5 @@
 import type { ExtractorServerContext } from '../../worker/extractor'
-import type { Resolvers, Media as GQLMedia, Episode as GQLEpisode , MediaHandle as GQLMediaHandle, MediaCategory, MediaPageInput, MediaRating, MediaStreamingLink as GQLMediaStreamingLink, SimilarMediaInput } from '../../generated/schema/types.generated'
+import type { Resolvers, Media as GQLMedia, Episode as GQLEpisode , MediaHandle as GQLMediaHandle, MediaRating, MediaStreamingLink as GQLMediaStreamingLink, SimilarMediaInput } from '../../generated/schema/types.generated'
 import { extractAggregatedUriOrigin, isAggregatedUri, isUri, originsOfUri, toUri } from '../../utils/uri'
 import { site, type Site } from '../../site'
 import { slugOf } from '../../utils/slug'
@@ -7,7 +7,7 @@ import { resolveEpisodeToSeriesId } from '../crunchyroll/extractor'
 import { crunchyrollId } from '../crunchyroll/season-id'
 import { PACKAGE_ORIGIN_MAP, WATCHABLE, extractContentId, extractRealUrl, jwId, providerContentId, showRequiresSeason, splitJwId } from './id'
 import { categoriesOf } from './categories'
-import { JUSTWATCH_GENRES, genreKey } from './genres'
+import { catalogueCards, POPULAR_FIRST, popularFilter, type PopularFilter } from '../popular'
 import { policyFor, UNKNOWN_POLICY, type RequestPolicy } from '../../worker/request-context'
 import { isOnlySeasonLabel, parseSeasonNumber, seasonScopedId, splitSeasonScopedId } from '../season'
 import { languageTags, qualityLabels } from '../stream-facts'
@@ -305,10 +305,6 @@ const searchTitles = async (query: string, ctx: ExtractorServerContext, translat
   return nodes.filter((node, index) => nodes.findIndex(other => other.id === node.id) === index)
 }
 
-const POPULAR_FIRST = 40
-
-type PopularFilter = { objectTypes: ('MOVIE' | 'SHOW')[], genres?: string[], releaseYear?: { min: number, max: number } }
-
 const popularTitles = (filter: PopularFilter, ctx: ExtractorServerContext) => {
   const translation = translationOf(ctx)
   return deduplicatedFetch(`popular:${JSON.stringify(filter)}:${translation ?? ''}`, () =>
@@ -316,32 +312,6 @@ const popularTitles = (filter: PopularFilter, ctx: ExtractorServerContext) => {
       first: POPULAR_FIRST, searchTitlesFilter: filter, language: LANGUAGE, country: COUNTRY, ...offerCountries(), ...translation ? { translation } : {}
     }, ctx)
   )
-}
-
-const KINDS: Partial<Record<MediaCategory, PopularFilter['objectTypes']>> = { MOVIE: ['MOVIE'], SERIES: ['SHOW'] }
-
-// the kinds a site lists a genre or a year by: its own, or on stub.fkn.app the category named, none meaning every kind;
-// anime.fkn.app lists by AniList's genres and seasons
-const browseKinds = (named: PopularFilter['objectTypes'] | undefined) =>
-  site === 'movie' ? KINDS.MOVIE : site === 'series' ? KINDS.SERIES : site === 'stub' ? named ?? [] : undefined
-
-const genreCode = (label: string) =>
-  Object.entries(JUSTWATCH_GENRES).find(([name]) => genreKey(name) === genreKey(label))?.[1]
-
-// What JustWatch's most popular titles answer and no other source does: a home row, one category named, and a genre or
-// a year on the sites that list by them. Never with a search, or a season, status or tag, which its titles never carry,
-// nor with formats that leave out a film's, the only one they carry. Its filter keeps a title carrying any genre asked
-// where the page keeps one carrying every genre picked, so it is asked the first. Its year is the one a film or a show
-// first came out, which is the `startDate` year the page keeps it by.
-const popularFilter = ({ categories, formats, season, seasonYear, status, tags, genres }: MediaPageInput): PopularFilter | undefined => {
-  if (season || status || tags?.length || (formats?.length && !formats.includes('MOVIE'))) return undefined
-  const named = categories?.length === 1 ? KINDS[categories[0]!] : undefined
-  if (!genres?.length && !seasonYear) return named && { objectTypes: named }
-  const objectTypes = browseKinds(named)
-  const codes = (genres ?? []).map(genreCode)
-  return objectTypes && codes.every(Boolean)
-    ? { objectTypes, ...codes.length ? { genres: [codes[0]!] } : {}, ...seasonYear ? { releaseYear: { min: seasonYear, max: seasonYear } } : {} }
-    : undefined
 }
 
 const DAY_MS = 86_400_000
@@ -1223,15 +1193,12 @@ const hits = (page?: JWSearchResponse['data']['popularTitles']) => Array.isArray
       && (node.content.shortDescription == null || typeof node.content.shortDescription === 'string') ? [node] : []
   }) : []
 
-/** One malformed offer or missing image must not discard any of the other titles in a page. */
-const listed = async (nodes: readonly JWSearchNode[], ctx: ExtractorServerContext, policy: RequestPolicy, popular: boolean) => {
-  const cards = await Promise.allSettled(nodes.map(async node => {
+const listed = (nodes: readonly JWSearchNode[], ctx: ExtractorServerContext, policy: RequestPolicy, popular: boolean) =>
+  catalogueCards(nodes, node => {
     if (repeatsASeries(node, nodes)) return null
     if (popular && node.objectType === 'SHOW') return showAsContainer(node, ctx, policy, true)
     return normalizeMedia(node, {}, ctx, policy)
-  }))
-  return cards.flatMap(card => card.status === 'fulfilled' && card.value ? [card.value] : [])
-}
+  })
 
 export const resolvers: Resolvers = {
   Subscription: {
@@ -1253,7 +1220,7 @@ export const resolvers: Resolvers = {
       subscribe: async function* (_, { input }, ctx: ExtractorServerContext) {
         const { search } = input
         const policy = policyFor(input)
-        const popular = search ? undefined : popularFilter(input)
+        const popular = popularFilter(input)
         if (popular) {
           const page = (await popularTitles(popular, ctx)).data?.popularTitles
           // films as runs, and shows as the CONTAINER a show is until a season of it is picked

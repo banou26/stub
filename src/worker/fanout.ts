@@ -140,6 +140,42 @@ export const leaveFanout = <E extends FanoutEntry>(fanout: Fanout<E>, entry: E) 
 }
 
 /**
+ * Two sources for the same ranking. Give the primary a head start, then keep whichever
+ * gives usable results first. Other sources keep streaming independently.
+ */
+export const joinWithFallback = <E extends FanoutEntry>(
+  fanout: Fanout<E>, primary: E, backup: E, usable: (result: any) => boolean, enabled: () => boolean, delayMs: number,
+) => {
+  let chosen: E | undefined
+  let pending = true
+  const stop = () => {
+    pending = false
+    clearTimeout(timer)
+  }
+  const startBackup = () => {
+    if (!pending) return
+    stop()
+    if (enabled()) joinFanout(fanout, backup)
+  }
+  const timer = setTimeout(startBackup, delayMs)
+  const receive = fanout.onResult
+  fanout.onResult = (entry, result) => {
+    if (entry === primary || entry === backup) {
+      if (chosen && chosen !== entry) return
+      if (!chosen) {
+        if (!usable(result)) return
+        chosen = entry
+        stop()
+        leaveFanout(fanout, entry === primary ? backup : primary)
+      }
+    }
+    receive?.(entry, result)
+  }
+  joinFanout(fanout, primary, startBackup)
+  return stop
+}
+
+/**
  * Ask `entry` the fan-out's question again, as when it first joined, in place of its last ask. Resolves once the new
  * answer ends or ASK_BOUND_MS passed, and at once for an entry the fan-out never asked.
  */

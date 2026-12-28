@@ -16,10 +16,11 @@ import { attach } from '@fkn/lib/packages'
 
 import { typeDefs } from '../generated/schema/typeDefs.generated'
 import { sourceList } from '../sources/list'
-import { mediumOfCategories } from '../site'
+import { mediumOfCategories, siteLists } from '../site'
+import { popularFilter } from '../sources/popular'
 import { merge } from '../utils/merge'
 import { defaultResolvers } from './extractor-defaults'
-import { askEntry, collectUris, leaveFanout, openFanout, rejoinFanout, type Fanout, type Settling } from './fanout'
+import { askEntry, collectUris, joinWithFallback, leaveFanout, openFanout, rejoinFanout, type Fanout, type Settling } from './fanout'
 import { askable, disabledOrigins, joinOpenFanouts } from './disabled-origins'
 import { shouldAskOnOrigins, type Answerable } from '../sources/supported'
 import { fetch, fetchWithBackoff } from './fetch'
@@ -1027,6 +1028,15 @@ type SubscriptionArgs = Parameters<ExtractorEntry['client']['subscription']>
 // every in-flight media fan-out, so a source that registers mid-subscription can still join it
 const fanouts = new Set<Fanout<ExtractorEntry>>()
 
+// Allow time for the backup to fill a home row before its five-second placeholder expires.
+const POPULAR_HEAD_START_MS = 2500
+
+const hasCards = (result: { data?: { mediaPage?: { nodes?: Media[] } } }) => {
+  const nodes = result?.data?.mediaPage?.nodes
+  return Array.isArray(nodes) && nodes.some(node => node?.uri && (!node.categories || siteLists(node.categories))
+    && (!node.titles || node.titles.some(title => title.title.trim())))
+}
+
 export const proxyRequestToExtractors = (
   ctx: ExtractorServerContext,
   operation: RootOperation,
@@ -1051,14 +1061,22 @@ export const proxyRequestToExtractors = (
     if (entry.pluginUri !== undefined && result?.data?.media != null) answeredPlugins.add(entry)
     onResult?.(entry, result)
   }
+  const entries = availableSources()
+  const input = ctx.params.variables?.input
+  const ranked = operation === 'MEDIA_PAGE' && input && popularFilter(input)
+  const first = ranked && entries.find(entry => entry.extractor.origin === 'jw')
+  const backup = ranked && entries.find(entry => entry.extractor.origin === 'omdb')
   const fanout = openFanout({
-    entries: availableSources(),
+    entries: first && backup ? entries.filter(entry => entry !== first && entry !== backup) : entries,
     query: ctx.params.query!,
     variables: ctx.params.variables,
     root,
     onResult: trackResult,
     settling,
   })
+  const cancelFallback = first && backup
+    ? joinWithFallback(fanout, first, backup, hasCards, () => askable([backup]).length > 0, POPULAR_HEAD_START_MS)
+    : undefined
   fanouts.add(fanout)
 
   /**
@@ -1110,8 +1128,7 @@ export const proxyRequestToExtractors = (
     askOrigins,
     /** the root context of this fan-out, for a consumer that asks other origins on the page's behalf */
     root,
-    // stop accepting late joiners; the caller still unsubscribes what it holds
     /** stop accepting late joiners; the caller still unsubscribes what it holds */
-    close: () => { fanouts.delete(fanout); closeRoot(root.rootId) },
+    close: () => { cancelFallback?.(); fanouts.delete(fanout); closeRoot(root.rootId) },
   }
 }

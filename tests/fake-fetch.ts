@@ -437,6 +437,11 @@ const TMDB: Record<string, string> = {
 // answers itself through the page's `specWebtoon`; and Tapas four episodes' pages, a missing episode's 404, and no other
 // episode but those a spec answers itself through the page's `specTapas`.
 export const answer = async (input: RequestInfo | URL, init?: FetchInit): Promise<Response | undefined> => {
+  const catalogue = (globalThis as { specCatalogue?: (url: string, body: string) => Promise<Response | undefined> }).specCatalogue
+  if (catalogue && typeof input === 'string' && typeof init?.body === 'string') {
+    const response = await catalogue(input, init.body)
+    if (response) return response
+  }
   if (typeof input === 'string' && input.startsWith('https://kitsu.io/api/edge/mappings?')) return Response.json({ data: [] })
   if (typeof input === 'string' && input.startsWith('https://kitsu.io/api/edge/anime?')) return Response.json({ data: [] })
   if (typeof input === 'string' && input.startsWith('https://uts-api.itunes.apple.com/uts/v3/search?')) {

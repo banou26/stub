@@ -1,8 +1,12 @@
 import type { ExtractorServerContext } from '../../worker/extractor'
 import type { Resolvers, Media as GQLMedia, Episode as GQLEpisode, MediaScope } from '../../generated/schema/types.generated'
 
-import { extractAggregatedUriOrigin, isAggregatedUri, isUri } from '../../utils/uri'
-import { makeMedia, makeEpisode, makeMovieEpisode, isMovie, desc, img } from '../utils'
+import { extractAggregatedUriOrigin, isAggregatedUri, isUri, originsOfUri, toUri } from '../../utils/uri'
+import { makeMedia, makeEpisode, makeMovieEpisode, isMovie, desc, img, partOf } from '../utils'
+import { seasonScopedId, splitSeasonScopedId } from '../season'
+import { catalogueCards, POPULAR_FIRST, popularFilter, type PopularFilter } from '../popular'
+import { JUSTWATCH_GENRES } from '../justwatch/genres'
+import { site } from '../../site'
 import { percentScore } from '../average-score'
 import { charactersByName, type SourceCredits, type SourcePerson } from '../credits'
 import { CONNECTION_CATEGORIES, imdbThumbUrl, parseImdbRelations, type ConnectionDay, type ConnectionEdgeNode } from './relations'
@@ -48,6 +52,8 @@ type Title = {
   ratingsSummary?: { aggregateRating?: number | null, voteCount?: number | null } | null
   plot?: Plot
   primaryImage?: { url?: string } | null
+  genres?: { genres?: { text: string }[] }
+  countriesOfOrigin?: { countries?: { id: string }[] }
   episodes?: { seasons?: { number?: number }[] | null, episodes?: { edges?: { node?: EpisodeNode | null }[] | null } | null } | null
   connections?: { edges?: ({ node?: ConnectionEdgeNode | null } | null)[] | null } | null
   cast?: { edges?: { node?: { name?: Name | null, characters?: { name?: string }[] | null } | null }[] | null } | null
@@ -57,20 +63,27 @@ type Title = {
 type Name = { id?: string, nameText?: { text?: string } | null, primaryImage?: { url?: string } | null }
 
 const TITLE_FIELDS = 'id titleText { text } titleType { id } releaseYear { year } primaryImage { url }'
+const POPULAR_QUERY = `query PopularTitles($filter: AdvancedTitleSearchConstraints!) {
+  advancedTitleSearch(first: ${POPULAR_FIRST}, constraints: $filter, sort: { sortBy: POPULARITY, sortOrder: ASC }) {
+    edges { node { title {
+      ${TITLE_FIELDS}
+      plot { plotText { plainText } }
+      genres { genres { text } }
+      countriesOfOrigin { countries { id } }
+    } } }
+  }
+}`
 const SEARCH_QUERY = `query Search($q: String!) { mainSearch(first: 10, options: { searchTerm: $q, type: TITLE }) { edges { node { entity { ... on Title { ${TITLE_FIELDS} ratingsSummary { aggregateRating voteCount } } } } } } }`
 const CONN_CATS = JSON.stringify(CONNECTION_CATEGORIES)
 const CONN_NODE = `${TITLE_FIELDS} releaseDate { year month day }`
 const CONN_BLOCK = `connections(first: 50, filter: { categories: ${CONN_CATS} }) { edges { node { category { id } associatedTitle { ${CONN_NODE} connections(first: 40, filter: { categories: ${CONN_CATS} }) { edges { node { category { id } associatedTitle { ${CONN_NODE} } } } } } } } }`
-// The first season's episodes ride along, and are kept only when the series has that one season.
-const titleQuery = (details: string) => `query Title($id: ID!) { title(id: $id) { ${TITLE_FIELDS} releaseDate { year month day } ratingsSummary { aggregateRating } plot { plotText { plainText } } episodes { seasons { number } episodes(first: 250, filter: { includeSeasons: ["1"] }) { edges { node { id titleText { text } plot { plotText { plainText } } releaseDate { year month day } ratingsSummary { aggregateRating } primaryImage { url } series { episodeNumber { seasonNumber episodeNumber } } } } } } ${CONN_BLOCK}${details} } }`
+const titleQuery = (details: string, season = 1) => `query Title($id: ID!) { title(id: $id) { ${TITLE_FIELDS} releaseDate { year month day } ratingsSummary { aggregateRating } plot { plotText { plainText } } episodes { seasons { number } episodes(first: 250, filter: { includeSeasons: ["${season}"] }) { edges { node { id titleText { text } plot { plotText { plainText } } releaseDate { year month day } ratingsSummary { aggregateRating } primaryImage { url } series { episodeNumber { seasonNumber episodeNumber } } } } } } ${CONN_BLOCK}${details} } }`
 // The relay caches on the whole body, so the modal's leaves out what only the title page's `details` reads
-const TITLE_QUERY = titleQuery('')
 const NAME_FIELDS = 'id nameText { text } primaryImage { url }'
 const CREDITS_SELECTION = `cast: credits(first: 100, filter: { categories: ["cast"] }) { edges { node { name { ${NAME_FIELDS} } ... on Cast { characters { name } } } } } stills: images(first: 100, filter: { types: ["still_frame"] }) { edges { node { url names { id } } } } crew: principalCredits(filter: { categories: ["director", "writer", "creator"] }) { category { id } credits { name { ${NAME_FIELDS} } } }`
-const TITLE_DETAILS_QUERY = titleQuery(` ${CREDITS_SELECTION}`)
 const TITLE_CREDITS_QUERY = `query TitleCredits($id: ID!) { title(id: $id) { ${CREDITS_SELECTION} } }`
 
-const graphql = <T>(query: string, variables: Record<string, string>, ctx: ExtractorServerContext, headers?: Record<string, string>): Promise<T | undefined> =>
+const graphql = <T>(query: string, variables: Record<string, unknown>, ctx: ExtractorServerContext, headers?: Record<string, string>): Promise<T | undefined> =>
   ctx
     .fetch(GRAPHQL, {
       method: 'POST',
@@ -106,19 +119,23 @@ const dayOf = (date: Day | undefined): string | undefined =>
 // The row is keyed by an IMDb id and IMDb models no seasons, so a series row names the whole show
 // and is CONTAINER, as is the imdb handle minted beside it. A film's id names the film: RUN. Anything
 // else IMDb lists (an episode, a game, a short) is no row of this source.
-const normalizeMedia = (title: Title): GQLMedia | undefined => {
+const normalizeMedia = (title: Title, season?: number): GQLMedia | undefined => {
   const type = title.titleType?.id ?? ''
   const film = FILM_TYPES.has(type)
   if (!title.id || !(film || SERIES_TYPES.has(type))) return undefined
-  const scope: MediaScope = film ? 'RUN' : 'CONTAINER'
+  if (film && season != null) return undefined
+  const scope: MediaScope = film || season != null ? 'RUN' : 'CONTAINER'
   const url = `https://www.imdb.com/title/${title.id}`
   const year = title.releaseYear?.year
   return makeMedia({
     origin,
-    id: title.id,
+    id: season == null ? title.id : seasonScopedId(title.id, season),
     url,
     scope,
-    handles: [makeMedia({ origin: 'imdb', id: title.id, url, scope })],
+    handles: season == null ? [makeMedia({ origin: 'imdb', id: title.id, url, scope })] : [
+      partOf(makeMedia({ origin, id: title.id, url })),
+      partOf(makeMedia({ origin: 'imdb', id: title.id, url })),
+    ],
     // the type is what tells the graph's guards this is a film, which a category alone does not
     type: film ? 'MOVIE' : undefined,
     categories: film ? ['MOVIE'] : ['SERIES'],
@@ -194,9 +211,12 @@ const normalizeEpisode = (node: EpisodeNode, mediaId: string, mediaUri: string):
   })
 }
 
-const getMedia = async (id: string, ctx: ExtractorServerContext, details?: boolean | null): Promise<GQLMedia | undefined> => {
-  const title = (await graphql<{ title?: Title | null }>(details ? TITLE_DETAILS_QUERY : TITLE_QUERY, { id }, ctx))?.title
-  const media = title ? normalizeMedia(title) : undefined
+const getMedia = async (id: string, ctx: ExtractorServerContext, details?: boolean | null, standalone = false): Promise<GQLMedia | undefined> => {
+  const { showId, seasonNumber } = splitSeasonScopedId(id)
+  if (seasonNumber != null && (!Number.isSafeInteger(seasonNumber) || seasonNumber < 1)) return undefined
+  const query = titleQuery(details ? ` ${CREDITS_SELECTION}` : '', seasonNumber)
+  const title = (await graphql<{ title?: Title | null }>(query, { id: showId }, ctx))?.title
+  const media = title ? normalizeMedia(title, seasonNumber) : undefined
   if (!title || !media) return undefined
   const { relations, franchise } = parseImdbRelations(title)
   if (relations.length) media.relations = relations
@@ -209,20 +229,65 @@ const getMedia = async (id: string, ctx: ExtractorServerContext, details?: boole
   }
   // An IMDb series id identifies the whole show. Its episode numbers restart each season, so
   // publishing all seasons as a single run would put unrelated episodes in the same slot.
-  const seasons = title.episodes?.seasons ?? []
-  if (seasons.length === 1) {
-    media.episodes = (title.episodes?.episodes?.edges ?? [])
-      .flatMap(edge => edge.node ? [normalizeEpisode(edge.node, id, media.uri)] : [])
+  const seasons = (title.episodes?.seasons ?? []).flatMap(({ number }) => number && number > 0 ? [number] : [])
+  if (seasonNumber != null && !seasons.includes(seasonNumber)) return undefined
+  if ((standalone || seasonNumber != null) && site !== 'anime' && seasons.length > 1) {
+    media.seasons = seasons.map(number => ({ number, uri: toUri({ origin, id: seasonScopedId(showId, number) }) }))
+  }
+  if (seasonNumber != null || seasons.length === 1) {
+    media.episodes = (title.episodes?.episodes?.edges ?? []).flatMap(edge => {
+      const node = edge?.node
+      return node && (seasonNumber == null || node.series?.episodeNumber?.seasonNumber === seasonNumber)
+        ? [normalizeEpisode(node, id, media.uri)] : []
+    })
     media.episodeCount = media.episodes.length
+    if (seasonNumber != null) media.startDate = media.episodes[0]?.releaseDate
   }
   return media
 }
 
+// Stub's picker combines some of IMDb's narrower genres.
+const grouped: Record<string, string[]> = {
+  act: ['Action', 'Adventure'], fml: ['Family'], msc: ['Music', 'Musical'], trl: ['Mystery', 'Thriller'],
+  rly: ['Reality-TV'], scf: ['Sci-Fi'], war: ['War'],
+}
+const genres = Object.entries(JUSTWATCH_GENRES).map(([label, code]) => ({ label, code, names: grouped[code] ?? [label] }))
+
+const popularTitles = async (filter: PopularFilter, ctx: ExtractorServerContext) => {
+  const { objectTypes, releaseYear } = filter
+  const anyTitleTypeIds = [
+    ...objectTypes.includes('SHOW') || !objectTypes.length ? SERIES_TYPES : [],
+    ...objectTypes.includes('MOVIE') || !objectTypes.length ? FILM_TYPES : [],
+  ]
+  const anyGenreIds = genres.find(genre => genre.code === filter.genres?.[0])?.names
+  const constraints = {
+    titleTypeConstraint: { anyTitleTypeIds },
+    ...anyGenreIds && { genreConstraint: { anyGenreIds } },
+    ...releaseYear && { releaseDateConstraint: { releaseDateRange: { start: `${releaseYear.min}-01-01`, end: `${releaseYear.max}-12-31` } } },
+  }
+  type Page = { advancedTitleSearch?: { edges?: { node?: { title?: Title } }[] } }
+  const data = await graphql<Page>(POPULAR_QUERY, { filter: constraints }, ctx)
+  const edges = data?.advancedTitleSearch?.edges
+  if (!Array.isArray(edges)) return []
+  return catalogueCards(edges, edge => {
+    const title = edge?.node?.title
+    if (typeof title?.titleText?.text !== 'string' || !title.titleText.text.trim() || !title.titleType?.id || !anyTitleTypeIds.includes(title.titleType.id)) return
+    const media = normalizeMedia(title)
+    if (!media) return
+    const names = new Set(title.genres?.genres?.map(genre => genre.text))
+    media.genres = genres.filter(genre => genre.names.some(name => names.has(name))).map(genre => genre.label)
+    const countries = title.countriesOfOrigin?.countries
+    if (names.has('Animation') && countries?.length && countries.every(country => ['JP', 'CN', 'KR'].includes(country.id))) {
+      media.categories.push('ANIME')
+    }
+    return media
+  })
+}
+
 const searchApi = async (query: string, ctx: ExtractorServerContext): Promise<GQLMedia[]> => {
   const search = await graphql<{ mainSearch?: { edges?: { node?: { entity?: Title | null } | null }[] } | null }>(SEARCH_QUERY, { q: query }, ctx)
-  return (search?.mainSearch?.edges ?? [])
-    .map(edge => (edge.node?.entity ? normalizeMedia(edge.node.entity) : undefined))
-    .filter((media): media is GQLMedia => !!media)
+  const edges = search?.mainSearch?.edges
+  return Array.isArray(edges) ? catalogueCards(edges, edge => edge?.node?.entity ? normalizeMedia(edge.node.entity) : undefined) : []
 }
 
 export const resolvers: Resolvers = {
@@ -232,16 +297,20 @@ export const resolvers: Resolvers = {
         if (!uri || !(isUri(uri) || isAggregatedUri(uri))) return yield { media: null }
         const omdbUri = extractAggregatedUriOrigin(uri, origin)
         if (!omdbUri) return yield { media: null }
-        const [media, translation] = await Promise.all([getMedia(omdbUri.id, ctx, details), translationOf(omdbUri.id, ctx)])
+        const standalone = originsOfUri(uri).every(source => source === origin || source === 'imdb')
+        const [media, translation] = await Promise.all([
+          getMedia(omdbUri.id, ctx, details, standalone), translationOf(splitSeasonScopedId(omdbUri.id).showId, ctx),
+        ])
         // after a film's episode copies the media's title and synopsis, which pair it with other sources' episodes
         yield { media: media && translation ? withTranslation(media, translation.language, SCORE, translation) : media ?? null }
       }
     },
     mediaPage: {
       resolve: (parent: { mediaPage: { nodes: GQLMedia[] } }) => parent.mediaPage,
-      subscribe: async function* (_, { input: { search } }, ctx: ExtractorServerContext) {
-        if (!search) return yield { mediaPage: { nodes: [] } }
-        yield { mediaPage: { nodes: await searchApi(search, ctx) } }
+      subscribe: async function* (_, { input }, ctx: ExtractorServerContext) {
+        const popular = popularFilter(input)
+        const nodes = input.search ? await searchApi(input.search, ctx) : popular ? await popularTitles(popular, ctx) : []
+        yield { mediaPage: { nodes } }
       }
     }
   },

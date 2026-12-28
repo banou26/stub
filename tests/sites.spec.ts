@@ -787,7 +787,102 @@ test('movies.fkn.app\'s search names every result Movie, as its home\'s cards do
   await expect(page.locator('.grid > .category-item')).toHaveCount(3)
 })
 
-test('a Popular row draws nothing while JustWatch is off, rather than the store\'s films and shows', async ({ page }) => {
+const catalogueOutage = async (page: Page, failure: 'missing' | 'slow' | 'healthy' | 'both', disabled: string[] = []) => {
+  await page.addInitScript(({ failure, disabled }) => {
+    localStorage.setItem('stub.sources.disabled', JSON.stringify(disabled))
+    const requests: string[] = []
+    const show = {
+      id: 'tt987654321', titleText: { text: 'A Recorded Series' }, titleType: { id: 'tvSeries' },
+      releaseYear: { year: 2022 }, genres: { genres: [{ text: 'Drama' }] },
+      plot: { plotText: { plainText: 'A missing title turns up in a second catalogue.' } },
+      primaryImage: { url: 'https://example.org/poster.jpg' },
+    }
+    const film = { ...show, id: 'tt987654322', titleText: { text: 'A Recorded Film' }, titleType: { id: 'movie' } }
+    Object.assign(window, { requests, specCatalogue: async (url: string, body: string) => {
+      if (url === 'https://apis.justwatch.com/graphql' && body.includes('popularTitles(')) {
+        // The banner can also use popularTitles to look up a single title by name.
+        if (JSON.parse(body).variables.searchTitlesFilter.objectTypes) requests.push('jw')
+        if (failure === 'slow') await new Promise(resolve => setTimeout(resolve, 15_000))
+        if (failure === 'missing' || failure === 'both') return Response.json({ errors: [{ message: 'Missing title' }], data: { popularTitles: { edges: null } } })
+      }
+      if (url !== 'https://caching.graphql.imdb.com/') return
+      const { query, variables } = JSON.parse(body)
+      if (query.includes('advancedTitleSearch(')) {
+        requests.push('omdb')
+        if (failure === 'both' && requests.filter(name => name === 'omdb').length === 1) return new Response('Unavailable', { status: 500 })
+        return Response.json({ data: { advancedTitleSearch: { edges: [null, { node: { title: film } }, { node: { title: show } }] } } })
+      }
+      if (variables.id === show.id) {
+        const seasonNumber = query.includes('includeSeasons: ["2"]') ? 2 : 1
+        const node = {
+          id: 'tt00000' + seasonNumber, titleText: { text: 'First of season ' + seasonNumber },
+          series: { episodeNumber: { seasonNumber, episodeNumber: 1 } },
+        }
+        return Response.json({ data: { title: { ...show, episodes: { seasons: [{ number: 1 }, { number: 2 }], episodes: { edges: [{ node }] } } } } })
+      }
+      if (variables.id === film.id) return Response.json({ data: { title: film } })
+    } })
+  }, { failure, disabled })
+}
+
+const providersAsked = (page: Page) => page.evaluate(() => (window as typeof window & { requests: string[] }).requests)
+
+test('Series survives a null catalogue and can still switch seasons', async ({ page }) => {
+  await catalogueOutage(page, 'missing')
+  await page.goto(at('series.localhost'))
+  await expect.poll(() => titles(page, 'Popular shows'), { timeout: 12_000 }).toEqual(['A Recorded Series'])
+  await expect(banner(page).locator('h1')).toHaveText('A Recorded Series')
+  await cards(page, 'Popular shows').first().click()
+  await page.locator('.modal a.more').click()
+  const seasons = page.locator('[data-seasons] a')
+  await expect(seasons).toHaveText(['Season 1', 'Season 2'])
+  await expect(page.locator('a[href^="/watch/"][href*="omdb:tt000001"]').first()).toBeVisible()
+  await seasons.nth(1).click()
+  await expect(page.locator('a[href^="/watch/"][href*="omdb:tt000002"]').first()).toBeVisible()
+})
+
+test('Movies fills from a second catalogue while the first is still pending', async ({ page }) => {
+  await catalogueOutage(page, 'slow')
+  await page.goto(at('movies.localhost'))
+  await expect.poll(() => titles(page, 'Popular movies'), { timeout: 12_000 }).toEqual(['A Recorded Film'])
+  expect(await providersAsked(page)).toEqual(['jw', 'omdb'])
+})
+
+test('a healthy ranking does not ask the backup', async ({ page }) => {
+  await catalogueOutage(page, 'healthy')
+  await page.goto(at('series.localhost'))
+  await expect(cards(page, 'Popular shows').first()).toBeVisible()
+  await page.waitForTimeout(3000)
+  expect(await providersAsked(page)).toEqual(['jw'])
+})
+
+test('browsing by genre and year still works with JustWatch disabled', async ({ page }) => {
+  await catalogueOutage(page, 'missing', ['jw'])
+  await page.goto(at('series.localhost', '/search?genre=Drama&year=2022'))
+  await expect.poll(() => results(page), { timeout: 12_000 }).toEqual(['A Recorded Series'])
+  expect(await providersAsked(page)).toEqual(['omdb'])
+})
+
+test('an empty Series page can recover from two outages without reloading', async ({ page }) => {
+  await catalogueOutage(page, 'both')
+  await page.goto(at('series.localhost'))
+  const retry = page.getByRole('button', { name: 'Retry', exact: true })
+  await expect(retry).toBeVisible({ timeout: 12_000 })
+  await expect(banner(page)).toHaveCount(0)
+  await retry.click()
+  await expect.poll(() => titles(page, 'Popular shows'), { timeout: 12_000 }).toEqual(['A Recorded Series'])
+  await expect(retry).toHaveCount(0)
+  expect(await providersAsked(page)).toEqual(['jw', 'omdb', 'jw', 'omdb'])
+})
+
+test('an unavailable catalogue never starts a disabled backup', async ({ page }) => {
+  await catalogueOutage(page, 'missing', ['omdb'])
+  await page.goto(at('series.localhost'))
+  await expect(page.getByRole('button', { name: 'Retry', exact: true })).toBeVisible()
+  expect(await providersAsked(page)).toEqual(['jw'])
+})
+
+test('a Popular row draws nothing when neither catalogue answers, rather than the store\'s films and shows', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('stub.sources.disabled', '["jw"]'))
   await page.goto(at('127.0.0.1'))
   await expect(cards(page, 'Current season').first(), 'the control: the season row fills from the other sources').toBeVisible()

@@ -365,8 +365,10 @@ const HomeHeader = ({ listings, tab = null, readingHome = false }: {
     if (trailer) setDeadTrailers(dead => [...dead, trailer.uri])
   }, [trailer])
 
-  // Leave Continue reading just below the header when no catalogue can fill the banner.
-  if (readingHome && !media && !waiting) return <div style={{ height: 'calc(var(--stub-header-height) + 2rem)' }}/>
+  // Leave the first row and its retry action just below the header if the catalogue is unavailable.
+  if (!media && !waiting && (readingHome || site === 'movie' || site === 'series')) {
+    return <div style={{ height: 'calc(var(--stub-header-height) + 2rem)' }}/>
+  }
   const still = (!trailer?.url || manual || readingHome) && backdrop
   return (
     <div css={style} className='theater'>

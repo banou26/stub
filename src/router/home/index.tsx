@@ -117,7 +117,7 @@ const FINAL: Row[] = ['movies', 'shows']
 
 /** One row's listing, asked only on a site that shows the row. */
 const useRow = (input: MediaPageInput, row: Row) => {
-  const [{ data }] = useSubscription({
+  const [{ data }, reload] = useSubscription({
     query: GET_RELEASING_MEDIA_PAGE,
     variables: {
       input,
@@ -148,16 +148,17 @@ const useRow = (input: MediaPageInput, row: Row) => {
     shownData.current = data
   }
   const resolved = shownKey.current === key ? data?.mediaPage?.nodes : undefined
-  return useMemo(() => {
+  const nodes = useMemo(() => {
     if (!resolved?.length || row !== 'season') return resolved || []
     const ordered = settledOrder(resolved, placed.current)
     placed.current = orderKeys(ordered, placed.current)
     return ordered
   }, [resolved, row])
+  return { nodes, retry: () => reload({ requestPolicy: 'network-only' }) }
 }
 
 const useShelf = (section: ReadingCategory, bookShelf: BookShelf) => {
-  const books = useRow({ formats: [...section.formats], bookShelf }, 'books')
+  const { nodes: books } = useRow({ formats: [...section.formats], bookShelf }, 'books')
   return useMemo(() => books.filter(book => inReadingCategory(section, book)), [books, section])
 }
 
@@ -190,7 +191,7 @@ const Index = () => {
   const books = category === 'BOOKS'
   const discovery = useSetting(readHomeDiscovery, watchHomeDiscovery)
   const showDiscovery = discovery && offersCalendar() && (!category || category === MediaCategory.Anime)
-  const nodes = {
+  const listings = {
     season: useRow({
       // THE SEASON, NAMED. This asked `status: RELEASING` until the search page arrived, and every
       // seasonal source read that as "the season the clock is in" rather than as a status, which is
@@ -201,7 +202,7 @@ const Index = () => {
       ...CURRENT_SEASON_INPUT,
       ...(category && !books ? { categories: [category] } : {})
     }, 'season'),
-    // no sort: JustWatch answers most popular first and carries no popularity of its own to sort by
+    // Keep the catalogue's ranking.
     movies: useRow(POPULAR_MOVIES, 'movies'),
     shows: useRow(POPULAR_SHOWS, 'shows'),
     books: useRow(POPULAR_BOOKS, 'books'),
@@ -210,7 +211,7 @@ const Index = () => {
 
   return (
     <div css={style}>
-      <HomeTheater listings={shown.map(row => ({ nodes: nodes[row], final: FINAL.includes(row) }))} tab={category}/>
+      <HomeTheater listings={shown.map(row => ({ nodes: listings[row].nodes, final: FINAL.includes(row) }))} tab={category}/>
       {
         site === 'stub'
           ? (
@@ -221,15 +222,15 @@ const Index = () => {
           : undefined
       }
       {!books && <NewEpisodes category={category} season={showDiscovery
-        ? shown.includes('shows') ? [...nodes.season, ...nodes.shows] : nodes.season
+        ? shown.includes('shows') ? [...listings.season.nodes, ...listings.shows.nodes] : listings.season.nodes
         : undefined}/>}
-      {shown.includes('season') && <MediaSection name='season' title={intl.formatMessage({ id: 'Current season', defaultMessage: 'Current season' })} titleTo={CURRENT_SEASON_SEARCH} mediaNodes={nodes.season}/>}
+      {shown.includes('season') && <MediaSection name='season' title={intl.formatMessage({ id: 'Current season', defaultMessage: 'Current season' })} titleTo={CURRENT_SEASON_SEARCH} mediaNodes={listings.season.nodes}/>}
       {listsBooks() && (!category || books) && <ContinueReading/>}
-      {shown.includes('movies') && <MediaSection name='movies' title={intl.formatMessage({ id: 'Popular movies', defaultMessage: 'Popular movies' })} mediaNodes={nodes.movies}/>}
-      {shown.includes('shows') && <MediaSection name='shows' title={intl.formatMessage({ id: 'Popular shows', defaultMessage: 'Popular shows' })} mediaNodes={nodes.shows}/>}
+      {shown.includes('movies') && <MediaSection name='movies' title={intl.formatMessage({ id: 'Popular movies', defaultMessage: 'Popular movies' })} mediaNodes={listings.movies.nodes} retry={listings.movies.retry}/>}
+      {shown.includes('shows') && <MediaSection name='shows' title={intl.formatMessage({ id: 'Popular shows', defaultMessage: 'Popular shows' })} mediaNodes={listings.shows.nodes} retry={listings.shows.retry}/>}
       {/* AniList alone lists books, so a books answer that failed or came back empty is no row at all, and a line alone on the Reads tab */}
-      {shown.includes('books') && <MediaSection name='books' title={intl.formatMessage({ id: 'Popular reads', defaultMessage: 'Popular reads' })} mediaNodes={nodes.books} optional empty={books ? intl.formatMessage({ id: 'No results found.', defaultMessage: 'No results found.' }) : undefined}/>}
-      {matchMediaRoute && <MediaModal mediaNodes={[...nodes.season, ...nodes.movies, ...nodes.shows, ...nodes.books]} />}
+      {shown.includes('books') && <MediaSection name='books' title={intl.formatMessage({ id: 'Popular reads', defaultMessage: 'Popular reads' })} mediaNodes={listings.books.nodes} optional empty={books ? intl.formatMessage({ id: 'No results found.', defaultMessage: 'No results found.' }) : undefined}/>}
+      {matchMediaRoute && <MediaModal mediaNodes={[...listings.season.nodes, ...listings.movies.nodes, ...listings.shows.nodes, ...listings.books.nodes]} />}
     </div>
   )
 }

@@ -3,6 +3,7 @@ import type { RowCard, RowCellProps } from './card-row'
 
 import { css } from '@emotion/react'
 import { useEffect, useState } from 'preact/compat'
+import { useIntl } from 'react-intl'
 import {
   autoUpdate, offset, useFloating, shift,
   useHover, useInteractions, safePolygon,
@@ -41,6 +42,18 @@ position: relative;
   padding-inline: var(--card-gutter);
   font-size: 1.8rem;
   color: rgba(255, 255, 255, 0.5);
+}
+
+& > .retry {
+  align-self: flex-start;
+  margin-inline-start: var(--card-gutter);
+  padding: 0.8rem 1.6rem;
+  border: 1px solid currentColor;
+  border-radius: 0.6rem;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
 }
 
 @media (max-width: 768px) {
@@ -143,7 +156,7 @@ export const HomeMediaCard = ({ media, style, card, detail, episodeUri, progress
 }
 
 export const MediaSection = (
-  { name, title, titleTo, mediaNodes, optional = false, empty }: {
+  { name, title, titleTo, mediaNodes, optional = false, empty, retry }: {
     name: string
     title: string
     titleTo?: string
@@ -152,14 +165,16 @@ export const MediaSection = (
     optional?: boolean
     /** With `optional`, the line it draws in its place rather than nothing. */
     empty?: string
+    retry?: () => void
   }
 ) => {
-  // held as long as the search page waits before it finds nothing, so a row whose sources answer nothing ends empty
+  const intl = useIntl()
   const [waited, setWaited] = useState(false)
   useEffect(() => {
+    if (waited) return
     const timer = setTimeout(() => setWaited(true), 5_000)
     return () => clearTimeout(timer)
-  }, [])
+  }, [waited])
 
   if (optional && waited && !mediaNodes.length) return empty ? <div css={style} className='home-row'><p className='empty'>{empty}</p></div> : null
 
@@ -167,8 +182,12 @@ export const MediaSection = (
     <div css={style} className='home-row'>
       <RowTitle title={title} to={titleTo}/>
       {
-        mediaNodes.length || waited
+        mediaNodes.length || (waited && !retry)
           ? <CardRow name={name} count={mediaNodes.length} cell={CellComponent} cellProps={{ mediaNodes }}/>
+          : waited && retry
+          ? <button type="button" className="retry" onClick={() => { setWaited(false); retry() }}>
+            {intl.formatMessage({ id: 'Retry', defaultMessage: 'Retry' })}
+          </button>
           : (
             <div className='list-container'>
               <div className="pending">{Array.from({ length: 8 }, (_, index) => <Placeholder key={index}/>)}</div>
