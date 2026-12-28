@@ -61,10 +61,12 @@ type Prompts = { started?: boolean, deferred?: string[], widget?: string[] }
  * grant expires or is removed. A widget can meet a tracker before the full app opens.
  */
 export const createFirstPermissions = (request: BatchRequester, storage: () => Store) => {
+  let loadApp: (() => Promise<Visit>) | undefined
   let opening: Promise<void> | undefined
   let batch: Promise<void> | undefined
-  let settled = false
-  let available: string[] = []
+  let pending = false
+  const active = () => !!(loadApp || opening)
+  const available = new Set<string>()
   const homeRequests = new Map<string, Promise<void>>()
   let extensionSites: Set<string> | undefined
   const managedByHome = (site: string) => extensionSites !== undefined && !extensionSites.has(site)
@@ -88,32 +90,32 @@ export const createFirstPermissions = (request: BatchRequester, storage: () => S
   const write = (data: Prompts) => {
     memory = data
     try { storage().setItem(FIRST_PERMISSIONS_KEY, JSON.stringify(data)) } catch { volatile = true }
-    if (settled) notify()
+    if (!pending) notify()
   }
   const allowedOf = async (backend: FknBackend, sites: readonly Website[]) => {
     const answers = await request(backend, permissionRows(sites))
     return sites.filter((_, i) => answers[i]?.allow).map(site => site.id)
   }
+  const alreadyAsked = (site: string, prior: Prompts) =>
+    (available.has(site) || prior.widget?.includes(site)) && !prior.deferred?.includes(site)
   const show = async (kind: 'app' | 'calendar', { backend, sites }: Visit) => {
     const prior = read()
     if (prior.started) return
-    // Before the app's first visit, an older Calendar may have paused a tracker
-    // that Home has since allowed. Include it in the app's normal opening card.
-    const fresh = sites.filter(({ id }) => !prior.widget?.includes(id) || (backend === 'cloud' && prior.deferred?.includes(id)))
-    if (!fresh.length && kind === 'calendar') return
+    // An older Calendar may have paused a tracker that Home has since allowed.
+    const fresh = sites.filter(({ id }) => !alreadyAsked(id, prior) && (backend === 'cloud' || !prior.widget?.includes(id)))
+    if (!fresh.length) return
     const ids = fresh.map(site => site.id)
     const deferred = new Set(prior.deferred)
     // Claim the visit before the call. A reload with a card still open must not ask twice.
     for (const id of ids) deferred.add(id)
     const visit = kind === 'app' ? { started: true } : { widget: [...prior.widget ?? [], ...ids] }
     write({ ...visit, deferred: [...deferred] })
-    if (!fresh.length) return
     const allowed = await allowedOf(backend, fresh)
     const latest = read()
     write({ ...latest, deferred: latest.deferred?.filter(id => !allowed.includes(id)) })
   }
   const remember = (site: string, defer: boolean) => {
-    if (!opening) return
+    if (!active()) return
     if (managedByHome(site)) {
       if (paused.has(site) === defer) return
       if (defer) paused.add(site)
@@ -128,54 +130,73 @@ export const createFirstPermissions = (request: BatchRequester, storage: () => S
     else later.delete(site)
     write({ ...last, deferred: [...later] })
   }
-  const resume = (site: string) => remember(site, false)
-  const deferred = (site: string) => managedByHome(site) ? paused.has(site) : settled && !!read().deferred?.includes(site)
+  const resume = (site: string) => {
+    // A sign-in window can have asked for its site before the first in-page request.
+    if (loadApp && !opening) available.add(site)
+    remember(site, false)
+  }
+  const deferred = (site: string) => managedByHome(site) ? paused.has(site) : active() && !pending && !!read().deferred?.includes(site)
   const askOne = (backend: FknBackend, target: Website) =>
     allowedOf(backend, [target]).then(allowed => allowed.length > 0, () => false)
   const wait = async (site: string) => {
     await opening
     if (managedByHome(site)) return homeRequests.get(site)
-    if (!available.includes(site) || read().deferred?.includes(site)) await batch
+    if (!available.has(site) || read().deferred?.includes(site)) await batch
   }
   const startBatch = async (kind: 'app' | 'calendar', visit: Visit) => {
+    pending = true
     const prior = read()
-    available = (prior.widget ?? []).filter(id => !prior.deferred?.includes(id))
+    for (const id of prior.widget ?? []) if (!prior.deferred?.includes(id)) available.add(id)
     const ask = () => show(kind, visit).catch(() => {})
     try {
       if (globalThis.navigator?.locks) return await navigator.locks.request(FIRST_PERMISSIONS_KEY, ask)
     } catch { /* The browser can refuse storage and locks together. */ }
     return ask()
   }
+  const finished = () => { pending = false; notify() }
   return {
-    /** Start without holding the page, including a widget's local and public data. */
+    /** The app waits for a protected operation. A visible Calendar already needs its connected lists. */
     start: (kind: 'app' | 'calendar', load: () => Promise<Visit>) => {
-      if (opening) return
-      if (kind === 'calendar') extensionSites = new Set()
+      if (active()) return
+      if (kind === 'app') {
+        loadApp = load
+        return
+      }
+      const native = new Set<string>()
+      extensionSites = native
       opening = load().then(({ backend, sites, synced }) => {
         // Home remembers refusals and remounts the widget after Allow. FKN combines
         // simultaneous questions on one card, but answers an approved site immediately.
-        if (extensionSites) {
-          for (const site of sites) {
-            if (backend === 'extension' && !synced?.includes(site.id)) extensionSites.add(site.id)
-            else homeRequests.set(site.id, askOne('cloud', site).then(allowed => remember(site.id, !allowed)))
-          }
-          sites = sites.filter(site => !managedByHome(site.id))
-          if (!sites.length) return
+        for (const site of sites) {
+          if (backend === 'extension' && !synced?.includes(site.id)) native.add(site.id)
+          else homeRequests.set(site.id, askOne('cloud', site).then(allowed => remember(site.id, !allowed)))
         }
-        // The extension has its own sheet. Keep its device choices and the full app's
-        // first visit separate from Home's answers.
-        batch = startBatch(kind, { backend, sites }).finally(() => { settled = true; notify() })
-      }).catch(() => { settled = true; notify() })
+        sites = sites.filter(site => !managedByHome(site.id))
+        if (sites.length) batch = startBatch('calendar', { backend, sites }).finally(finished)
+      }).catch(finished)
     },
     /** Only a website that needs access waits for the first answer. */
-    active: () => !!opening,
+    active,
+    /** Optional background reads must not open the app's first card. */
+    unasked: (site: string) => {
+      if (!loadApp || opening) return false
+      const prior = read()
+      return !prior.started && !alreadyAsked(site, prior)
+    },
     /** A scheduled page can only resume visits that a visible tab did not defer. */
     canResume: (site: string) => {
       const answer = read()
       return !!answer.started && !answer.deferred?.includes(site)
     },
     before: (site: string) => {
-      if (!opening || !known.has(site)) return
+      if (!active() || !known.has(site)) return
+      if (loadApp && !opening) {
+        const prior = read()
+        if (alreadyAsked(site, prior)) return Promise.resolve(true)
+        opening = loadApp().then(visit => {
+          batch = startBatch('app', visit).finally(finished)
+        }).catch(finished)
+      }
       return wait(site).then(() => !deferred(site))
     },
     deferred,
@@ -214,5 +235,5 @@ export const createFirstPermissions = (request: BatchRequester, storage: () => S
 
 export const firstPermissions = createFirstPermissions(requestBatch, () => localStorage)
 
-export const startSitePermissions = () =>
+export const prepareSitePermissions = () =>
   firstPermissions.start('app', async () => ({ backend: await detectBackend(), sites: currentSites() }))

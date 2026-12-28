@@ -46,7 +46,7 @@ export const status: AccountsProps['status'] = {
   read: readSiteStatus,
   watch: siteStatuses.watch,
   refresh: createRefresh(siteStatuses, async (_site, backend) => {
-    if (await firstPermissions.before('cr') === false) throw Error('Website permission deferred')
+    if (firstPermissions.unasked('cr') || await firstPermissions.before('cr') === false) throw Error('Website permission deferred')
     return checkCrunchyroll(backend, { attach: attachFrame, mount: () => mountHiddenFrame('Sign-in check'), fetch })
   }),
 }

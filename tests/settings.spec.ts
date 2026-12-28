@@ -86,7 +86,7 @@ test.beforeEach(async ({ page }) => {
   await page.route(url => !url.href.startsWith(origin), route => route.abort())
 })
 
-test('a first visit by link renders while the website card is open, and Not now survives a reload', async ({ page }) => {
+test('Home and Settings stay quiet until My list needs a connected tracker, and Not now survives a reload', async ({ page }) => {
   const questions: string[][] = []
   let answer!: (allowed: boolean) => void
   const decision = new Promise<boolean>(resolve => { answer = resolve })
@@ -95,8 +95,17 @@ test('a first visit by link renders while the website card is open, and Not now 
     return decision
   })
   await page.addInitScript(() => { localStorage.setItem('stub.sessions', '["anilist","simkl"]') })
-  await page.goto(`${origin}/settings?source=simkl#sources`)
-  await expect(page.locator('[data-account="simkl"]')).toBeVisible()
+  await page.goto(origin)
+  await expect(page.getByRole('heading', { name: 'Popular movies', exact: true })).toBeVisible({ timeout: 15000 })
+  await page.getByRole('link', { name: 'Settings', exact: true }).first().click()
+  const account = page.locator('[data-account="simkl"]')
+  await expect(account.getByRole('button', { name: 'Sign in' })).toBeEnabled({ timeout: 15000 })
+  await page.getByRole('link', { name: 'Privacy', exact: true }).first().click()
+  await expect(page.getByRole('heading', { name: 'Privacy', exact: true })).toBeVisible()
+  expect(questions).toEqual([])
+  expect(await page.evaluate(() => localStorage.getItem('stub.website-prompts'))).toBeNull()
+  await page.getByRole('link', { name: 'My list', exact: true }).first().click()
+  await expect(page.getByRole('heading', { name: 'My list', exact: true })).toBeVisible()
   await expect.poll(() => questions).toEqual([[
     ...Array(4).fill('Read and update your lists'), ...Array(2).fill('Play episodes and films'),
     ...Array(2).fill('Open chapters'), 'Find a scene from a picture',
@@ -105,7 +114,7 @@ test('a first visit by link renders while the website card is open, and Not now 
   await expect(page.getByRole('heading', { name: 'Privacy', exact: true })).toBeVisible()
   answer(false)
   await page.getByRole('link', { name: 'Settings, under Sources' }).first().click()
-  const retry = page.locator('[data-account="simkl"]').getByRole('button', { name: 'Retry' })
+  const retry = account.getByRole('button', { name: 'Retry' })
   await expect(retry).toBeEnabled({ timeout: 15000 })
   await page.reload()
   await expect(retry).toBeEnabled({ timeout: 15000 })

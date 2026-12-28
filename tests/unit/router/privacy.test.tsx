@@ -152,6 +152,8 @@ test("a sign out removes that site's cookies, and the FKN window is the case wit
 
 test('explains which Calendar sign-ins travel, the choice for each site and the scope of sign-out', () => {
   const { text: page, host } = text()
+  expect(page).toContain('When a feature first needs website access')
+  expect(page).not.toContain('On your first visit, Stub asks')
   expect(page).toContain('When connected to FKN, open Sources and choose Sign in.')
   expect(page).toContain('If you decline, the sign-in stays on this device.')
   expect(page).toContain('AniList, MyAnimeList, Simkl and Trakt')

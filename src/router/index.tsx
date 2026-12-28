@@ -2,8 +2,9 @@ import type { RouteParams } from './path'
 
 import { css } from '@emotion/react'
 import { Redirect, Router, Switch, Route as WRoute, useParams, useRoute } from 'wouter'
+import { useLocationProperty } from 'wouter/use-browser-location'
 import { lazy, Suspense } from 'preact/compat'
-import { useEffect } from 'preact/hooks'
+import { useEffect, useLayoutEffect } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 
 import { getRouterRoutePath, Route } from './path'
@@ -18,6 +19,7 @@ import PluginNotice from '../components/plugin-notice'
 import Home, { ReadingHome } from './home'
 import { EpisodeNotifications } from './home/episode-notifications'
 import { listsBooks } from '../site'
+import { setTrackerView } from '../tracking/site-sessions'
 import MediaModal from './home/media-modal'
 import Title from './title'
 import Person from './person'
@@ -111,8 +113,14 @@ const shellStyle = css`
   }
 `
 
+const showsTrackers = () => /^\/(list|calendar|continue|media|title|read|watch)(\/|$)/i.test(location.pathname)
+  || (location.pathname === '/search' && new URLSearchParams(location.search).get('view') === 'for-you')
+  || (location.pathname === '/settings' && location.hash === '#tracking')
+
 const Browsing = () => {
   const entry = useInterfaceEntry()
+  const tracking = useLocationProperty(showsTrackers)
+  useLayoutEffect(() => setTrackerView(!entry && tracking), [entry, tracking])
   return entry ? <InterfaceBrowser key={entry.visit.id} entry={entry}/> : (
     <>
       <Header/>

@@ -155,7 +155,45 @@ describe('FKN-managed tracker sign-ins', () => {
     expect(extensionPermissions).not.toHaveBeenCalled()
   })
 
-  test('a first visit gets ahead of connected trackers and a refusal never starts a frame on refresh', async () => {
+  test('Home and Settings leave a restored connection alone until its list is needed', async () => {
+    const { sessionResolvers, setTrackerView, checkAccountSession, isSiteConnected } = await trial(['anilist'])
+    const { prepareSitePermissions } = await import('../../../src/tracking/permission-batch')
+    prepareSitePermissions()
+    setTrackerView(false)
+    const seen = vi.fn()
+    sessionResolvers.watch('anilist', seen)
+    expect(await sessionResolvers.call('anilist', 'graphql', {})).toEqual({ kind: 'not-connected' })
+    expect(isSiteConnected('anilist')).toBe(true)
+    setTrackerView(false)
+    expect(seen).not.toHaveBeenCalled()
+    await checkAccountSession('anilist')
+    expect(cloudPermissions).not.toHaveBeenCalled()
+    expect(attach).not.toHaveBeenCalled()
+    expect(stored.has('stub.website-prompts')).toBe(false)
+
+    cloudPermissions.mockImplementationOnce(async rows => rows.map(() => ({ allow: true })))
+    attach.mockResolvedValueOnce(hiddenFrame().frame)
+    setTrackerView(true)
+    expect(seen).toHaveBeenCalledOnce()
+    expect(await sessionResolvers.call('anilist', 'whoami', {})).toEqual({ kind: 'response', response: 'the page answered' })
+    expect(cloudPermissions).toHaveBeenCalledOnce()
+    expect(attach).toHaveBeenCalledOnce()
+  })
+
+  test('Home can still read a connected list after the first card has been answered', async () => {
+    stored.set('stub.website-prompts', JSON.stringify({ started: true, deferred: ['mal'] }))
+    const { sessionResolvers, setTrackerView } = await trial(['anilist', 'mal'])
+    const { prepareSitePermissions } = await import('../../../src/tracking/permission-batch')
+    prepareSitePermissions()
+    setTrackerView(false)
+    attach.mockResolvedValueOnce(hiddenFrame().frame)
+    expect(await sessionResolvers.call('anilist', 'whoami', {})).toEqual({ kind: 'response', response: 'the page answered' })
+    expect(await sessionResolvers.call('mal', 'whoami', {})).toEqual({ kind: 'not-connected' })
+    expect(attach).toHaveBeenCalledOnce()
+    expect(cloudPermissions).not.toHaveBeenCalled()
+  })
+
+  test('the first protected reads share a card and a refusal never starts a frame on refresh', async () => {
     const { sessionResolvers, returnToPage } = await trial(['anilist', 'simkl'])
     const { firstPermissions, firstSites } = await import('../../../src/tracking/permission-batch')
     const answer = Promise.withResolvers<{ allow: boolean }[]>()
@@ -255,6 +293,8 @@ describe('FKN-managed tracker sign-ins', () => {
 
   test('a successful login records only the tracker name and sign-out clears the same jar', async () => {
     const { signInToAniList, storage, isSiteConnected, signOutOfSite, watchSite, checkAccountSession, readSiteStatus } = await trial()
+    const { prepareSitePermissions } = await import('../../../src/tracking/permission-batch')
+    prepareSitePermissions()
     // Settings starts its viewer check synchronously when it hears about the new link.
     let checking: Promise<void> | undefined
     const stop = watchSite('anilist', () => { checking = checkAccountSession('anilist') })
@@ -276,6 +316,7 @@ describe('FKN-managed tracker sign-ins', () => {
     // Settings may be the only page open. FKN can ask about saving only from an inline frame.
     await vi.waitFor(() => expect(storage.signedIn).toHaveBeenCalledExactlyOnceWith(confirmation.frame), { timeout: 500 })
     expect(verify).toHaveBeenCalledExactlyOnceWith({ query: 'query { Viewer { id } }' })
+    expect(cloudPermissions).not.toHaveBeenCalled()
     expect(storage.write).toHaveBeenCalledWith('tracking/linked-sites-v1.json', '["anilist"]', '1')
     expect(stored.has('stub.sessions')).toBe(false)
     expect(isSiteConnected('anilist')).toBe(true)
@@ -1954,9 +1995,9 @@ describe('signing in to a site', () => {
     extension.exposed = true
     extension.operations = operations
     const { signInToAniList, isSiteConnected } = await load()
-    const { firstPermissions, startSitePermissions } = await import('../../../src/tracking/permission-batch')
+    const { firstPermissions, prepareSitePermissions } = await import('../../../src/tracking/permission-batch')
     extensionPermissions.mockImplementationOnce(async rows => rows.map(() => ({ allow: false })))
-    startSitePermissions()
+    prepareSitePermissions()
     expect(await firstPermissions.before('anilist')).toBe(false)
     const { ExtensionOperationUnsupportedError } = await import('@fkn/lib')
     attach.mockRejectedValueOnce(new ExtensionOperationUnsupportedError('attachWindow', 3))
@@ -2025,10 +2066,10 @@ describe('signing in to a site', () => {
 describe('batching permissions across concurrent connected sites', () => {
   test('asks once on the cloud across concurrent connected sites and refuses denied frames cleanly', async () => {
     const { sessionResolvers } = await load()
-    const { startSitePermissions } = await import('../../../src/tracking/permission-batch')
+    const { prepareSitePermissions } = await import('../../../src/tracking/permission-batch')
     stored.set('stub.sessions', JSON.stringify(['mal', 'cr']))
     cloudPermissions.mockImplementationOnce(async rows => rows.map((row: { hosts: string[] }) => ({ allow: row.hosts.includes('myanimelist.net') })))
-    startSitePermissions()
+    prepareSitePermissions()
     const mal = hiddenFrame({ whoami: async () => 'mal-user' })
     attach.mockResolvedValueOnce(mal.frame)
 
@@ -2050,10 +2091,10 @@ describe('batching permissions across concurrent connected sites', () => {
   test('asks once through permissions.request when the extension backend is active', async () => {
     extension.exposed = true
     const { sessionResolvers } = await load()
-    const { startSitePermissions } = await import('../../../src/tracking/permission-batch')
+    const { prepareSitePermissions } = await import('../../../src/tracking/permission-batch')
     stored.set('stub.sessions', JSON.stringify(['mal', 'cr']))
     extensionPermissions.mockImplementationOnce(async rows => rows.map(() => ({ allow: true })))
-    startSitePermissions()
+    prepareSitePermissions()
     const mal = hiddenFrame({ whoami: async () => 'mal-user' })
     const cr = hiddenFrame({ whoami: async () => 'cr-user' })
     attach.mockResolvedValueOnce(mal.frame).mockResolvedValueOnce(cr.frame)

@@ -164,7 +164,7 @@ afterEach(() => {
 })
 
 describe('watch permission batching', () => {
-  test('a deep link waits for the one startup card and a refused player only asks on Play', async () => {
+  test('a player link waits for access and a refused player only asks again on Play', async () => {
     media = primeMedia
     params = { ...params, sourceUri: 'amazon:amzn1.dv.gti.98c' }
     stored.set(CONNECTED_KEY, JSON.stringify(['anilist']))
@@ -191,7 +191,7 @@ describe('watch permission batching', () => {
     expect(cloudPermissions).not.toHaveBeenCalled()
   })
 
-  test('a player picked after startup and the first tracker read share the pending answer', async () => {
+  test('a selected player and the first tracker read share the pending answer', async () => {
     const decision = Promise.withResolvers<{ allow: boolean }[]>()
     cloudPermissions.mockReturnValueOnce(decision.promise)
     const { firstSites, createFirstPermissions } = await import('../../../../src/tracking/permission-batch')
@@ -233,7 +233,7 @@ describe('watch permission batching', () => {
     expect(host.querySelector('.plugin-player')).not.toBeNull()
   })
 
-  test('a player with no startup card mounts immediately', async () => {
+  test('a player outside the full app mounts immediately', async () => {
     const askSpy = vi.spyOn(firstPermissions, 'before')
     media = primeMedia
     params = { ...params, sourceUri: 'amazon:amzn1.dv.gti.98c' }

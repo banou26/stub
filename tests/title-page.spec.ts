@@ -2308,6 +2308,23 @@ test.describe('a viewer in Japan', () => {
     await expect(page.locator('.list a[title="Prime Video"]')).toBeVisible({ timeout: 30_000 })
   })
 
+  test('a new visitor can browse a film without the website card until choosing to play it', async ({ page }) => {
+    const questions: string[][] = []
+    await page.exposeFunction('specWebsiteCard', (reasons: string[]) => {
+      questions.push(reasons)
+      return true
+    })
+    await page.goto(`${origin}/media/${PRIME_FILM}`)
+    const prime = modal(page).locator('.main > .sources a.source').filter({ hasText: 'Prime Video' })
+    await expect(prime).toHaveAttribute('href', /\/amazon:amzn1\.dv\.gti\.900070$/, { timeout: 30_000 })
+    await expect(modal(page).locator('.tracking-compact .group.edit')).toBeVisible({ timeout: 30_000 })
+    expect(questions).toEqual([])
+    await prime.click()
+    await expect(page.locator('.player-container iframe')).toBeVisible({ timeout: 30_000 })
+    expect(questions).toHaveLength(1)
+    expect(questions[0]).toEqual(expect.arrayContaining(['Play episodes and films', 'Read and update your lists', 'Find a scene from a picture']))
+  })
+
   test('a direct player link after Not now waits for Play and asks for that player alone', async ({ page }) => {
     const questions: string[][] = []
     await page.exposeFunction('specWebsiteCard', (reasons: string[]) => {

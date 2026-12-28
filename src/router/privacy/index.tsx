@@ -100,8 +100,8 @@ const Privacy = () => (
 
     <h2>Sign-ins to other sites</h2>
     <p>
-      On your first visit, Stub asks FKN for permission to run code on the websites it uses for
-      lists, playback, reading and scene search. Calendar on Home can ask about connected trackers.
+      When a feature first needs website access, Stub asks FKN for permission to run code on the sites
+      it uses for lists, playback, reading and scene search. Calendar on Home can ask about connected trackers.
       You can choose which requests to allow. Granting access does not sign you in or save your cookies.
       Sources you install ask for their own permissions.
     </p>

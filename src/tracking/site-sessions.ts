@@ -281,6 +281,17 @@ const resolvers = siteSessionResolvers(frames, connections, {
   inPage: async site => site === 'tapas' && await firstPermissions.before(site) !== false && await detectBackend() === 'extension' ? tapasInPage : undefined,
 })
 
+let background = false
+const skipped = new Set<string>()
+
+/** Home shares list subscriptions with My list. Refresh them only when a view needs the trackers. */
+export const setTrackerView = (visible: boolean) => {
+  background = !visible
+  if (!visible) return
+  for (const site of skipped) frames.reload(site)
+  skipped.clear()
+}
+
 export const sessionResolvers: SiteSessionResolvers = {
   ...resolvers,
   watch: (site, listener) => {
@@ -294,6 +305,10 @@ export const sessionResolvers: SiteSessionResolvers = {
       return { kind: 'not-connected' }
     }
     if (site === 'simkl' && turnedOff(site)) return { kind: 'response', response: { kind: 'disabled' } }
+    if (background && firstPermissions.unasked(site) && isSiteConnected(site)) {
+      skipped.add(site)
+      return { kind: 'not-connected' }
+    }
     const checkPlan = site === CRUNCHYROLL_TRACKER_ID && (method === 'watched' || method === 'save')
     const previous = checkPlan ? siteStatuses.read('crunchyroll')?.checkedAt : undefined
     const result = await resolvers.call(site, method, arg, options)
@@ -362,6 +377,7 @@ export const checkAccountSession = (site: TrackerSite): Promise<void> | undefine
   // The sign-in window needs the click itself. Resolve the jar before enabling that
   // click so a slow startup cannot silently send it to the device-only session.
   if (!links.ready()) return links.settled()
+  if (firstPermissions.unasked(site)) return
   const scope = accountScope(site)
   if (!scope || Date.now() - (viewers.get(scope)?.checkedAt ?? -Infinity) < FRESH_MS) return
   const pending = checking.get(scope)
