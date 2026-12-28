@@ -690,6 +690,30 @@ describe('the scene search', () => {
     }
   })
 
+  test('a Movies scene link waits for the picture and accepts it even when its code matches the address', async () => {
+    const before = site
+    setSite('movie')
+    try {
+      const page = open(`/search?scene=${CODE}`)
+      await flush()
+      expect(page.status()).toBe('Select or paste the picture again to search SauceNAO.')
+      expect(saucenao.search).not.toHaveBeenCalled()
+      const answer = Promise.withResolvers<unknown>()
+      saucenao.search.mockReturnValueOnce(answer.promise)
+      const file = picture()
+      pasted(file)
+      await flush()
+      expect(saucenao.search).toHaveBeenCalledExactlyOnceWith(file, 'movie')
+      expect(page.pending()).toBe(12)
+      answer.resolve({ matches: [] })
+      await flush()
+      expect(page.status()).toBe('No results found.')
+      expect(page.history).toEqual([`/search?scene=${CODE}`])
+    } finally {
+      setSite(before)
+    }
+  })
+
   test('on movies.fkn.app Retry searches SauceNAO again with the same picture', async () => {
     const before = site
     setSite('movie')

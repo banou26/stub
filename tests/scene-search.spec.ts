@@ -195,6 +195,19 @@ test('the address alone reopens the search on a reload, and a refusal is its one
   expect(asked).toHaveLength(2)
 })
 
+test('a Movies scene link waits to request access until the matching picture is selected', async ({ page }) => {
+  const { asked } = await traceMoe(page)
+  const link = at('movies.localhost', `/search?scene=${FRAME_CODE}`)
+  const prompts = () => page.evaluate(() => localStorage.getItem('stub.website-prompts'))
+  await page.goto(link)
+  await expect(page.locator('.status')).toHaveText('Select or paste the picture again to search SauceNAO.')
+  expect(await prompts()).toBeNull()
+  await page.locator('header input[type="file"]').setInputFiles({ name: 'shot.png', mimeType: 'image/png', buffer: FRAME })
+  await expect.poll(prompts).toContain('saucenao')
+  await expect(page).toHaveURL(link)
+  expect(asked).toEqual([])
+})
+
 test('movies.fkn.app offers scene search via SauceNAO and never asks trace.moe', async ({ page }) => {
   const { asked } = await traceMoe(page)
   await page.goto(at('movies.localhost', '/search'))

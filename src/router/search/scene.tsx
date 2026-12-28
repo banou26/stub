@@ -4,6 +4,7 @@ import type { MessageDescriptor } from 'react-intl'
 import type { SceneAnswer, SceneEngine, SceneError, SceneMatch } from '../../scene/search'
 
 import { LucidePlay } from 'lucide-react'
+import { useSyncExternalStore } from 'preact/compat'
 import { useEffect, useState } from 'preact/hooks'
 import { defineMessages, useIntl } from 'react-intl'
 import { useSubscription } from 'urql'
@@ -12,7 +13,7 @@ import { Link } from 'wouter'
 import { gql } from '../../generated'
 import { MediaType } from '../../generated/graphql'
 import { searchScene } from '../../worker'
-import { readPicture } from '../../scene/picture-store'
+import { readPicture, watchPictures } from '../../scene/picture-store'
 import { searchSauceNao } from '../../scene/saucenao'
 import { mergeSceneMatches, momentTime, sceneMatchUri } from '../../scene/search'
 import { site } from '../../site'
@@ -64,17 +65,18 @@ export const sceneErrorDescriptor = (error: SceneError, engines?: readonly Scene
 export const useScene = (code: string | undefined): { answer?: SceneAnswer, retry: () => void } => {
   const [answered, setAnswered] = useState<{ code: string, answer: SceneAnswer }>()
   const [tries, setTries] = useState(0)
+  const file = useSyncExternalStore(watchPictures, () => code ? readPicture(code) : undefined)
   const currentSite = site
   const liveAction = currentSite === 'movie' || currentSite === 'series'
   useEffect(() => {
     if (!code) return
     let current = true
     if (liveAction) {
-      const file = readPicture(code)
       if (!file) {
         setAnswered({ code, answer: { error: 'reupload', engines: ['saucenao'] } })
         return
       }
+      setAnswered(undefined)
       void searchSauceNao(file, currentSite)
         .catch((): SceneAnswer => ({ error: 'busy' }))
         .then(answer => {
@@ -83,7 +85,6 @@ export const useScene = (code: string | undefined): { answer?: SceneAnswer, retr
       return () => { current = false }
     }
 
-    const file = readPicture(code)
     const tracePromise = searchScene(code).catch((): SceneAnswer => ({ error: 'busy' }))
     if (!file) {
       void tracePromise.then(answer => {
@@ -133,7 +134,7 @@ export const useScene = (code: string | undefined): { answer?: SceneAnswer, retr
     void tracePromise.then(answer => { traceDone = answer; publish() })
     void saucePromise.then(answer => { sauceDone = answer; publish() })
     return () => { current = false }
-  }, [code, currentSite, liveAction, tries])
+  }, [code, currentSite, liveAction, tries, file])
   return {
     answer: answered?.code === code ? answered?.answer : undefined,
     retry: () => { setAnswered(undefined); setTries(count => count + 1) },
