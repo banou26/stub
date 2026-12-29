@@ -165,7 +165,7 @@ test its connection and make it discoverable under **Settings > Sources > Browse
 The [guide source](docs/src/content/docs/plugins.md) doubles as a tested example.
 
 ```sh
-npm install -D https://stub.fkn.app/sdk/stub-plugin-sdk-1.tgz
+npm install -D https://stub.fkn.app/sdk/stub-plugin-sdk-2.tgz
 ```
 
 The standalone SDK includes the [source contract](src/plugin-sdk.ts) at `@banou/stub/plugin`

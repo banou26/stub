@@ -167,6 +167,18 @@ test('a release the viewer left while the document took its values is not played
   expect(played).toEqual(['extsrc:2'])
 })
 
+test('a source with only play can switch files and decline one without a playback link', async () => {
+  const play = vi.fn(async ({ uri }: { uri: string }) => uri !== 'extsrc:2')
+  fkn.source = { play }
+  const { next } = await shown(1)
+  await next(2)
+  await next(3)
+  expect(fkn.mounts).toBe(1)
+  expect(play.mock.calls.map(([item]) => item.uri)).toEqual(['extsrc:1', 'extsrc:2', 'extsrc:3'])
+  expect(props.onUnplayable).toHaveBeenCalledTimes(1)
+  expect(props.onPlayback).not.toHaveBeenCalled()
+})
+
 test('one document of the package plays each release of its source in turn, and goes with the player', async () => {
   const { played } = playing()
   const { next } = await shown(1)
@@ -361,6 +373,37 @@ test('updates episodeNavigation and externalSubtitles without restarting playbac
   expect(played).toEqual(['extsrc:1'])
   expect(applyEpisodeNavigation).toHaveBeenLastCalledWith({ previous: 'E1', next: false })
   expect(applyExternalSubtitles).toHaveBeenLastCalledWith(subs2.tracks)
+})
+
+test('a reused frame clears its old tracks before play and ignores late replies and pending selections', async () => {
+  const { source } = playing()
+  const old = Promise.withResolvers<string>()
+  const tracks = [{ id: 'shared', language: 'en', label: 'English', format: 'srt' }]
+  const applyExternalSubtitles = vi.fn(async (_tracks: unknown[]) => {})
+  const onSubtitleLoadRequest = vi.fn(async (_load: (id: string) => void) => {})
+  const provideExternalSubtitle = vi.fn(async () => {})
+  const selectExternalSubtitle = vi.fn(async () => {})
+  Object.assign(source, { applyExternalSubtitles, onSubtitleLoadRequest, provideExternalSubtitle, selectExternalSubtitle })
+  const { host } = await shown(1, {
+    externalSubtitles: { tracks, load: () => old.promise },
+    externalSubtitleSelection: { id: 'pending', seq: 1 },
+  })
+  const oldLoad = onSubtitleLoadRequest.mock.calls[0]![0]
+  oldLoad('shared')
+  await Promise.resolve()
+  const load = vi.fn(async () => 'second episode')
+  act(() => { render(player(2, { externalSubtitles: { tracks: [...tracks, { ...tracks[0], id: 'pending' }], load } }), host) })
+  old.resolve('first episode')
+  await settle()
+  expect(fkn.mounts).toBe(1)
+  expect(applyExternalSubtitles.mock.calls[1]?.[0]).toEqual([])
+  expect(applyExternalSubtitles.mock.invocationCallOrder[1]).toBeLessThan(source.play.mock.invocationCallOrder[1]!)
+  expect(selectExternalSubtitle).not.toHaveBeenCalled()
+  oldLoad('shared')
+  onSubtitleLoadRequest.mock.calls.at(-1)![0]('shared')
+  await settle()
+  expect(load).toHaveBeenCalledExactlyOnceWith('shared')
+  expect(provideExternalSubtitle).toHaveBeenCalledExactlyOnceWith('shared', 'second episode')
 })
 
 test('forwards browseSubtitles and triggers selectExternalSubtitle once per seq without restarting playback', async () => {

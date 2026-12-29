@@ -7,10 +7,10 @@ A source plugin answers catalogue requests from Stub. This example adds a film c
 
 ## Install the SDK
 
-Use Node.js 24 or later. In an existing plugin, install the [standalone SDK](https://stub.fkn.app/sdk/stub-plugin-sdk-1.tgz) as a development dependency.
+Use Node.js 24 or later. In an existing plugin, install the [standalone SDK](https://stub.fkn.app/sdk/stub-plugin-sdk-2.tgz) as a development dependency.
 
 ```sh
-npm install -D https://stub.fkn.app/sdk/stub-plugin-sdk-1.tgz
+npm install -D https://stub.fkn.app/sdk/stub-plugin-sdk-2.tgz
 ```
 
 The archive provides `@banou/stub/plugin` for the connection contract and `@banou/stub/plugin-utils` for title matching. It has no dependencies or install scripts. Commit `package-lock.json` so `npm ci` verifies the same bytes. Each new SDK gets a new URL.
@@ -36,7 +36,7 @@ For a new project, start with this `package.json` in an empty directory. Replace
 Install the SDK and the tools that compile and bundle the browser entry.
 
 ```sh
-npm install -D https://stub.fkn.app/sdk/stub-plugin-sdk-1.tgz @fkn/lib@^0.9.119 typescript esbuild
+npm install -D https://stub.fkn.app/sdk/stub-plugin-sdk-2.tgz @fkn/lib@^0.9.119 typescript esbuild
 ```
 
 ## Match and return a title
@@ -160,3 +160,11 @@ To try the build before publishing, put `index.html` and the `dist/` directory s
 3. To make the plugin discoverable, [publish the built package](https://docs.fkn.dev/recipes/build-a-package/) publicly on npm with all three keywords from the manifest. Stub asks FKN for plugins with ID `stub` when someone chooses **Browse sources**. Registry indexing can take time. You can add a published package immediately by its address, such as `npm:@your-scope/voyage`.
 
 If the package appears but fails to connect, check that `main` exists in the archive, the module registers `onConnect`, and the protocol matches. If Stub rejects a source, check for an invalid origin or a collision with an installed source. A package can return `{ sources: [...] }` to serve several distinct origins on one connection.
+
+## Play several episodes in one frame
+
+Stub keeps your frame mounted and calls `play` for each new release. Return `false` if you cannot play an item. Treat `languages` and `anime` as starting hints. The viewer's saved choices take precedence.
+
+If you provide `onPlayback`, replace the previous listener and report the current file only. Use `picked` and `autoplayNext` for choices the viewer made. When a sleep timer should stop playback at the end of this episode, include `stopAtEnd: true` on each report with `ended: true`, including the final pause. Stub keeps **Next episode** available and skips the countdown. Omit the flag for normal playback. Older sources can keep using `stub-source@1` unchanged.
+
+An empty list sent to `applyExternalSubtitles` clears the previous tracks. Discard pending loads when changing files, even if the next file uses the same track IDs.

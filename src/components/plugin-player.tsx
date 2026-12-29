@@ -132,7 +132,6 @@ export const PluginPlayer = ({ pluginUri, release, categories, onUnplayable, onP
     onStep: episodeNavigation?.onStep,
     onSourceSwitch: sourceSwitch?.onRequest,
     onBrowseSubtitles: browseSubtitles?.onRequest,
-    loadSubtitle: externalSubtitles?.load,
   })
   callbacks.current = {
     onUnplayable,
@@ -140,7 +139,6 @@ export const PluginPlayer = ({ pluginUri, release, categories, onUnplayable, onP
     onStep: episodeNavigation?.onStep,
     onSourceSwitch: sourceSwitch?.onRequest,
     onBrowseSubtitles: browseSubtitles?.onRequest,
-    loadSubtitle: externalSubtitles?.load,
   }
   const mounted = useRef<ReturnType<typeof mountPluginSource<PluginPayload>>>(undefined)
   // Sample at play time, including after a delayed mount. A metadata update alone must not restart a video.
@@ -263,30 +261,31 @@ export const PluginPlayer = ({ pluginUri, release, categories, onUnplayable, onP
   }, [currentSource, hasBrowseSubtitles, browseSubtitlesTitle])
 
   const tracks = externalSubtitles?.tracks ?? NO_SUBTITLES
+  const load = externalSubtitles?.load
   const lastSelectSeqRef = useRef<number | undefined>(undefined)
-  const pendingSelectIdRef = useRef<string | null>(null)
   const selectId = externalSubtitleSelection?.id
   const selectSeq = externalSubtitleSelection?.seq
-  if (selectId !== undefined && selectSeq !== undefined && lastSelectSeqRef.current !== selectSeq) {
-    lastSelectSeqRef.current = selectSeq
-    pendingSelectIdRef.current = selectId
-  }
 
-  useEffect(() => {
+  // A source can reuse its player and keep the last list across play calls.
+  // Clear it before the next play, without clearing it between updates of the same list.
+  useLayoutEffect(() => () => {
+    void currentSource?.applyExternalSubtitles?.(NO_SUBTITLES).catch(() => {})
+  }, [currentSource])
+
+  useLayoutEffect(() => {
     if (!currentSource) return
     return servePluginExternalSubtitles(
       currentSource,
       tracks,
-      trackId => callbacks.current.loadSubtitle?.(trackId) ?? Promise.reject(new Error('No subtitle loader')),
+      trackId => load?.(trackId) ?? Promise.reject(new Error('No subtitle loader')),
     )
-  }, [currentSource, tracks])
+  }, [currentSource, tracks, load])
 
-  useEffect(() => {
-    if (!currentSource || !pendingSelectIdRef.current) return
-    const targetId = pendingSelectIdRef.current
-    if (!tracks.some(track => track.id === targetId)) return
-    pendingSelectIdRef.current = null
-    void currentSource.selectExternalSubtitle?.(targetId)?.catch(() => {})
+  useLayoutEffect(() => {
+    if (!currentSource || !selectId || selectSeq === undefined || lastSelectSeqRef.current === selectSeq) return
+    if (!tracks.some(track => track.id === selectId)) return
+    lastSelectSeqRef.current = selectSeq
+    void currentSource.selectExternalSubtitle?.(selectId)?.catch(() => {})
   }, [currentSource, tracks, selectId, selectSeq])
 
   // Preact defers passive cleanup until after the iframe has left the document.

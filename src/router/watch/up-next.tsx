@@ -180,10 +180,15 @@ const UpNext = ({ link, next, chapters, stage, episode, release, onAdvance }: {
       const duration = link.duration?.()
       skipOffer.hear(offeredOn(link, marks.current, duration), timed ? { ...state, time: nowTime, at: Date.now() } : state, duration)
       if (link.ended?.()) {
-        if (!played) return
+        const stop = link.stopAtEnd?.()
+        if (!played) {
+          // The final pause can start a countdown before the ended event reports the sleep timer.
+          if (stop) setShown(previous => previous === 'counting' ? 'offered' : previous)
+          return
+        }
         played = false
         void leaveFrameFullscreen()
-        setShown(readAutoplay() ? 'counting' : 'offered')
+        setShown(!stop && readAutoplay() ? 'counting' : 'offered')
         return
       }
       played ||= !paused

@@ -403,6 +403,7 @@ describe('the published file list', () => {
       'build/_headers',
       'build/docs/plugins/index.html',
       'build/sdk/stub-plugin-sdk-1.tgz',
+      'build/sdk/stub-plugin-sdk-2.tgz',
       'build/assets/main-BvIGtXtY.js',
       'build/assets/de-CKTRf7mS.js',
       'build/assets/es-419-BuWA9Mss.js',

@@ -6,16 +6,18 @@ import { join, resolve } from 'node:path'
 import { marked } from 'marked'
 import { expect, test } from 'vite-plus/test'
 
-const archive = resolve('public/sdk/stub-plugin-sdk-1.tgz')
-const integrity = 'sha512-Td7Wg72Wenv7K+BLflBfW7ZOx4jLlYw9C+0avltROj+e+vXABCx93BptGa5NEZOzeqSYI6iKhJEp2UVJYx8vgw=='
+const archive = resolve('public/sdk/stub-plugin-sdk-2.tgz')
+const integrity = 'sha512-RWkl8HhKBv/EgilIjv1uWYDcrsM66TTuD4HyJHAc7D/RTaIXkHw/eIkpBJ0CeaFi/czKbW/e+7rHTdMtvWoscw=='
 
 test('published SDK downloads keep the exact bytes pinned by npm lockfiles', () => {
-  expect('sha512-' + createHash('sha512').update(readFileSync(archive)).digest('base64')).toBe(integrity)
+  const digest = (file: string) => 'sha512-' + createHash('sha512').update(readFileSync(file)).digest('base64')
+  expect(digest('public/sdk/stub-plugin-sdk-1.tgz')).toBe('sha512-Td7Wg72Wenv7K+BLflBfW7ZOx4jLlYw9C+0avltROj+e+vXABCx93BptGa5NEZOzeqSYI6iKhJEp2UVJYx8vgw==')
+  expect(digest(archive)).toBe(integrity)
 })
 
 test('the guide works with only the SDK installed and connects through the public package API', () => {
   const guide = readFileSync('docs/src/content/docs/plugins.md', 'utf8')
-  expect(guide).toContain('https://stub.fkn.app/sdk/stub-plugin-sdk-1.tgz')
+  expect(guide).toContain('https://stub.fkn.app/sdk/stub-plugin-sdk-2.tgz')
   const snippets = new Map(marked.lexer(guide).flatMap(token =>
     token.type === 'code' && token.lang ? [[token.lang, token.text] as const] : []))
   const cwd = mkdtempSync(join(tmpdir(), 'stub-consumer-'))
@@ -32,14 +34,22 @@ test('the guide works with only the SDK installed and connects through the publi
     run('npm', ['install', '-D', '--offline', '--ignore-scripts', '--no-audit', '--no-fund', archive])
     const { packages } = JSON.parse(readFileSync(join(cwd, 'package-lock.json'), 'utf8'))
     expect(Object.keys(packages)).toEqual(['', 'node_modules/@banou/stub'])
-    expect(packages['node_modules/@banou/stub']).toMatchObject({ version: '0.0.0-sdk.1', dev: true, integrity })
+    expect(packages['node_modules/@banou/stub']).toMatchObject({ version: '0.0.0-sdk.2', dev: true, integrity })
     const installed = join(cwd, 'node_modules/@banou/stub')
     expect(readdirSync(installed).sort()).toEqual(['LICENSE', 'build', 'package.json'])
     expect(readdirSync(join(installed, 'build')).sort()).toEqual(['plugin-utils.d.ts', 'plugin-utils.js', 'plugin.d.ts', 'plugin.js'])
     expect(JSON.parse(readFileSync(join(installed, 'package.json'), 'utf8'))).not.toHaveProperty('scripts')
     // Check the declarations without the app's types. An untyped import would accept both invalid calls.
     writeFileSync(join(cwd, 'types.ts'), `
+      import type { StubSource } from '@banou/stub/plugin'
       import { titleMatcher } from '@banou/stub/plugin-utils'
+      const report: NonNullable<StubSource['onPlayback']> = async listener => {
+        const state = { paused: true, time: 90, rate: 1, at: Date.now(), ended: true }
+        listener(state)
+        listener({ ...state, stopAtEnd: true })
+        // @ts-expect-error a timer mode is not a stop request
+        listener({ ...state, stopAtEnd: 'episode' })
+      }
       const match: (name: string) => boolean = titleMatcher(['Star Voyage'] as const)
       // @ts-expect-error aliases are strings
       titleMatcher([123])

@@ -1,5 +1,5 @@
 import type { MediaChapter, RemoteExternalSubtitleTrack } from '@banou/media-player'
-import type { TrackPick } from '../plugin-api'
+import type { PlaybackReport } from '../plugin-api'
 import type { PlaybackLink } from './bridge'
 import type { Follow, LocalPlayback, PlaybackCorrection } from './playback'
 import type { PlaybackState } from './protocol'
@@ -55,12 +55,9 @@ const keepPicked = (picked: unknown) => {
  */
 export const BUFFER_WAIT_MS = 1_000
 
-/** What a source package's player reports. See plugin-api.ts. */
-type PlayerReport = PlaybackState & { ended?: boolean, duration?: number, chapters?: MediaChapter[], endingOffered?: boolean, picked?: TrackPick, autoplayNext?: boolean, seeking?: boolean, readyState?: number }
-
 /** The optional methods a source package may serve beside `play`. See plugin-api.ts. */
 export type PlaybackSource = {
-  onPlayback?: (listener: (state: PlayerReport) => void) => Promise<void>
+  onPlayback?: (listener: (state: PlaybackReport) => void) => Promise<void>
   applyPlayback?: (state: PlaybackState & { exact?: PlaybackCorrection }) => Promise<void>
   buffer?: () => Promise<unknown>
   onFullscreenRequest?: (listener: () => void) => Promise<void>
@@ -109,6 +106,7 @@ export const pluginPlaybackLink = (source: PlaybackSource, frame?: HTMLIFrameEle
   const listeners = new Set<(state: PlaybackState) => void>()
   let disposed = false
   let ended = false
+  let stopAtEnd = false
   let duration: number | undefined
   let chapters: MediaChapter[] | undefined
   let endingOffered = true
@@ -120,11 +118,12 @@ export const pluginPlaybackLink = (source: PlaybackSource, frame?: HTMLIFrameEle
   let caughtUp: ReturnType<typeof setTimeout> | undefined
   // vetted: the package is another origin's code, and what it says goes into the host's snapshot and
   // out to every follower, where the decoder would drop it anyway; better to drop it here, once
-  const ear = (report: PlayerReport) => {
+  const ear = (report: PlaybackReport) => {
     if (disposed || !isPlaybackState(report)) return
     keepPicked(report.picked)
     if (typeof report.autoplayNext === 'boolean') setAutoplay(report.autoplayNext)
     ended = report.ended === true
+    stopAtEnd = ended && report.stopAtEnd === true
     duration = lengthOf(report.duration)
     chapters = chaptersOf(report.chapters)
     endingOffered = report.endingOffered !== false
@@ -151,7 +150,7 @@ export const pluginPlaybackLink = (source: PlaybackSource, frame?: HTMLIFrameEle
     // `measured` is not forwarded: the package's contract takes a state and nothing else, and it does
     // not need to be told. What reaches it here already carries a local `at` (party-playback.tsx
     // converts before applying), so the package's own cap on a report's age never binds.
-    apply: state => { applyPlayback(state).catch(() => {}) },
+    apply: state => { if (!disposed) applyPlayback(state).catch(() => {}) },
     seek: time => { if (!disposed && last) tell({ paused: last.paused, time, rate: last.rate, at: Date.now() }, { seek: time }) },
     play: () => { if (!disposed && last && last.paused) tell({ ...last, paused: false, at: Date.now() }, { play: true }) },
     follow: (wanted, atOnce) => {
@@ -173,8 +172,14 @@ export const pluginPlaybackLink = (source: PlaybackSource, frame?: HTMLIFrameEle
     // player on every registration, and the player answers a greeting with a report. A party that
     // starts against a paused player would otherwise have nothing to tell a joiner until the host
     // touched the controls.
-    onReport: listener => { listeners.add(listener); listen(); return () => { listeners.delete(listener) } },
+    onReport: listener => {
+      if (disposed) return () => {}
+      listeners.add(listener)
+      listen()
+      return () => { listeners.delete(listener) }
+    },
     ended: () => ended,
+    stopAtEnd: () => stopAtEnd,
     duration: () => duration,
     chapters: () => chapters,
     ...(focus || frame) ? {

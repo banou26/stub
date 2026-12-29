@@ -37,7 +37,7 @@ test.beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), 'stub-watch-stage-'))
   const swaps: Record<string, string> = {
     [join(ROOT, 'src', 'worker')]: join(ROOT, 'tests', 'watch-stage-worker.ts'),
-    [join(ROOT, 'src', 'plugins')]: join(ROOT, 'tests', 'fake-plugins.ts'),
+    [join(ROOT, 'src', 'plugins')]: join(ROOT, 'tests', 'subtitle-browser-plugins.ts'),
     [join(ROOT, 'src', 'sources', 'crunchyroll', 'relay-check')]: join(ROOT, 'tests', 'watch-stage-crunchyroll.ts'),
     [join(ROOT, 'src', 'utils', 'fetch')]: join(ROOT, 'tests', 'watch-stage-relay.ts'),
   }
@@ -68,6 +68,7 @@ test.beforeAll(async () => {
           embed: join(ROOT, 'tests', 'watch-stage-player.tsx'),
           plugin: join(ROOT, 'tests', 'watch-stage-plugin.ts'),
           player: join(ROOT, 'tests', 'watch-stage-nested-player.ts'),
+          widget: join(ROOT, 'tests', 'watch-stage-widget.ts'),
         },
         output: { entryFileNames: '[name].js' },
       },
@@ -79,7 +80,7 @@ test.afterAll(() => {
   if (dir) rmSync(dir, { recursive: true, force: true })
 })
 
-const serve = async (page: Page) => {
+const serve = async (page: Page, plugins = [STAGE_PLUGIN]) => {
   await page.route('**/*', route => route.abort())
   await page.route(`${ORIGIN}/**`, route => {
     const { pathname } = new URL(route.request().url())
@@ -101,9 +102,9 @@ const serve = async (page: Page) => {
     })
   }
   // the plugin's package added on this device
-  await page.addInitScript(([origin, uri]) => {
-    if (location.origin === origin) localStorage.setItem('stub-enabled-plugins', JSON.stringify([uri]))
-  }, [ORIGIN, STAGE_PLUGIN])
+  await page.addInitScript(({ origin, plugins }) => {
+    if (location.origin === origin) localStorage.setItem('stub-enabled-plugins', JSON.stringify(plugins))
+  }, { origin: ORIGIN, plugins })
 }
 
 for (const [width, outcome] of [[320, 'dismissed'], [1280, 'passed']] as const) {
@@ -278,6 +279,34 @@ const prepared = async (page: Page) => await pluginFrame(page)?.evaluate(() => (
 // what the player tells the package, as its own document would
 const playerSays = (page: Page, type: string) => pluginPlayer(page)!.evaluate(([type, origin]) => { parent.postMessage({ type }, origin!) }, [type, PLUGIN_ORIGIN])
 const NEXT_RELEASE = { uri: `${PLUGIN_SOURCE_ORIGIN}:2`, url: 'plugin-stream://stage2' }
+
+test('a nested widget can load a subtitle and stop autoplay for just one episode in fullscreen', async ({ page }) => {
+  await serve(page, [STAGE_PLUGIN, 'npm:@spec/subtitles-only'])
+  await page.route(`${PLAYER_ORIGIN}/player.html`, route => route.fulfill({ contentType: 'text/html', body: framePage('widget.js') }))
+  await page.route('https://widget.test/**', route => {
+    const path = new URL(route.request().url()).pathname
+    return path === '/' ? route.fulfill({ contentType: 'text/html', body: framePage('widget.js') }) : route.fulfill({ path: join(dir, path) })
+  })
+  await page.goto(ORIGIN + pluginWatchPath(1))
+  const widget = page.frameLocator('.stage iframe').frameLocator('iframe').frameLocator('iframe')
+  await widget.getByText('Fullscreen').click()
+  await expect.poll(() => fullscreenElement(page)).toBe('stage')
+  await widget.getByText('English').click()
+  await expect(widget.locator('output')).toContainText('Plugin subtitle line')
+  const source = pluginFrame(page)
+  await widget.getByText('Play').click()
+  await widget.getByText('Stop after episode').click()
+  await expect(widget.locator('output')).toHaveText('Ended')
+  await expect(page.locator('.up-next.offered')).toBeVisible()
+  await page.locator('.up-next').click()
+  await expect(page).toHaveURL(ORIGIN + pluginWatchPath(2))
+  await expect(widget.locator('output')).toBeEmpty()
+  expect(pluginFrame(page)).toBe(source)
+  expect(await fullscreenElement(page)).toBe('stage')
+  await widget.getByText('Play').click()
+  await widget.getByText('End normally').click()
+  await expect(page.locator('.up-next.counting')).toBeVisible()
+})
 
 test('Discord activity links join the host from a second tab and follow the playing episode', async ({ context, page }) => {
   test.setTimeout(60_000)

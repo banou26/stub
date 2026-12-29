@@ -43,6 +43,8 @@ export type PlaybackLink = {
   onReport: (listener: (state: PlaybackState) => void) => () => void
   /** Whether the player reached the end, where the browser pauses it on its own: that pause is nobody's. */
   ended?: () => boolean
+  /** A one-episode stop requested by the player, independent of the viewer's autoplay preference. */
+  stopAtEnd?: () => boolean
   /** The media's length in seconds, 0 before it is known, undefined for a source plugin's player that does not say. */
   duration?: () => number | undefined
   /** Where the player is and what it has loaded, as of the call; absent for a source plugin's player that does not say. Never rejects or hangs. */

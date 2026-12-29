@@ -15,6 +15,5 @@ export const remoteCheck = async (origin: string) => origin === PLUGIN_SOURCE_OR
 export const finishSourceCheck = async (origin: string, id: number, outcome: string, backend?: string) => {
   sessionStorage.setItem('stage.outcome', JSON.stringify([origin, id, outcome, backend]))
 }
-export const findRemoteSubtitles = async () => []
-export const loadRemoteSubtitle = async () => ''
+export { findRemoteSubtitles, loadRemoteSubtitle } from './subtitle-browser-worker'
 export const selectRemoteSubtitle = async () => []

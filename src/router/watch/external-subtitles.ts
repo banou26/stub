@@ -54,9 +54,16 @@ export function useExternalSubtitles(options: {
   const { enabled, mediaUri = '', episodeUri = '', media, episode, selected, film, locale } = options
   const [resolvedImdbId, setResolvedImdbId] = useState<string>()
   const [resolvedForKey, setResolvedForKey] = useState('')
-  const [pluginCandidates, setPluginCandidates] = useState<SubtitleCandidate[]>([])
-  const [picked, setPicked] = useState<SubtitleCandidate[]>([])
-  const [selectRequest, setSelectRequest] = useState<ExternalSubtitleSelection>()
+  // Check on render, before the player can ask for a reused track id. Picks belong to the
+  // episode, while automatic matches and a plugin's track ids belong to a particular release.
+  const episodeKey = `${mediaUri}\0${episodeUri}`
+  const releaseKey = `${episodeKey}\0${selected?.uri ?? ''}\0${selected?.url ?? ''}`
+  const files = useMemo(() => new Map<string, Promise<string>>(), [episodeKey])
+  const loads = useMemo(() => new Map<string, Promise<string>>(), [releaseKey])
+  const [found, setFound] = useState<{ releaseKey: string, tracks: SubtitleCandidate[] }>()
+  const [picks, setPicks] = useState<{ episodeKey: string, tracks: SubtitleCandidate[], request: ExternalSubtitleSelection }>()
+  const pluginCandidates = found?.releaseKey === releaseKey ? found.tracks : undefined
+  const picked = picks?.episodeKey === episodeKey ? picks : undefined
   const seqRef = useRef(0)
   const episodeSeqRef = useRef(0)
 
@@ -120,17 +127,12 @@ export function useExternalSubtitles(options: {
     locale,
   ])
 
-  const loadCacheRef = useRef(new Map<string, Promise<string>>())
-
   useEffect(() => {
-    seqRef.current += 1
     episodeSeqRef.current += 1
-    setPicked(prev => prev.length ? [] : prev)
-    setSelectRequest(prev => prev ? undefined : prev)
+    setPicks(undefined)
     setResolvedImdbId(undefined)
     setResolvedForKey('')
-    loadCacheRef.current.clear()
-  }, [episodeUri])
+  }, [episodeKey])
 
   useEffect(() => {
     if (!imdbResolveKey || !aniProvider || !aniId) return
@@ -149,7 +151,7 @@ export function useExternalSubtitles(options: {
 
   useEffect(() => {
     if (!enabled || !searchablePluginOriginsKey || imdbPending) {
-      setPluginCandidates(prev => prev.length ? [] : prev)
+      setFound(undefined)
       return
     }
     let active = true
@@ -160,16 +162,17 @@ export function useExternalSubtitles(options: {
     void findRemoteSubtitles(context)
       .then(tracks => {
         if (!active) return
-        setPluginCandidates(capPluginSubtitles(tracks, normalizedPreferred))
+        setFound({ releaseKey, tracks: capPluginSubtitles(tracks, normalizedPreferred) })
       })
       .catch(() => {
         if (!active) return
-        setPluginCandidates([])
+        setFound(undefined)
       })
 
     return () => { active = false }
   }, [
     enabled,
+    releaseKey,
     searchablePluginOriginsKey,
     context,
     preferredKey,
@@ -178,8 +181,8 @@ export function useExternalSubtitles(options: {
 
   const bundle = useMemo<ExternalSubtitleBundle | undefined>(() => {
     const merged = new Map<string, SubtitleCandidate>()
-    for (const candidate of pluginCandidates) merged.set(candidate.id, candidate)
-    for (const candidate of picked) merged.set(candidate.id, candidate)
+    for (const candidate of pluginCandidates ?? []) merged.set(candidate.id, candidate)
+    for (const candidate of picked?.tracks ?? []) merged.set(candidate.id, candidate)
     if (merged.size === 0) return undefined
 
     const normalizedPreferred = (preferredKey ? preferredKey.split(',') : [])
@@ -195,32 +198,38 @@ export function useExternalSubtitles(options: {
       tracks: toRemoteExternalTracks(allCandidates),
       candidates: allCandidates,
       load: (trackId: string) => {
-        const existing = loadCacheRef.current.get(trackId)
-        if (existing) return existing
         const candidate = byId.get(trackId)
         if (!candidate) return Promise.reject(new Error(`Unknown external subtitle track: ${trackId}`))
+        if (candidate.content !== undefined) return Promise.resolve(candidate.content)
+        // Two players for one episode can request the same file. Its language determines decoding.
+        const url = !candidate.hasLoader && candidate.url
+        const cache = url ? files : loads
+        const key = url ? `${candidate.language}\0${url}` : trackId
+        const existing = cache.get(key)
+        if (existing) return existing
         const pending = loadSubtitleCandidate(candidate, {
           fetch: viewerFetch,
           loadPluginSubtitle: (origin, remoteTrackId) => loadRemoteSubtitle(origin, remoteTrackId),
         }).catch(err => {
-          loadCacheRef.current.delete(trackId)
+          cache.delete(key)
           throw err
         })
-        loadCacheRef.current.set(trackId, pending)
+        cache.set(key, pending)
         return pending
       },
     }
-  }, [pluginCandidates, picked, preferredKey])
+  }, [pluginCandidates, picked, preferredKey, files, loads])
 
   const pickSubtitles = useCallback((candidates: readonly SubtitleCandidate[]) => {
     if (!candidates.length) return
-    setPicked(prev => {
-      const nextMap = new Map(prev.map(entry => [entry.id, entry]))
+    const request = { id: candidates[0]!.id, seq: ++seqRef.current }
+    setPicks(prev => {
+      const previous = prev?.episodeKey === episodeKey ? prev.tracks : []
+      const nextMap = new Map(previous.map(entry => [entry.id, entry]))
       for (const candidate of candidates) nextMap.set(candidate.id, candidate)
-      return [...nextMap.values()]
+      return { episodeKey, tracks: [...nextMap.values()], request }
     })
-    setSelectRequest({ id: candidates[0]!.id, seq: ++seqRef.current })
-  }, [])
+  }, [episodeKey])
 
   const pickSubtitle = useCallback((candidate: SubtitleCandidate) => {
     pickSubtitles([candidate])
@@ -250,7 +259,7 @@ export function useExternalSubtitles(options: {
     canBrowse,
     bundle,
     context,
-    selectRequest,
+    selectRequest: picked?.request,
     pickSubtitle,
     pickSubtitles,
     search,

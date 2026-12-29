@@ -9,7 +9,7 @@ import { gunzipSync } from 'node:zlib'
 import { buildPluginSdk } from './build-plugin-sdk.mjs'
 
 // Each URL stays pinned to its first archive. Bump this number and keep earlier downloads.
-const revision = 1
+const revision = 2
 const root = resolve(import.meta.dirname, '..')
 const target = join(root, 'public', 'sdk', `stub-plugin-sdk-${revision}.tgz`)
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))

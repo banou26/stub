@@ -49,6 +49,20 @@ export type TrackPick = {
   alwaysSubtitles?: boolean
 }
 
+/** A framed player's snapshot. Only the viewer's explicit choices belong in `picked` and `autoplayNext`. */
+export type PlaybackReport = PlaybackState & {
+  ended?: boolean
+  /** With `ended`, leave the next episode to the viewer without changing autoplay. Include it on the final pause too. */
+  stopAtEnd?: boolean
+  duration?: number
+  chapters?: MediaChapter[]
+  endingOffered?: boolean
+  picked?: TrackPick
+  autoplayNext?: boolean
+  seeking?: boolean
+  readyState?: number
+}
+
 /** What playing a source's entries needs: nothing, an account with the source's site, or a paid plan there. */
 export type SourceAccess = 'none' | 'account' | 'paid'
 
@@ -241,16 +255,7 @@ export type StubSource<TResolvers = Record<string, unknown>> = {
    */
   play?: (item: { uri: string, url?: string, languages?: ViewerLanguages, anime?: boolean }) => Promise<boolean>
   /** Report playback transitions and heartbeats from a framed source player. */
-  onPlayback?: (listener: (state: PlaybackState & {
-    ended?: boolean
-    duration?: number
-    chapters?: MediaChapter[]
-    endingOffered?: boolean
-    picked?: TrackPick
-    autoplayNext?: boolean
-    seeking?: boolean
-    readyState?: number
-  }) => void) => Promise<void>
+  onPlayback?: (listener: (state: PlaybackReport) => void) => Promise<void>
   /** Synchronize a framed source player to `state`. */
   applyPlayback?: (state: PlaybackState & { exact?: PlaybackCorrection }) => Promise<void>
   /** Read buffered ranges and player readiness for watch party sync. */

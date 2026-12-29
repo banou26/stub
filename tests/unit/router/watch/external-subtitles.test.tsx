@@ -3,6 +3,7 @@ import { mount, unmount } from '../../components/dom'
 
 import type { WatchExternalSubtitles } from '../../../../src/router/watch/external-subtitles'
 
+import { render } from 'preact'
 import { act } from 'preact/test-utils'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test'
 
@@ -134,7 +135,6 @@ describe('useExternalSubtitles', () => {
     await vi.waitFor(() => expect(current.selectRequest?.id).toBe('picked:1'))
 
     const prevRelayCalls = mocks.relayFetch.mock.calls.length
-    const { render } = await import('preact')
     act(() => { render(<Harness sourceUri="extsrc:a" />, host) })
     await act(async () => { await Promise.resolve() })
     expect(mocks.directFetch).not.toHaveBeenCalled()
@@ -176,6 +176,41 @@ describe('useExternalSubtitles', () => {
     }))
     expect(mocks.directFetch).not.toHaveBeenCalled()
     expect(mocks.relayFetch).not.toHaveBeenCalled()
+  })
+
+  test.each(['episode', 'release'])('the next %s drops previous search results and pending loads even with the same track id', async change => {
+    mocks.statuses = [{ uri: 'npm:subs', state: 'connected', sources: [{ origin: 'subs', name: 'Subs', hasSubtitles: true }] }]
+    const track = { id: 'shared', language: 'en', label: 'English', format: 'srt' as const, source: 'plugin' as const, sourceName: 'Subs', pluginOrigin: 'subs', remoteTrackId: 'same' }
+    const second = Promise.withResolvers<typeof track[]>()
+    const firstLoad = Promise.withResolvers<string>()
+    mocks.findRemoteSubtitles.mockResolvedValueOnce([track]).mockReturnValueOnce(second.promise)
+    mocks.loadRemoteSubtitle.mockReturnValueOnce(firstLoad.promise).mockResolvedValue('second')
+    let current!: WatchExternalSubtitles
+    const seen: string[] = []
+    const Harness = ({ file }: { file: string }) => {
+      current = useExternalSubtitles({
+        enabled: true, episodeUri: change === 'episode' ? file : 'same', film: false, locale: 'en',
+        selected: { uri: 'video:' + file },
+      })
+      if (file === 'two' && current.bundle?.tracks.some(t => t.id === 'shared')) seen.push(file)
+      return null
+    }
+    const host = mount(<Harness file="one"/>)
+    hosts.push(host)
+    await vi.waitFor(() => expect(current.bundle).toBeDefined())
+    const pending = current.bundle!.load('shared')
+    act(() => { current.pickSubtitle({ ...track, id: 'picked' }) })
+    act(() => { render(<Harness file="two"/>, host) })
+    expect(seen).toEqual([])
+    expect(current.selectRequest?.id).toBe(change === 'episode' ? undefined : 'picked')
+    expect(current.bundle?.tracks.map(t => t.id)).toEqual(change === 'episode' ? undefined : ['picked'])
+    await act(async () => { second.resolve([track]) })
+    await vi.waitFor(() => expect(current.bundle?.tracks.some(t => t.id === 'shared')).toBe(true))
+    expect(await current.bundle!.load('shared')).toBe('second')
+    firstLoad.reject(new Error('previous episode'))
+    await expect(pending).rejects.toThrow()
+    expect(await current.bundle!.load('shared')).toBe('second')
+    expect(mocks.loadRemoteSubtitle).toHaveBeenCalledTimes(2)
   })
 
   test('defers anime plugin auto-search until AniZip resolves imdbId so plugins are queried once, not twice', async () => {
@@ -272,7 +307,6 @@ describe('useExternalSubtitles', () => {
     expect(current.context.imdbId).toBe('tt21209876')
 
     // Switch to a second episode whose AniZip failed during automatic lookup, then trigger search() which resolves IMDb while pickSubtitle increments seqRef.
-    const { render } = await import('preact')
     act(() => { render(<AnimeHarness mediaId="222222" epUri="ag:(anilist:222222-1)" />, host) })
     await vi.waitFor(() => expect(autoLookupCalls).toBe(1))
 

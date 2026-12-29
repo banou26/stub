@@ -24,7 +24,9 @@ let ready = false
 let ear: ((state: object) => void) | undefined
 let fullscreenEar: (() => void) | undefined
 let fullscreen = false
-let state = { paused: true, time: 0, ended: false }
+let state: { paused: boolean, time: number, ended: boolean, stopAtEnd?: boolean } = { paused: true, time: 0, ended: false }
+let loadSubtitle: ((id: string) => void) | undefined
+let tracks: { id: string }[] = []
 let chapters = CHAPTERS
 let endingOffered = true
 const prepared: { uri?: string, url?: string, loaded: boolean, answer: boolean }[] = []
@@ -32,8 +34,8 @@ let refusals = (window as { stagePrepareRefusals?: number }).stagePrepareRefusal
 Object.assign(window, { prepared })
 
 // block bodies throughout: a listener's tail call to postMessage loses its source in WebKit (HOR-1043)
-const report = () => { ear?.({ ...state, rate: 1, at: Date.now(), duration: DURATION, chapters, endingOffered }) }
-const tell = () => { frame?.contentWindow?.postMessage({ fullscreen }, PLAYER_ORIGIN) }
+const report = () => ear?.({ ...state, rate: 1, at: Date.now(), duration: DURATION, chapters, endingOffered })
+const tell = () => { frame?.contentWindow?.postMessage({ fullscreen, tracks }, PLAYER_ORIGIN) }
 
 addEventListener('message', event => {
   if (event.data === 'stage-plugin' && event.ports[0]) {
@@ -41,7 +43,7 @@ addEventListener('message', event => {
     return
   }
   if (event.source !== frame?.contentWindow || event.origin !== PLAYER_ORIGIN) return
-  const { type } = event.data as { type?: string }
+  const { type, id } = event.data as { type?: string, id?: string }
   if (type === 'ready') {
     ready = true
     tell()
@@ -50,9 +52,12 @@ addEventListener('message', event => {
   else if (type === 'play') {
     state = { paused: false, time: 18.5, ended: false }
     report()
-  } else if (type === 'end') {
-    state = { paused: true, time: DURATION, ended: true }
-    report()
+  } else if (type === 'end' || type === 'sleep') {
+    state = { paused: true, time: DURATION, ended: true, stopAtEnd: type === 'sleep' }
+    const told = report()
+    if (type === 'sleep') void Promise.resolve(told).then(() => { frame?.contentWindow?.postMessage({ ended: true }, PLAYER_ORIGIN) })
+  } else if (type === 'load' && id) {
+    loadSubtitle?.(id)
   } else if (type === 'skip-gone') {
     endingOffered = false
     report()
@@ -85,6 +90,11 @@ const api = {
     if (ready) report()
   },
   applyPlayback: async () => {},
+  applyExternalSubtitles: async (list: { id: string }[]) => { tracks = list; tell() },
+  onSubtitleLoadRequest: async (load: (id: string) => void) => { loadSubtitle = load },
+  provideExternalSubtitle: async (id: string, content: string | null) => {
+    frame?.contentWindow?.postMessage({ id, content }, PLAYER_ORIGIN)
+  },
   onFullscreenRequest: async (listener: () => void) => { fullscreenEar = listener },
   applyFullscreen: async (active: boolean) => {
     fullscreen = active

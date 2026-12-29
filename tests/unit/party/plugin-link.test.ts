@@ -159,6 +159,20 @@ describe('pluginPlaybackLink', () => {
     expect(heard).not.toHaveBeenCalled()
   })
 
+  test('a retired link cannot replace the new listener or control the next release', () => {
+    const { source, report, applied } = fakeSource()
+    const old = pluginPlaybackLink(source)!
+    old.dispose()
+    const next = pluginPlaybackLink(source)!
+    const heard = vi.fn()
+    next.onReport(heard)
+    old.onReport(vi.fn())
+    old.apply(STATE)
+    report()
+    expect(heard).toHaveBeenCalledExactlyOnceWith(STATE)
+    expect(applied).toEqual([])
+  })
+
   test('a package that refuses either call does not take the page down', async () => {
     const link = pluginPlaybackLink({
       onPlayback: async () => { throw new Error('gone') },
@@ -689,6 +703,22 @@ describe('the autoplay setting on a package\'s player', () => {
     })
   })
   afterEach(() => { vi.unstubAllGlobals() })
+
+  test('an episode timer affects only that end, never autoplay or the state sent to a party', () => {
+    const { source, report } = fakeSource()
+    const link = pluginPlaybackLink(source)!
+    const heard = vi.fn()
+    link.onReport(heard)
+    const end = { ...STATE, paused: true, ended: true, stopAtEnd: true }
+    report(end)
+    expect(link.stopAtEnd?.()).toBe(true)
+    expect(heard).toHaveBeenCalledExactlyOnceWith({ ...STATE, paused: true })
+    expect(readAutoplay()).toBe(true)
+    for (const next of [STATE, { ...STATE, stopAtEnd: true }, { ...end, stopAtEnd: 'true' }, { ...STATE, ended: true }]) {
+      report(next)
+      expect(link.stopAtEnd?.()).toBe(false)
+    }
+  })
 
   test('a flip the player reports is kept as the setting, and a report without one changes nothing', () => {
     const { source, report } = fakeSource()
