@@ -588,36 +588,32 @@ While its answer for the episode is out, for `ACCOUNT_WAIT_MS` at most, the sour
 Play opens nothing ranked below it, and it is not free, whatever it said for the episode before. The
 page does not wait: the source list's links come from the player lookup, which the ask never holds.
 
-## A check the source's site asks the viewer to pass
+## When a source reports a site check
 
-Two optional fields on a source, additive to `stub-source@1` (`src/plugin-api.ts`), for a site that shows a check
-to a browser it has not seen pass one, such as a source site's Cloudflare check (STUB-314):
+These two optional methods belong to `stub-source@1` in `src/plugin-api.ts`.
 
 ```ts
 check?: () => Promise<{ url: string, passed: string, backend?: 'extension' | 'cloud' } | null>
 checkDone?: (backend?: 'extension' | 'cloud') => Promise<void>
 ```
 
-The watch page calls `check` after an enabled source's search settles. Return `null` when there is
-nothing for the viewer to do. The source should pass the site's check in its own frames, with the
-cloud `attachFrame` or the extension's trusted clicks. When it cannot, Stub shows the source's name
-with an `Extension` badge above the source list and does not open the site in a visible frame on
-the watch page. A check needs a nonempty CSS selector and an HTTP or HTTPS URL on the source's own
-host or a subdomain, with the same scheme and port as `originUrl` and no embedded credentials. The
-worker ignores invalid answers and answers taking over three seconds. Choose a structural selector
-such as `table.results` that appears only after verification. Avoid matching page text or parts of
-URLs and labels.
+The watch page calls `check` after an enabled source's search settles. Return `null` when the
+source has no pending check. Otherwise Stub shows the source name, an **Extension** badge and
+**Close** above the source list. The source manages its own frames. Stub opens no verification
+page and never evaluates the selector.
+
+The worker requires a nonempty `passed` selector and an HTTP or HTTPS URL on the source's own
+host or a subdomain, with the same scheme and port as `originUrl` and no embedded credentials.
+It ignores invalid answers and answers taking over three seconds.
 
 For a search in an [FKN frame](https://docs.fkn.dev/guides/frames/), return the search frame's
-`backend()` as `backend`. When the viewer closes the badge, `checkDone` receives `'extension'` for
-an extension frame while the extension is exposed, and `'cloud'` for the shared cloud session or
-when the extension is unavailable or the backend is omitted. Keep the next search on that session.
-Older versions of Stub call `checkDone()` without a backend. Only the backend name travels between
-the source and Stub.
+`backend()` as `backend`. On **Close**, Stub reports that hint to `checkDone`. If the extension
+is no longer available, an extension hint becomes `'cloud'`. A missing or unrecognized hint
+results in `checkDone()` with no arguments. The badge looks the same in all cases.
 
-- **Close** removes the badge and calls `checkDone` without repeating the search. Use this callback
-  to clear pending state, never as proof that the viewer passed.
-- An already closed source stays closed for the current episode.
+Closing dismisses this source for the current episode without repeating its search. Use
+`checkDone` to clear pending state. A dismissal says nothing about whether the check passed.
+Removing a source or switching accounts can clear a badge without invoking its callback.
 
 ## What a plugin asks the viewer for
 

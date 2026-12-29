@@ -180,7 +180,7 @@ export type CatalogItem = {
   actions?: CatalogAction[]
 }
 
-/** The site's verification page and a structural CSS selector that appears on success, such as a results table. */
+/** A pending site check. Stub validates the URL and requires a nonempty selector. The source handles the page itself. */
 export type SourceCheck = {
   url: string
   passed: string
@@ -296,9 +296,13 @@ export type StubSource<TResolvers = Record<string, unknown>> = {
   selectExternalSubtitle?: (trackId: string) => Promise<void>
   /** Prefetch the upcoming item before playback reaches the next episode. */
   prepare?: (item: { uri: string, url?: string }) => Promise<boolean>
-  /** Request an interactive browser verification check on the source's own host. */
+  /** Report a pending check for an Extension badge after search, or return null. */
   check?: () => Promise<SourceCheck | null>
-  /** Called on completion or dismissal. If the check specified a backend, Stub reports which one it used. */
+  /**
+   * Called on dismissal, without repeating the search. This does not confirm success.
+   * Receives the reported backend, falling back to 'cloud' if the extension is unavailable.
+   * Without a backend hint, Stub calls checkDone() with no arguments.
+   */
   checkDone?: (backend?: SourceCheck['backend']) => Promise<void>
 }
 

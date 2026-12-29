@@ -40,6 +40,9 @@ writeFileSync(join(out, 'index.html'), `<!doctype html>
   nav { display: grid; gap: .6rem; font-size: .92rem }
   article { max-width: 48rem; min-width: 0; overflow-wrap: anywhere }
   article > :first-child { margin-top: 0 }
+  table { width: 100%; border-collapse: collapse; line-height: 1.45 }
+  th, td { text-align: start; vertical-align: top; padding: .6rem .25rem; border-bottom: 1px solid var(--line) }
+  @media (max-width: 30rem) { table { font-size: .875rem } }
   li + li { margin-top: .75em }
   code { font: .9em/1.6 ui-monospace, monospace; background: var(--paper); padding: .12em .3em; border-radius: .25em }
   pre { background: var(--paper); padding: 1.1rem; border: 1px solid var(--line); border-radius: .6rem; overflow-x: auto }

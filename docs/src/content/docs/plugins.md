@@ -7,10 +7,10 @@ A source plugin answers catalogue requests from Stub. This example adds a film c
 
 ## Install the SDK
 
-Use Node.js 24 or later. In an existing plugin, install the [standalone SDK](https://stub.fkn.app/sdk/stub-plugin-sdk-2.tgz) as a development dependency.
+Use Node.js 24 or later. In an existing plugin, install the [standalone SDK](https://stub.fkn.app/sdk/stub-plugin-sdk-3.tgz) as a development dependency.
 
 ```sh
-npm install -D https://stub.fkn.app/sdk/stub-plugin-sdk-2.tgz
+npm install -D https://stub.fkn.app/sdk/stub-plugin-sdk-3.tgz
 ```
 
 The archive provides `@banou/stub/plugin` for the connection contract and `@banou/stub/plugin-utils` for title matching. It has no dependencies or install scripts. Commit `package-lock.json` so `npm ci` verifies the same bytes. Each new SDK gets a new URL.
@@ -36,7 +36,7 @@ For a new project, start with this `package.json` in an empty directory. Replace
 Install the SDK and the tools that compile and bundle the browser entry.
 
 ```sh
-npm install -D https://stub.fkn.app/sdk/stub-plugin-sdk-2.tgz @fkn/lib@^0.9.119 typescript esbuild
+npm install -D https://stub.fkn.app/sdk/stub-plugin-sdk-3.tgz @fkn/lib@^0.9.119 typescript esbuild
 ```
 
 ## Match and return a title
@@ -168,3 +168,17 @@ Stub keeps your frame mounted and calls `play` for each new release. Return `fal
 If you provide `onPlayback`, replace the previous listener and report the current file only. Use `picked` and `autoplayNext` for choices the viewer made. When a sleep timer should stop playback at the end of this episode, include `stopAtEnd: true` on each report with `ended: true`, including the final pause. Stub keeps **Next episode** available and skips the countdown. Omit the flag for normal playback. Older sources can keep using `stub-source@1` unchanged.
 
 An empty list sent to `applyExternalSubtitles` clears the previous tracks. Discard pending loads when changing files, even if the next file uses the same track IDs.
+
+## Handle a site check
+
+After a search settles, Stub calls your optional `check()`. Return `null` if the source has no pending check. Otherwise return the check page's `url` and a nonempty `passed` selector. The URL must use your source's host or a subdomain, with the same scheme and port as `originUrl`. Stub displays the source name, an **Extension** badge and **Close**. Your source handles the check in its own frame.
+
+When the viewer presses **Close**, Stub uses the `backend` hint and the extension's availability to choose the argument to `checkDone`. Without a hint, Stub calls `checkDone()` with no arguments.
+
+| `backend` | Extension available | Extension unavailable |
+| --- | --- | --- |
+| `extension` | `'extension'` | `'cloud'` |
+| `cloud` | `'cloud'` | `'cloud'` |
+| Omitted | No argument | No argument |
+
+Use `checkDone` to clear pending state. Closing the badge dismisses it for this episode without repeating the search. It does not confirm that the check passed.
