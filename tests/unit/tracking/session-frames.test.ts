@@ -171,17 +171,22 @@ const fakeFrame = ({ serve = true, report = 'held' as GotoReport, blank = false,
 const setup = ({ serve = true, connectTimeoutMs = 2_000, callTimeoutMs = 2_000, report = 'held' as GotoReport, blank = false, siteUrl = SITE.url, retryMs = 1_000 } = {}) => {
   const page = fakeFrame({ serve, report, blank, siteUrl })
   const removed: number[] = []
+  const teardown: string[] = []
   let mounted = 0
   const mount = vi.fn(() => {
     const index = ++mounted
-    return { iframe: { index } as unknown as HTMLIFrameElement, remove: () => { removed.push(index) } }
+    return { iframe: { index } as unknown as HTMLIFrameElement, remove: () => { teardown.push('remove'); removed.push(index) } }
   })
   const attach = vi.fn(async (_options: unknown, _onClose?: () => void) => page.attached())
   let keys = 0
   const frames = createSessionFrames<PageApi>([{ ...SITE, url: siteUrl }], {
     attach,
     mount,
-    connect: port => { ports.push(port); return expose<PageApi>({}, { transport: port }) },
+    connect: (port, unregisterSignal) => {
+      ports.push(port)
+      unregisterSignal.addEventListener('abort', () => { teardown.push('unregister') })
+      return expose<PageApi>({}, { transport: port, unregisterSignal })
+    },
     appOrigin: 'https://anime.fkn.app',
     key: () => `key-${++keys}`,
     connectTimeoutMs,
@@ -189,7 +194,7 @@ const setup = ({ serve = true, connectTimeoutMs = 2_000, callTimeoutMs = 2_000, 
     retryMs,
   })
   const ask = (question: string) => frames.use('anilist', api => api.ask(question))
-  return { ...page, frames, attach, mount, removed, ask }
+  return { ...page, frames, attach, mount, removed, teardown, ask }
 }
 
 describe('the session frame', () => {
@@ -201,6 +206,27 @@ describe('the session frame', () => {
     frames.reload('anilist')
     await expect(reading).rejects.toMatchObject({ name: 'AbortError' })
     expect(attach).toHaveBeenCalledOnce()
+    expect(reached).toEqual([])
+  })
+
+  test('a late port handoff cannot start a connection after its frame has gone', async () => {
+    const { frames, postMessage, reached, removed } = setup()
+    const sent = Promise.withResolvers<void>()
+    const held = Promise.withResolvers<void>()
+    postMessage.mockImplementationOnce(async (_message, _origin, [port]) => {
+      port!.close()
+      sent.resolve()
+      await held.promise
+    })
+    const scope = new AbortController()
+    const reading = frames.use('anilist', api => api.ask('old account'), { signal: scope.signal })
+    await sent.promise
+    scope.abort()
+    frames.reload('anilist')
+    held.resolve()
+    await expect(reading).rejects.toMatchObject({ name: 'AbortError' })
+    expect(removed).toEqual([1])
+    expect(ports).toHaveLength(0)
     expect(reached).toEqual([])
   })
 
@@ -363,13 +389,14 @@ describe('the session frame', () => {
   })
 
   test('reload drops the frame and tells the watchers, and the next use attaches a new one', async () => {
-    const { frames, attach, removed, listeners, ask } = setup()
+    const { frames, attach, removed, teardown, listeners, ask } = setup()
     const watcher = vi.fn()
     frames.watch('anilist', watcher)
     await ask('before')
 
     frames.reload('anilist')
     expect(watcher).toHaveBeenCalledTimes(1)
+    expect(teardown).toEqual(['unregister', 'remove'])
     expect(removed).toEqual([1])
     expect(listeners.size, 'the old frame is no longer listened to').toBe(0)
 

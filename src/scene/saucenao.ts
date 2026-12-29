@@ -110,7 +110,7 @@ const getDefaultSearch = () => {
           return attachFrame({ ...options, cookies: attachCookies(backend) })
         },
         mount: () => mountHiddenFrame('SauceNAO'),
-        connect: port => expose<SauceNaoPageApi>({}, { transport: port }),
+        connect: (port, unregisterSignal) => expose<SauceNaoPageApi>({}, { transport: port, unregisterSignal }),
         appOrigin: location.origin,
         key: () => crypto.randomUUID(),
         connectTimeoutMs: 12_000,

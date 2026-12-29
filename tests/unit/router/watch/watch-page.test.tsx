@@ -203,9 +203,9 @@ vi.mock('../../../../src/tracking/fkn-cloud-live', () => ({ unlockTracker: async
 type Report = { paused: boolean, ended?: boolean, time?: number, rate?: number }
 // each player the page attaches, which a test makes report as a person or the browser would; with
 // `greets`, a new listener hears the last report at once, after dispose too, as the real link does
-const bridge = vi.hoisted(() => ({ links: [] as { report: (state: Report) => void, seek: Mock<(time: number) => void>, play: Mock<() => void> }[], greets: false, duration: 1000 }))
+const bridge = vi.hoisted(() => ({ links: [] as { report: (state: Report) => void, seek: Mock<(time: number) => void>, play: Mock<() => void> }[], greets: false, duration: 1000, attachedAtClose: [] as boolean[] }))
 vi.mock('../../../../src/party/bridge', () => ({
-  attachPlaybackBridge: () => {
+  attachPlaybackBridge: (iframe: HTMLIFrameElement) => {
     const listeners = new Set<(state: object) => void>()
     let last = { paused: true, time: 0, rate: 1 }
     let ended = false
@@ -220,7 +220,7 @@ vi.mock('../../../../src/party/bridge', () => ({
       },
       ended: () => ended,
       duration: () => bridge.duration,
-      dispose: () => listeners.clear(),
+      dispose: () => { bridge.attachedAtClose.push(iframe.isConnected); listeners.clear() },
       report: ({ paused, ended: atEnd = false, time = 0, rate = 1 }: Report) => {
         ended = atEnd
         last = { paused, time, rate }
@@ -406,6 +406,7 @@ afterEach(() => {
   relays.heard = []
   languages.heard = []
   bridge.links = []
+  bridge.attachedAtClose = []
   bridge.greets = false
   bridge.duration = 1000
   relay.files = {}
@@ -631,6 +632,8 @@ test('a Prime Video episode plays in stub\'s own player, framed with its deep li
   expect(framed.pathname).toBe('/embed.html')
   expect(framed.searchParams.get('sourceUri')).toBe(PRIME)
   expect(framed.searchParams.get('url')).toBe(PRIME_LINK)
+  unmount(hosts.pop()!)
+  expect(bridge.attachedAtClose).toEqual([true])
 })
 
 test('with no source named, a Prime Video episode is picked at once, on the cloud too', async () => {

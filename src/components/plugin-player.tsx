@@ -1,16 +1,15 @@
 import type { ExternalSubtitleSelection, RemoteExternalSubtitleTrack } from '@banou/media-player'
 import type { RefObject } from 'preact'
 
-import type { MountedPackage } from '@fkn/lib/packages'
-
 import { css } from '@emotion/react'
 import { packages } from '@fkn/lib'
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 
 import type { PlaybackLink } from '../party/bridge'
 
 import { STUB_SOURCE_PROTOCOL, type PluginSettings, type StubSource } from '../plugin-api'
+import { mountPluginSource } from '../plugin-mount'
 import {
   pluginPlaybackLink,
   servePluginAutoplay,
@@ -143,14 +142,14 @@ export const PluginPlayer = ({ pluginUri, release, categories, onUnplayable, onP
     onBrowseSubtitles: browseSubtitles?.onRequest,
     loadSubtitle: externalSubtitles?.load,
   }
-  const mounted = useRef<Promise<MountedPackage<PluginPayload>>>(undefined)
+  const mounted = useRef<ReturnType<typeof mountPluginSource<PluginPayload>>>(undefined)
   // Sample at play time, including after a delayed mount. A metadata update alone must not restart a video.
   const anime = useRef<boolean | undefined>(undefined)
   anime.current = categories?.includes('ANIME') ? true
     : categories?.includes('MOVIE') || categories?.includes('SERIES') ? false
     : undefined
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const iframe = slot.current
     if (!iframe) return
     let done = false
@@ -173,13 +172,12 @@ export const PluginPlayer = ({ pluginUri, release, categories, onUnplayable, onP
       setFailed(false)
       setActive(undefined)
       try {
-        // the SAME contract tag the worker connects under. Both are stub asking for `stub-source@1`, and
-        // this is the hop that renders the package into stub's own document, so it is the last one that
-        // should arrive unnamed: a package reading `protocol` to decide what it serves would otherwise
-        // see null here and have to guess.
-        const mount = mounted.current ??= packages.mount<PluginPayload>(pluginUri, { iframe, protocol: STUB_SOURCE_PROTOCOL })
-          .catch(error => { mounted.current = undefined; throw error })
-        const connection = await mount
+        const mount = mounted.current ??= mountPluginSource(signal =>
+          packages.mount<PluginPayload>(pluginUri, { iframe, protocol: STUB_SOURCE_PROTOCOL, signal }))
+        const connection = await mount.ready.catch(error => {
+          if (mounted.current === mount) mounted.current = undefined
+          throw error
+        })
         if (stale()) return
         // the package's page started again (a reload, its own navigation, a library update): its old
         // connection is dead, so the release is played on a fresh mount. A page that closes again
@@ -291,7 +289,8 @@ export const PluginPlayer = ({ pluginUri, release, categories, onUnplayable, onP
     void currentSource.selectExternalSubtitle?.(targetId)?.catch(() => {})
   }, [currentSource, tracks, selectId, selectSeq])
 
-  useEffect(() => () => { void mounted.current?.then(connection => connection.unmount(), () => {}) }, [])
+  // Preact defers passive cleanup until after the iframe has left the document.
+  useLayoutEffect(() => () => { mounted.current?.unmount() }, [])
 
   return (
     <div css={style}>

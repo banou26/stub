@@ -216,7 +216,6 @@
     "./package.json": "./package.json"
   },
   "scripts": {
-    "postinstall": "node -e \"if (require('node:fs').existsSync('patches')) require('patch-package')\"",
     "dev": "vp dev --port 4560",
     "test-server": "vp dev --port 7357 --config vite.test.config.ts",
     "build": "npm run data:build && vp build && vp build --config vite.lib.config.ts && vp build --config vite.preview.config.ts && node scripts/build-plugin-sdk.mjs && node scripts/build-plugin-guide.mjs && node scripts/check-npm-entry.mjs",
@@ -243,7 +242,7 @@
   },
   "dependencies": {
     "@banou/fkn-3p-auth": "^0.2.0",
-    "@banou/media-player": "^0.10.85",
+    "@banou/media-player": "^0.10.86",
     "@banou/ponyfill": "^0.0.23",
     "@banou/social": "^0.1.5",
     "@banou/watch-together": "^0.0.4",
@@ -268,7 +267,7 @@
     "lru-cache": "^11.2.1",
     "lucide-react": "^0.536.0",
     "marked": "^17.0.5",
-    "osra": "^0.6.18",
+    "osra": "^0.6.19",
     "preact": "^11.3.0",
     "react-hook-form": "^7.62.0",
     "react-intl": "^12.1.5",
@@ -305,7 +304,6 @@
     "chai-shallow-deep-equal": "^1.4.6",
     "eslint-plugin-formatjs": "^8.1.2",
     "linkedom": "^0.18.12",
-    "patch-package": "^8.0.1",
     "playwright": "^1.54.2",
     "shx": "^0.4.0",
     "tldts": "^7.5.5",

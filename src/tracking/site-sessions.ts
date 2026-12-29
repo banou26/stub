@@ -144,7 +144,7 @@ const frames: SessionFrames<PageApi> = createSessionFrames<PageApi>(
       return attachFrame({ ...options, onClose, cookies, ...backend === 'cloud' ? { blank: { url } } : {} })
     },
     mount: () => mountHiddenFrame('Session'),
-    connect: port => expose<PageApi>({}, { transport: port }),
+    connect: (port, unregisterSignal) => expose<PageApi>({}, { transport: port, unregisterSignal }),
     answered: (site, frame, method, response, scope) => {
       if (!isAccountTracker(site) || accountScope(site) !== scope) return
       const linked = links.scope(site)

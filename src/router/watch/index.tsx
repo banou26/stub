@@ -30,6 +30,7 @@ import QuickSourceSwitcher from '../../components/quick-source-switcher'
 import SubtitleBrowser, { type SubtitleBrowserPluginPicker } from '../../components/subtitle-browser'
 import SubtitlePluginPopup from '../../components/subtitle-plugin-popup'
 import PluginPlayer from '../../components/plugin-player'
+import { usePlayerFrame } from '../../components/player/frame'
 import PartyPlayback from '../../components/party-playback'
 import PartyArrival from '../../components/party-arrival'
 import { PartyPositions } from '../../components/party-positions'
@@ -628,7 +629,7 @@ const Watch = () => {
     sourceUri: decodeRouteUri(rawParams.sourceUri),
   }
   const [, navigate] = useLocation()
-  const embedFrame = useRef<HTMLIFrameElement>(null)
+  const embedFrame = usePlayerFrame()
   const stage = useRef<HTMLDivElement>(null)
   // the player the page can hear and move, from whichever of the two below is up, and the source it plays
   const [playback, setPlayback] = useState<{ link: PlaybackLink, sourceUri?: string }>()
@@ -843,9 +844,12 @@ const Watch = () => {
     const tracks = embedTracks(iframe)
     setPlayback({ link, sourceUri: selectedSourceUri })
     setTracksLink(tracks)
-    return () => {
+    const release = embedFrame.onDetach(() => {
       link.dispose()
       tracks.dispose()
+    })
+    return () => {
+      release()
       setPlayback(undefined)
       setTracksLink(undefined)
     }
@@ -1467,7 +1471,7 @@ const Watch = () => {
                   : (
                     <iframe
                       key={readyEmbedUrl}
-                      ref={embedFrame}
+                      ref={embedFrame.ref}
                       src={readyEmbedUrl}
                       referrerPolicy="no-referrer"
                       allow="encrypted-media; autoplay; fullscreen;"

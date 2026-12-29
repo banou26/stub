@@ -12,6 +12,7 @@ import { useState, useCallback, useEffect, useRef } from 'preact/compat'
 import { useIntl } from 'react-intl'
 
 import { inFknSandbox } from '../utils/fkn-sandbox'
+import { usePlayerFrame } from './player/frame'
 import { youtubeVideoId } from './youtube-url'
 
 // Trailer playback through FTube without any external script, by one of two ways.
@@ -174,7 +175,7 @@ export const YoutubeMinimalPlayer = (
   }
 ) => {
   const intl = useIntl()
-  const frameRef = useRef<HTMLIFrameElement | null>(null)
+  const frameRef = usePlayerFrame()
   const loadedFrameRef = useRef<HTMLIFrameElement | null>(null)
   // the connection to a mounted FTube, once it has one: commands go over it rather than as messages to a frame
   const remoteRef = useRef<FtubeRemote | undefined>(undefined)
@@ -231,15 +232,17 @@ export const YoutubeMinimalPlayer = (
     // back late is let go
     let done = false
     let heard = false
+    const controller = new AbortController()
     let current: MountedPackage<FtubeRemote> | undefined
-    const release = () => {
+    const release = frameRef.onDetach(() => {
       done = true
       clearTimeout(budget)
       remoteRef.current = undefined
+      controller.abort()
       // FKN holds a mounted page until it is let go
       try { current?.unmount() } catch {}
       current = undefined
-    }
+    })
     const fail = () => {
       if (done) return
       release()
@@ -262,6 +265,7 @@ export const YoutubeMinimalPlayer = (
         if (done) return
         const mounted = await packages.mount<FtubeRemote>(FTUBE_PACKAGE, {
           iframe: frame,
+          signal: controller.signal,
           protocol: FTUBE_PROTOCOL,
           payload: {
             initial: mountedOptions(videoId),
@@ -371,7 +375,7 @@ export const YoutubeMinimalPlayer = (
       <iframe
         // a new element per video and per mount, as below: FKN gives the frame its address, so it has none here
         key={`${videoId}:${restarts}`}
-        ref={frameRef}
+        ref={frameRef.ref}
         css={embedStyle}
         title={intl.formatMessage({ id: 'Trailer', defaultMessage: 'Trailer' })}
         // read when FKN navigates the frame and never inherited. Inside fkn.app this page may be cross-origin
@@ -387,7 +391,7 @@ export const YoutubeMinimalPlayer = (
         // a new element per video: changing `src` on a loaded frame pushes a session history entry,
         // so Back would step the trailer instead of the app (history.length 2 to 3, measured 2026-10-09)
         key={videoId}
-        ref={frameRef}
+        ref={frameRef.ref}
         // recorded here rather than by a listener the effect adds: effects run after paint, which a busy
         // main thread or a hidden tab delays past a fast `load`, and a missed one never starts the budget
         onLoad={event => { loadedFrameRef.current = event.currentTarget }}

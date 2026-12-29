@@ -92,17 +92,6 @@ export default defineConfig(env => {
       // plugin arrays, so this appends without unwrapping it
       app.plugins,
       {
-        // Library builds inline even the subtitle renderer's multi-megabyte wasm and font.
-        // Keep these assets beside the player page so they load only when needed.
-        name: 'stub-lib-asset-files',
-        enforce: 'pre',
-        apply: 'build',
-        transform: {
-          filter: { id: /\/node_modules\/jassub\// },
-          handler: code => ({ code: code.replace(/(new URL\(\s*['"](?:[^'"?]+\.(?:wasm|woff2)|\.\/wasm\/[^'"?]+\.js))(['"])/g, '$1?no-inline$2'), map: null }),
-        },
-      },
-      {
         name: 'stub-inline-lib-css',
         apply: 'build',
         generateBundle: {

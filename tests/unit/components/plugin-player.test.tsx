@@ -11,16 +11,21 @@ import { keepAudioLanguage, keepSubtitleLanguage } from '../../../src/utils/trac
 
 // FKN's mount of a package into the player's frame: each call is one document of the package, serving `source`;
 // `close` settles the last mount's `closed`, as its page starting again does
-const fkn = vi.hoisted(() => ({ mounts: 0, unmounted: 0, fail: false, source: {} as object, close: () => {} }))
+const fkn = vi.hoisted(() => ({
+  mounts: 0, unmounted: 0, fail: false, source: {} as object, close: () => {},
+  attached: false, signal: undefined as AbortSignal | undefined, wait: undefined as Promise<void> | undefined,
+}))
 vi.mock('@fkn/lib', () => ({
   packages: {
-    mount: async () => {
+    mount: async (_uri: string, { iframe, signal }: { iframe: HTMLIFrameElement, signal?: AbortSignal }) => {
       fkn.mounts++
+      fkn.signal = signal
+      if (fkn.wait) await fkn.wait
       if (fkn.fail) throw new Error('no broker')
       let close = () => {}
       const closed = new Promise<void>(resolve => { close = resolve })
       fkn.close = close
-      return { remote: fkn.source, closed, unmount: () => { fkn.unmounted++; close() } }
+      return { remote: fkn.source, closed, unmount: () => { fkn.attached = iframe.isConnected; fkn.unmounted++; close() } }
     },
   },
 }))
@@ -70,7 +75,7 @@ afterEach(async () => {
   while (hosts.length) unmount(hosts.pop()!)
   // a package goes once its mount settles
   await settle()
-  Object.assign(fkn, { mounts: 0, unmounted: 0, fail: false })
+  Object.assign(fkn, { mounts: 0, unmounted: 0, fail: false, attached: false, signal: undefined, wait: undefined })
   props.onUnplayable.mockClear()
   props.onPlayback.mockClear()
   Reflect.deleteProperty(document, 'fullscreenEnabled')
@@ -172,6 +177,21 @@ test('one document of the package plays each release of its source in turn, and 
   unmount(hosts.pop()!)
   await settle()
   expect(fkn.unmounted).toBe(1)
+  expect(fkn.attached, 'the frame can still receive the close message').toBe(true)
+})
+
+test('leaving during startup cancels the mount and releases a late connection without playing', async () => {
+  const { played } = playing()
+  const pending = Promise.withResolvers<void>()
+  fkn.wait = pending.promise
+  await shown(1)
+  unmount(hosts.pop()!)
+  const cancelled = fkn.signal?.aborted
+  pending.resolve()
+  await settle()
+  expect(cancelled).toBe(true)
+  expect(fkn.unmounted).toBe(1)
+  expect(played).toEqual([])
 })
 
 test('a package page that starts again is mounted again and plays the release it was showing', async () => {

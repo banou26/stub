@@ -100,7 +100,9 @@ const makeSubtitledRemote = () => {
   }
   const emit = (type: string) => {
     const event = new Event(type)
-    for (const listener of [...(listeners.get(type) ?? [])]) {
+    // A listener added while handling this event should only receive the next one.
+    const current = Array.from(listeners.get(type) ?? [])
+    for (const listener of current) {
       if (typeof listener === 'function') listener(event)
       else listener.handleEvent(event)
     }
@@ -348,10 +350,15 @@ describe('media-player subtitle helpers', () => {
     )
     expect(await readDroppedSubtitleFiles(many, 'cap-drop')).toHaveLength(32)
 
-    const exact = makeDropFile('exact.en.srt', 'a'.repeat(5 * 1024 * 1024), 'application/x-subrip')
-    const oversized = makeDropFile('huge.srt', 'a'.repeat(5 * 1024 * 1024 + 1), 'application/x-subrip')
+    // Use a real cue on both sides of the size limit. The player also rejects files with no lines to show.
+    const limit = 5 * 1024 * 1024
+    const cue = '1\n00:00:00,000 --> 00:00:01,000\nLine\n'.padEnd(limit, ' ')
+    const exact = makeDropFile('exact.en.srt', cue, 'application/x-subrip')
+    const oversized = makeDropFile('huge.srt', cue + ' ', 'application/x-subrip')
+    const empty = makeDropFile('empty.srt', 'No timed subtitles')
     const small = makeDropFile('small.en.srt', '1\n00:00:00,000 --> 00:00:01,000\nSmall\n')
-    const sized = await readDroppedSubtitleFiles([oversized, exact, small], 'size-drop')
+    expect([exact.size, oversized.size]).toEqual([limit, limit + 1])
+    const sized = await readDroppedSubtitleFiles([oversized, empty, exact, small], 'size-drop')
     expect(sized.map(track => track.label)).toEqual(['exact.en', 'small.en'])
   })
 })

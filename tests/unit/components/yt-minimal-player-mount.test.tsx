@@ -23,6 +23,8 @@ type Mount = {
   payload: Payload
   calls: [string, ...unknown[]][]
   unmounted: boolean
+  attachedAtClose?: boolean
+  signal?: AbortSignal
   /** FKN connected FTube's page: the mount answers */
   connect: () => Promise<void>
   /** FKN could not start it */
@@ -55,14 +57,14 @@ vi.mock('@fkn/lib/packages', () => ({
     fkn.held.set(uri, record)
     return { uri, ...record }
   },
-  mount: (uri: string, { iframe, protocol, payload }: { iframe: HTMLIFrameElement, protocol: string, payload: Payload }) => {
+  mount: (uri: string, { iframe, protocol, payload, signal }: { iframe: HTMLIFrameElement, protocol: string, payload: Payload, signal?: AbortSignal }) => {
     const held = fkn.held.get(uri)
     if (!held) return Promise.reject(Object.assign(new Error(`packages.mount: '${uri}' is not installed by this app`), { code: 'not-installed' }))
     let answer!: (mounted: unknown) => void
     let reject!: (error: Error) => void
     let closed!: () => void
     const entry: Mount = {
-      uri, version: held.protocol ? fkn.current : held.version, iframe, protocol, payload, calls: [], unmounted: false,
+      uri, version: held.protocol ? fkn.current : held.version, iframe, protocol, payload, signal, calls: [], unmounted: false,
       connect: () => act(async () => { answer(mounted) }),
       refuse: error => act(async () => { reject(error) }),
       close: () => act(async () => { closed() }),
@@ -72,7 +74,7 @@ vi.mock('@fkn/lib/packages', () => ({
       remote,
       frame: iframe,
       closed: new Promise<void>(resolve => { closed = resolve }),
-      unmount: () => { entry.unmounted = true; closed() },
+      unmount: () => { entry.attachedAtClose = iframe.isConnected; entry.unmounted = true; closed() },
     }
     fkn.mounts.push(entry)
     return new Promise((resolve, fail) => { answer = resolve; reject = fail })
@@ -326,6 +328,7 @@ test('another trailer lets the first one\'s page go and mounts into a new frame'
   ready(fkn.mounts[0]!)
   await rerender({ url: OTHER, onError: () => {} })
   expect(fkn.mounts[0]!.unmounted).toBe(true)
+  expect(fkn.mounts[0]!.attachedAtClose).toBe(true)
   expect(fkn.mounts).toHaveLength(2)
   expect(frame(), 'a new element, so Back steps the app and not the trailer').not.toBe(first)
   expect(fkn.mounts[1]!.iframe).toBe(frame())
@@ -344,6 +347,7 @@ test('a trailer that leaves while FTube starts lets its page go once FKN hands i
   hosts.splice(hosts.indexOf(host), 1)
   act(() => { unmount(host) })
   expect(mounted!.unmounted).toBe(false)
+  expect(mounted!.signal?.aborted).toBe(true)
   await mounted!.connect()
   expect(mounted!.unmounted, 'or FKN would hold the page for good').toBe(true)
 })

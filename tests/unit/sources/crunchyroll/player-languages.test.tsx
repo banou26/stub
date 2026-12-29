@@ -47,6 +47,15 @@ test('tells the page the audio and subtitle languages the viewer picks, subtitle
   expect(told).toEqual([['audio', 'Japanese'], ['subtitles', null], ['subtitles', 'English'], ['always-subtitles', true]])
 })
 
+test('a track selected by the app does not replace the viewer’s subtitle settings', () => {
+  player.props!.onPreferredSubtitleLanguageChange!('ja', true)
+  player.props!.onAlwaysShowSubtitlesChange!(true, true)
+  expect(told).toEqual([])
+  player.props!.onPreferredSubtitleLanguageChange!('fr', false)
+  player.props!.onAlwaysShowSubtitlesChange!(false, false)
+  expect(told).toEqual([['subtitles', 'fr'], ['always-subtitles', false]])
+})
+
 // held while the player switches to the languages kept, whose restore would undo the page's seek to where the viewer stopped
 test('serves the watch page the player only once it may', () => {
   const { remote } = makeRemoteVideo()

@@ -1,10 +1,11 @@
 import type { ChapterReader } from '../home/plugin-chapters'
 
 import { packages } from '@fkn/lib'
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 
 import { STUB_SOURCE_PROTOCOL, type StubPlugin } from '../../plugin-api'
+import { mountPluginSource } from '../../plugin-mount'
 import { loadPluginValues } from '../../plugin-list'
 import { handValues } from '../../worker/plugin-sources'
 import { viewerLanguages } from '../../viewer-languages'
@@ -16,14 +17,15 @@ export const PluginReader = ({ reader, uri, failed }: { reader: ChapterReader, u
   const iframe = useRef<HTMLIFrameElement>(null)
   const [ready, setReady] = useState(false)
   const { pluginUri, origin, bookUri } = reader
-  useEffect(() => {
+  useLayoutEffect(() => {
     let closed = false
     setReady(false)
     const fail = () => { if (!closed) failed() }
     const timer = setTimeout(fail, 60_000)
-    const mount = packages.mount<StubPlugin>(pluginUri, { iframe: iframe.current!, protocol: STUB_SOURCE_PROTOCOL })
+    const mount = mountPluginSource(signal =>
+      packages.mount<StubPlugin>(pluginUri, { iframe: iframe.current!, protocol: STUB_SOURCE_PROTOCOL, signal }))
     const open = async () => {
-      const { remote, closed: disconnected } = await mount
+      const { remote, closed: disconnected } = await mount.ready
       if (closed) return
       void disconnected.then(fail, fail)
       if (remote.configure) await handValues(remote.configure, loadPluginValues(pluginUri))
@@ -40,7 +42,7 @@ export const PluginReader = ({ reader, uri, failed }: { reader: ChapterReader, u
     return () => {
       closed = true
       clearTimeout(timer)
-      void mount.then(connection => connection.unmount()).catch(() => {})
+      mount.unmount()
     }
   }, [pluginUri, origin, bookUri, uri])
   return (

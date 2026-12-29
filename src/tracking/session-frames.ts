@@ -52,7 +52,7 @@ export type SessionFramesOptions<Api> = {
   /** A new iframe in the document, hidden, and how to take it out again. */
   mount: () => { iframe: HTMLIFrameElement, remove: () => void }
   /** The app's end of a port the page serves on, as osra connects it. */
-  connect: (port: MessagePort) => PromiseLike<Api>
+  connect: (port: MessagePort, unregisterSignal: AbortSignal) => PromiseLike<Api>
   /** Called only for an answer from the current installation, before handing it to the worker. */
   answered?: (site: string, frame: Frame, method: string | undefined, response: unknown, scope?: AbortSignal) => void
   appOrigin: string
@@ -164,10 +164,12 @@ export const createSessionFrames = <Api>(
     const sessionGen = site.sessionGen?.()
     const serve: ServeArg = { kind: 'serve', appOrigin, key: key(), ...(sessionGen !== undefined ? { sessionGen } : {}) }
     const { port1, port2 } = new MessageChannel()
+    const connection = new AbortController()
     let retire!: () => void
     const gone = new Promise<never>((_resolve, reject) => {
       retire = () => {
         reject(new PageGone('the page changed while stub was asking it'))
+        connection.abort()
         port1.close()
       }
     })
@@ -175,8 +177,10 @@ export const createSessionFrames = <Api>(
     const evaluated = frame.evaluate(site.pageScript, serve)
     const api = (async () => {
       await evaluated
+      connection.signal.throwIfAborted()
       await frame.postMessage({ type: SESSION_PORT_MESSAGE, key: serve.key }, site.origin, [port2])
-      return await deadline(connect(port1), connectTimeoutMs, `${site.origin} did not answer stub's page script`)
+      connection.signal.throwIfAborted()
+      return await deadline(connect(port1, connection.signal), connectTimeoutMs, `${site.origin} did not answer stub's page script`)
     })()
     api.catch(() => {})
     const next = { key: serve.key, landed: evaluated.then(() => undefined, () => undefined), api, gone, retire }
@@ -223,8 +227,7 @@ export const createSessionFrames = <Api>(
     })()
     // a frame that could not attach is forgotten, so the next use tries again
     entry.frame.catch(() => {
-      if (entries.get(site.id) === entry) entries.delete(site.id)
-      controller.abort()
+      discard(site.id, entry)
     })
     entries.set(site.id, entry)
     return entry

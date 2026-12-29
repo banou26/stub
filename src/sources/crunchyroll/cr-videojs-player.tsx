@@ -84,8 +84,8 @@ const CrunchyrollVideoJSPlayer = ({ title, remote, frame, subtitles, audioTracks
         episodeNavigation={episodeNavigation}
         sourceSwitch={sourceSwitch}
         onPreferredAudioLanguageChange={language => tellTrackLanguage('audio', language)}
-        onPreferredSubtitleLanguageChange={language => tellTrackLanguage('subtitles', language)}
-        onAlwaysShowSubtitlesChange={tellAlwaysSubtitles}
+        onPreferredSubtitleLanguageChange={(language, byApp) => { if (!byApp) tellTrackLanguage('subtitles', language) }}
+        onAlwaysShowSubtitlesChange={(on, byApp) => { if (!byApp) tellAlwaysSubtitles(on) }}
         autoplayNext={autoplayNext}
         onAutoplayNextChange={tellAutoplay}
         stepFrame={stepFrame}
