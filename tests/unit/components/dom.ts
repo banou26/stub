@@ -19,7 +19,7 @@ const dom = parseHTML('<!doctype html><html><head></head><body></body></html>')
 // `HTMLElement` is in this list for emotion's sake and not preact's: its browser build gates the
 // default style cache on `typeof HTMLElement !== 'undefined'` rather than on `document`, so a
 // document with no constructors beside it gets that null cache all the same.
-const { CustomEvent, DocumentFragment, Element, Event, HTMLElement, Node, SVGElement, Text } = dom
+const { CustomEvent, DocumentFragment, Element, Event, HTMLElement, HTMLMediaElement, HTMLVideoElement, Node, SVGElement, Text } = dom
 
 // a top-level page, as a browser has it: linkedom's window has no `parent`
 Object.assign(dom.window, { parent: dom.window })
@@ -41,8 +41,28 @@ class EventTargetForDomEvents extends EventTarget {
 Object.assign(globalThis, {
   document: dom.document,
   window: dom.window,
-  CustomEvent, DocumentFragment, Element, Event, EventTarget: EventTargetForDomEvents, HTMLElement, Node, SVGElement, Text,
+  CustomEvent, DocumentFragment, Element, Event, EventTarget: EventTargetForDomEvents, HTMLElement, HTMLMediaElement, HTMLVideoElement, Node, SVGElement, Text,
 })
+
+// Linkedom calls a bubbling listener with the original target as `this`. Preact looks up the
+// handler on `this`, so a click inside a player would look for the player's handler on the button.
+const listeners = new WeakMap<EventListener, EventListener>()
+const forCurrentTarget = (listener: EventListenerOrEventListenerObject | null) => {
+  if (typeof listener !== 'function') return listener
+  let wrapped = listeners.get(listener)
+  if (!wrapped) {
+    wrapped = event => listener.call(event.currentTarget, event)
+    listeners.set(listener, wrapped)
+  }
+  return wrapped
+}
+const elements: EventTarget = Element.prototype
+elements.addEventListener = function (type, listener, options) {
+  Node.prototype.addEventListener.call(this, type, forCurrentTarget(listener), options)
+}
+elements.removeEventListener = function (type, listener, options) {
+  Node.prototype.removeEventListener.call(this, type, forCurrentTarget(listener), options)
+}
 
 /**
  * The three browser APIs linkedom does not implement, which any LAID OUT component needs.

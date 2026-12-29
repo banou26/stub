@@ -464,21 +464,33 @@ const seekIntoTheEndingsLastSecond = async (page: Page, fullscreen: boolean, wai
     const [row, offer] = await Promise.all([next.boundingBox(), skip.boundingBox()])
     return offer!.y - (row!.y + row!.height)
   }
-  if (waits) await expect(next, 'Next waits for Skip Ending to go').toBeHidden()
-  else await expect.poll(clear, { message: 'Next stands above Skip Ending' }).toBeGreaterThanOrEqual(4)
+  if (waits) {
+    await expect(next, 'Next waits for Skip Ending to go').toBeHidden()
+    const music = await page.locator('.stage .music-trigger').boundingBox()
+    await expect.poll(async () => (await skip.boundingBox())!.y - (music!.y + music!.height),
+      { message: 'Skip Ending clears the music button' }).toBeGreaterThanOrEqual(4)
+  } else await expect.poll(clear, { message: 'Next stands above Skip Ending' }).toBeGreaterThanOrEqual(4)
   await expect(skip).toBeHidden({ timeout: 8_000 })
   await expect(next).toBeVisible()
+  const spaceAboveControls = async () => {
+    const [row, controls] = await Promise.all([next.boundingBox(), embed.locator('.control-bar').boundingBox()])
+    return controls!.y - (row!.y + row!.height)
+  }
+  await expect.poll(spaceAboveControls, { message: 'Next clears the seek bar after Skip Ending fades' }).toBeGreaterThanOrEqual(4)
   const offTheBottom = async () => {
     const [row, stage] = await Promise.all([next.boundingBox(), page.locator('.stage iframe').boundingBox()])
     return stage!.y + stage!.height - (row!.y + row!.height)
   }
-  await expect.poll(offTheBottom, { message: 'and comes back down as it goes', timeout: 1_000 }).toBeCloseTo(80, 0)
+  await expect.poll(offTheBottom, { message: 'Next returns to its row above the controls' }).toBeCloseTo(waits ? 124 : 80, 0)
+  await next.click({ trial: true, timeout: 2_000 })
   expect(await overlaps(), 'never on a Skip Ending still drawn').toEqual([])
 }
 
 for (const [where, options, fullscreen, waits] of [
-  ['at 390 px by touch', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, false, false],
+  ['at 390 px by touch', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, false, true],
   ['at 360 px by touch, where Next waits', { viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true }, false, true],
+  ['at 430 px with two rows of controls', { viewport: { width: 430, height: 844 }, hasTouch: true, isMobile: true }, false, true],
+  ['at 431 px with one row of controls', { viewport: { width: 431, height: 844 }, hasTouch: true, isMobile: true }, false, false],
   ['at desktop width', { viewport: VIEWPORT }, false, false],
   ['in fullscreen', { viewport: VIEWPORT }, true, false],
 ] as const) {

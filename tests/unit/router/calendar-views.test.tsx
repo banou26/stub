@@ -124,9 +124,8 @@ test('arrow keys move one date or week and reverse horizontally in RTL, across m
   show()
   const move = (key: string, direction: string) => {
     vi.stubGlobal('getComputedStyle', () => ({ direction }))
-    // Linkedom binds a bubbling listener to the target. Dispatch on the grid that owns the key handler.
-    const grid = host.querySelector('.month')!
-    act(() => { grid.dispatchEvent(Object.assign(new Event('keydown', { cancelable: true }), { key })) })
+    const cell = host.querySelector('.month .cell[aria-pressed="true"]')!
+    act(() => { cell.dispatchEvent(Object.assign(new Event('keydown', { bubbles: true, cancelable: true }), { key })) })
     show()
     const stops = [...host.querySelectorAll('.cell')].filter(cell => cell.getAttribute('tabIndex') === '0')
     expect(stops).toHaveLength(1)

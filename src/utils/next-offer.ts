@@ -24,18 +24,22 @@ const isPreview = (chapter: MediaChapter) => chapter.title === 'Preview'
 const known = (duration: number | undefined): duration is number =>
   duration !== undefined && Number.isFinite(duration) && duration > 0
 
+// A source may list only the themes. The player compares their length with the full runtime.
+const kindsOf = (chapters: MediaChapter[], duration?: number) =>
+  classifyChapters(chapters, known(duration) ? duration : undefined)
+
 /**
  * The last ending, as the player's own Skip Ending reads one (Crunchyroll's credits, a file's ED or Credits, never
  * a mixed ending, the song over the story), and how long what follows it runs.
  */
 const lastEnding = (chapters: MediaChapter[], duration: number) => {
-  const ending = chapters[classifyChapters(chapters).lastIndexOf('ending')]
+  const ending = chapters[kindsOf(chapters, duration).lastIndexOf('ending')]
   // a preview is something after the ending, so it counts here
   return ending && { ending, after: duration - ending.end }
 }
 
 /** Whether `chapters` mark an ending, as the player's own Skip Ending reads one. */
-export const hasEnding = (chapters: MediaChapter[]) => classifyChapters(chapters).includes('ending')
+export const hasEnding = (chapters: MediaChapter[], duration?: number) => kindsOf(chapters, duration).includes('ending')
 
 /** How many seconds before the end to offer Next episode when chapters mark no ending. */
 export const TAIL_OFFER_S = 30
@@ -85,10 +89,8 @@ export const followSkipOffer = (onChange: (up: boolean) => void) => {
   const stop = () => clearTimeout(timer)
   // `timed` is a moment timed on from the last report: it opens an offer as playing on would, but only a report closes
   // one or says where the player is, since the player may have stalled short of that moment
-  const check = (chapters: MediaChapter[], { paused, time, rate, at }: PlaybackState, timed: boolean) => {
+  const check = (skippable: MediaChapter[], { paused, time, rate, at }: PlaybackState, timed: boolean) => {
     stop()
-    const kinds = classifyChapters(chapters)
-    const skippable = chapters.filter((_, index) => kinds[index])
     const part = skippable.find(({ start, end }) => start - LEAD_S <= time && time < end)
     if (part ? part.end !== offer?.end || !timed && time < last - SEEK_BACK_S : !timed) offer = part && { end: part.end, at }
     if (!timed) last = time
@@ -100,7 +102,11 @@ export const followSkipOffer = (onChange: (up: boolean) => void) => {
     if (wait === undefined) return
     // whole milliseconds, so a step always lands past the line it waits for
     const step = Math.ceil(wait)
-    timer = setTimeout(() => check(chapters, { paused, rate, time: playing ? time + step / 1000 * rate : time, at: at + step }, true), step)
+    timer = setTimeout(() => check(skippable, { paused, rate, time: playing ? time + step / 1000 * rate : time, at: at + step }, true), step)
   }
-  return { hear: (chapters: MediaChapter[], state: PlaybackState) => check(chapters, state, false), stop }
+  const hear = (chapters: MediaChapter[], state: PlaybackState, duration?: number) => {
+    const kinds = kindsOf(chapters, duration)
+    check(chapters.filter((_, index) => kinds[index]), state, false)
+  }
+  return { hear, stop }
 }

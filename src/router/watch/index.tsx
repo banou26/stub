@@ -298,6 +298,12 @@ const style = css`
     min-height: 20rem;
     max-height: calc(100vh - var(--stub-header-height));
 
+    /* With two control rows, Skip Ending reaches 178px from the bottom. Leave 8px
+       between it and the music button, including while the player is loading. */
+    @media (pointer: coarse) and (max-width: 430px) {
+      min-height: max(20rem, calc(186px + 3.6rem + max(1.2rem, env(safe-area-inset-top)) + env(safe-area-inset-bottom)));
+    }
+
     &.holding {
       border-radius: 0;
     }
@@ -1390,7 +1396,8 @@ const Watch = () => {
   const nextRelease = nextHandle ? { uri: nextHandle.uri, url: nextHandle.url ?? undefined } : undefined
   const malId = media?.uri ? extractAggregatedUriOrigin(media.uri, 'mal')?.id : undefined
   // asked only where there is a Next episode to time and no Crunchyroll skip-events of its own
-  const needsFallback = Boolean(upNext && (viaPlugin || (selected?.origin !== 'cr' && !hasEnding(chapters))))
+  const markedEnding = !viaPlugin && hasEnding(chapters, playbackLink?.duration?.())
+  const needsFallback = Boolean(upNext && (viaPlugin || (selected?.origin !== 'cr' && !markedEnding)))
   const fallback = useFallbackEnding(needsFallback ? playbackLink : undefined, {
     crunchyroll: episodeHandles.find(handle => handle.origin === 'cr' && handle.url)?.url ?? undefined,
     mal: malId && Number.isInteger(episodeNumber) ? { id: malId, episode: episodeNumber! } : undefined,
@@ -1491,7 +1498,7 @@ const Watch = () => {
                   </>
                 )}
                 {party.status === 'active' && party.role === 'host' && <PartyArrival id={party.arrival}/>}
-                <UpNext link={playbackLink} next={upNext} chapters={viaPlugin ? fallback : (hasEnding(chapters) || !fallback.length ? chapters : fallback)} stage={stage} episode={params.episodeUri} release={nextRelease} onAdvance={() => { autoAdvanced.current = true; autoplayTarget.current = next?.episode.uri }}/>
+                <UpNext link={playbackLink} next={upNext} chapters={viaPlugin ? fallback : (markedEnding || !fallback.length ? chapters : fallback)} stage={stage} episode={params.episodeUri} release={nextRelease} onAdvance={() => { autoAdvanced.current = true; autoplayTarget.current = next?.episode.uri }}/>
                 {quickSwitcherOpen && canSwitchSource
                   ? (
                     <QuickSourceSwitcher

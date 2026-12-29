@@ -43,9 +43,8 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
  * the episode. An event with no usable `start` and `end` (Crunchyroll writes `{}` for none) is left
  * out, and an episode with none at all has no chapters.
  *
- * The time around the events is filled with `Episode` chapters, the tail once the duration is known.
- * The player needs them: it offers no skip when themes are most of the chaptered time (its creditless
- * disc rule), so an opening handed over alone, or after a short cold open, would never get a button.
+ * Fill the gaps with `Episode` chapters so the seek bar labels the time between events.
+ * The last stretch can only be filled once the duration is known.
  */
 export const skipEventsToChapters = (events: unknown, duration?: number): MediaChapter[] => {
   if (!isRecord(events)) return []

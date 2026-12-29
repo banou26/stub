@@ -296,9 +296,29 @@ describe('media-player\'s skip offer, followed from its reports', () => {
     expect(after(1)).toBe(true)
   })
 
+  test('an ending can be the only named range without being the entire film', () => {
+    const chapters = [{ start: 600, end: 690, title: 'Ending' }]
+    expect(hear(620, { chapters })).toBe(true)
+    expect(nextOfferAt(chapters, 695)).toBe(599)
+    expect(chaptersBesideNext(chapters, 695)).toEqual([])
+  })
+
+  test('a theme is skippable only when the film has enough other material', () => {
+    const chapters = [{ start: 0, end: 90, title: 'Ending' }]
+    const state = { time: 20, paused: false, rate: 1, at: Date.now() }
+    follow.hear(chapters, state, 90)
+    expect(up).toBe(false)
+    expect(hasEnding(chapters, 90)).toBe(false)
+    follow.hear(chapters, state, 200)
+    expect(up).toBe(true)
+    expect(hasEnding(chapters, 200)).toBe(true)
+    expect(nextOfferAt(chapters, 200)).toBe(89)
+    expect(after(6_000)).toBe(false)
+  })
+
   test('nothing is up on a chapter the player offers no skip for', () => {
-    for (const chapters of [marked(600, 640, 1440, 'Preview'), marked(600, 610, 1440), marked(600, 690, 1440, 'Recap'), [{ start: 600, end: 690, title: 'Ending' }]]) {
-      expect(hear(620, { chapters }), chapters[1]?.title ?? 'all themes').toBe(false)
+    for (const chapters of [marked(600, 640, 1440, 'Preview'), marked(600, 610, 1440), marked(600, 690, 1440, 'Recap')]) {
+      expect(hear(605, { chapters }), chapters[1]!.title).toBe(false)
     }
   })
 

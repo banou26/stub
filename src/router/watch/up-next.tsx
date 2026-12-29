@@ -29,20 +29,23 @@ const style = css`
   /* down only once the player's skip offer has faded out, which takes it 0.18 s from a clock a frame or so behind stub's */
   transition: bottom 0.18s ease 0.2s, visibility 0s 0.2s;
 
-  /* above the player's skip offer, which is sized in px wherever the page's rem goes: it tops out at 112 px, 134 px for a finger */
+  /* The player's skip offer uses pixels, independent of the page's text size. */
   &.above-skip {
     bottom: 120px;
     transition-delay: 0s;
 
     @media (pointer: coarse) {
-      bottom: 142px;
+      bottom: calc(142px + env(safe-area-inset-bottom, 0px));
     }
+  }
 
-    /* a phone's player under 384 px wide is too short to hold Next between that offer and the player's title */
-    @media (pointer: coarse) and (max-width: 383px) {
-      bottom: 8rem;
-      visibility: hidden;
+  /* On narrow touch players the navigation buttons add a 44px row. There is room for
+     one offer above the seek bar, so Next waits for Skip Ending to fade. */
+  @media (pointer: coarse) and (max-width: 430px) {
+    &, &.above-skip {
+      bottom: calc(124px + env(safe-area-inset-bottom, 0px));
     }
+    &.above-skip { visibility: hidden; }
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -174,7 +177,8 @@ const UpNext = ({ link, next, chapters, stage, episode, release, onAdvance }: {
       if (!timed) latestState = state
       const before = last
       if (!timed) last = time
-      skipOffer.hear(offeredOn(link, marks.current, link.duration?.()), timed ? { ...state, time: nowTime, at: Date.now() } : state)
+      const duration = link.duration?.()
+      skipOffer.hear(offeredOn(link, marks.current, duration), timed ? { ...state, time: nowTime, at: Date.now() } : state, duration)
       if (link.ended?.()) {
         if (!played) return
         played = false
@@ -184,7 +188,6 @@ const UpNext = ({ link, next, chapters, stage, episode, release, onAdvance }: {
       }
       played ||= !paused
       const own = link.chapters?.()
-      const duration = link.duration?.()
       const target = ahead.current
       if (target && link.prepare && duration) {
         const prepareAt = duration * PREPARE_AT
@@ -202,7 +205,7 @@ const UpNext = ({ link, next, chapters, stage, episode, release, onAdvance }: {
           prepareTimer = setTimeout(() => { if (latestState && !link.ended?.()) evaluate(latestState, 'timer') }, (prepareAt - nowTime) / rate * 1000)
         }
       }
-      const offerAt = own && hasEnding(own)
+      const offerAt = own && hasEnding(own, duration)
         ? ownOfferAt(link, own, duration)
         : (nextOfferAt(marks.current, duration) ?? tailOfferAt(duration))
       if (offerAt !== undefined && nowTime >= offerAt) offer()

@@ -45,7 +45,7 @@ const fromAniskip = async ({ id, episode }: { id: string, episode: number }, len
  */
 export const fallbackEnding = async (length: number, { crunchyroll, mal }: EndingSources): Promise<MediaChapter[]> => {
   const theirs = crunchyroll ? await fromCrunchyroll(crunchyroll, length).catch(() => []) : []
-  if (hasEnding(theirs)) return theirs
+  if (hasEnding(theirs, length)) return theirs
   return mal ? fromAniskip(mal, length).catch(() => []) : []
 }
 
@@ -65,7 +65,7 @@ export const useFallbackEnding = (link: PlaybackLink | undefined, { crunchyroll,
     const stop = link.onReport(({ paused }) => {
       const length = link.duration?.()
       const own = link.chapters?.()
-      if (asked || paused || !length || (own && hasEnding(own))) return
+      if (asked || paused || !length || (own && hasEnding(own, length))) return
       asked = true
       void fallbackEnding(length, { crunchyroll, mal }).then(found => { if (!gone) setChapters(found) })
     })

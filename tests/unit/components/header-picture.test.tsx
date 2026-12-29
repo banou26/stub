@@ -137,11 +137,11 @@ describe('the header bar\'s picture button', () => {
     const host = hosts.at(-1)!
     const form = host.querySelector('header form')!
     act(() => { host.querySelector<HTMLButtonElement>('.search-toggle')!.click() })
-    // on the form itself: linkedom hands a bubbling event to preact's handler as its target's
+    const field = form.querySelector('input[type="text"]')!
     const leave = (to: Element) => act(() => {
       const event = new Event('focusout', { bubbles: true })
       Object.defineProperty(event, 'relatedTarget', { value: to })
-      form.dispatchEvent(event)
+      field.dispatchEvent(event)
     })
     leave(bar.button()!)
     expect(form.className).toBe('search open')

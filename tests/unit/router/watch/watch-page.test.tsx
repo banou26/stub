@@ -2252,6 +2252,21 @@ test('after a seek into the last seconds of a plugin player\'s ending, Next epis
   await seekNearItsEnd(host)
 })
 
+test('a plugin that marks only its ending uses the whole episode to time Skip and Next', async () => {
+  // The 90-second theme covers most of the first 165 seconds, but less than half the full episode.
+  pluginPlayers.chapters = [{ start: 75, end: 165, title: 'Ending' }]
+  bridge.duration = 195
+  const { host } = await atTheEnd({}, 'extsrc:a')
+  await report({ paused: false, time: 163 })
+  expect(nextShown(host)).toBeUndefined()
+  await wait(1_000)
+  expect(nextShown(host)).toBe('E3 - Title 3')
+  expect(aboveSkip(host)).toBe(true)
+  expect(lengths.asked).toEqual([])
+  await wait(1_000)
+  expect(aboveSkip(host)).toBe(false)
+})
+
 test('played through an ending, Next episode comes on its own row and stays there, Skip Ending having long gone', async () => {
   relay.files[skipEventsUrl('GX2')] = { credits: SCENE_AFTER }
   bridge.duration = 1420
