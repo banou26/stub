@@ -418,7 +418,10 @@ test('stub.fkn.app\'s home lists the books being read, the most recently moved f
   await expect(chapter, 'the chapter the card names, listed').toHaveCount(1, { timeout: 30_000 })
   const read = preview.locator('.actions a.play.read')
   await expect(read, 'where Continue opens the chapter the card names').toHaveText('Continue')
-  const opens = (await chapter.locator('a.open').getAttribute('href'))!
+  // Naver can draw Ch 313 in Korean before WEBTOON supplies the viewer's English edition.
+  const rowLink = chapter.locator('a.open')
+  await expect(rowLink, 'English chapter 313').toHaveAttribute('href', /^\/read\/ag:\([^/]*anilist:119257\b[^/]*\)\/webtoon:en\.2154-315$/, { timeout: 30_000 })
+  const opens = (await rowLink.getAttribute('href'))!
   // the rows and the count known, the button names the chapter the book's own reader address would open, the card's
   await expect(read).toHaveAttribute('href', opens)
   await read.click()
