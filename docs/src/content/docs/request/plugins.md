@@ -599,30 +599,25 @@ checkDone?: (backend?: 'extension' | 'cloud') => Promise<void>
 ```
 
 The watch page calls `check` after an enabled source's search settles. Return `null` when there is
-nothing for the viewer to do. A check needs a nonempty CSS selector and an HTTP or HTTPS URL on
-the source's own host or a subdomain, with the same scheme and port as `originUrl` and no embedded
-credentials. The worker ignores invalid answers and answers taking over three seconds.
-
-Stub opens the site's check automatically above the source list, one source at a time. The viewer
-interacts with the site directly. Stub only checks whether `passed` exists. Choose
-a structural selector such as `table.results` that appears only after verification. Avoid matching
-page text or parts of URLs and labels. FKN treats those as reads that require Site data permission.
+nothing for the viewer to do. The source should pass the site's check in its own frames, with the
+cloud `attachFrame` or the extension's trusted clicks. When it cannot, Stub shows the source's name
+with an `Extension` badge above the source list and does not open the site in a visible frame on
+the watch page. A check needs a nonempty CSS selector and an HTTP or HTTPS URL on the source's own
+host or a subdomain, with the same scheme and port as `originUrl` and no embedded credentials. The
+worker ignores invalid answers and answers taking over three seconds. Choose a structural selector
+such as `table.results` that appears only after verification. Avoid matching page text or parts of
+URLs and labels.
 
 For a search in an [FKN frame](https://docs.fkn.dev/guides/frames/), return the search frame's
-`backend()` as `backend`. Stub uses the browser session for `'extension'` and the shared cloud session
-for `'cloud'` or an omitted backend. If the extension is unavailable or cannot attach, Stub tries a
-fresh cloud frame before navigation. A permission refusal stops the attempt.
+`backend()` as `backend`. When the viewer closes the badge, `checkDone` receives `'extension'` for
+an extension frame while the extension is exposed, and `'cloud'` for the shared cloud session or
+when the extension is unavailable or the backend is omitted. Keep the next search on that session.
+Older versions of Stub call `checkDone()` without a backend. Only the backend name travels between
+the source and Stub.
 
-When you supply a backend, `checkDone` receives the one Stub used. Keep the next search on that
-session. Older versions of Stub always use the shared cloud session and call `checkDone()` without
-a backend. Only the backend name travels between the source and Stub.
-
-- When the selector appears, Stub removes the frame, calls `checkDone`, then repeats the open
-  searches that asked this source. It waits up to three seconds for `checkDone`.
-- **Close** removes the frame and calls `checkDone` without repeating the search. Use this callback
+- **Close** removes the badge and calls `checkDone` without repeating the search. Use this callback
   to clear pending state, never as proof that the viewer passed.
-- If the frame cannot open, the viewer can retry or close it. An already completed or dismissed
-  source stays closed for the current episode.
+- An already closed source stays closed for the current episode.
 
 ## What a plugin asks the viewer for
 

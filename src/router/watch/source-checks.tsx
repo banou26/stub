@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 
 import OriginIcon from '../../components/origin-icon'
-import { sourceCheckBackend, watchSourceCheck } from '../../sources/source-check'
+import { sourceCheckBackend } from '../../sources/source-check'
 import { finishSourceCheck, remoteCheck } from '../../worker'
 
 const style = css`
@@ -47,6 +47,18 @@ const style = css`
     small { display: block; font-weight: 400; color: #ccc; }
   }
 
+  .extension {
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+    padding: 0.2rem 0.6rem;
+    border-radius: 0.45rem;
+    background: rgb(55, 55, 60);
+    color: #eee;
+    font-size: 1.2rem;
+    font-weight: 600;
+  }
+
   button {
     padding: 0.8rem 1.2rem;
     border: none;
@@ -60,51 +72,28 @@ const style = css`
 
     &:hover { background: rgba(255, 255, 255, 0.18); }
   }
-
-  iframe {
-    display: block;
-    width: 100%;
-    height: clamp(280px, 48vh, 480px);
-    border: 0;
-  }
 `
 
 type Source = { origin: string, name: string, icon?: string | null }
 type Check = NonNullable<Awaited<ReturnType<typeof remoteCheck>>>
 
-const InlineCheck = ({ source, check, finish }: {
-  source: Source
-  check: Check
-  finish: (outcome: 'passed' | 'dismissed', backend?: Check['backend']) => void
-}) => {
+const CheckNotice = ({ source, check, onDismiss }: { source: Source, check: Check, onDismiss: () => void }) => {
   const intl = useIntl()
-  const iframe = useRef<HTMLIFrameElement>(null)
-  const [failed, setFailed] = useState(false)
-  const [backend, setBackend] = useState(() => sourceCheckBackend(check))
   const { origin, name, icon } = source
   const host = new URL(check.url).host
-  useEffect(() => {
-    if (failed) return
-    return watchSourceCheck(iframe.current!, { ...check, backend }, () => finish('passed', backend), retryInCloud => {
-      if (retryInCloud) setBackend('cloud')
-      else setFailed(true)
-    })
-  }, [check, failed, backend])
-
   return (
-    <section css={style} data-check={origin} aria-label={intl.formatMessage({ id: 'Verify', defaultMessage: 'Verify' })}>
+    <section css={style} data-check={origin}>
       <header>
         <span className="icon"><OriginIcon icon={icon} name={name}/></span>
         <span className="name" id={`check-${origin}`}>{name}{host !== name && <small dir="ltr">{host}</small>}</span>
-        {failed && <button type="button" onClick={() => setFailed(false)}>{intl.formatMessage({ id: 'Retry', defaultMessage: 'Retry' })}</button>}
-        <button type="button" aria-describedby={`check-${origin}`} onClick={() => finish('dismissed', backend)}>{intl.formatMessage({ id: 'Close', defaultMessage: 'Close' })}</button>
+        <span className="extension">{intl.formatMessage({ id: 'Extension', defaultMessage: 'Extension' })}</span>
+        <button type="button" aria-describedby={`check-${origin}`} onClick={onDismiss}>{intl.formatMessage({ id: 'Close', defaultMessage: 'Close' })}</button>
       </header>
-      {!failed && <iframe key={backend} ref={iframe} title={name}/>}
     </section>
   )
 }
 
-/** Show one requested check at a time. A new watch request remounts this queue. */
+/** Badge each source whose check its own frames could not pass. A new watch request remounts this list. */
 const SourceChecks = ({ sources, settled }: { sources: readonly Source[], settled: (origin: string) => boolean }) => {
   const [queue, setQueue] = useState<{ origin: string, check: Check }[]>([])
   const handled = useRef(new Set<string>())
@@ -122,7 +111,7 @@ const SourceChecks = ({ sources, settled }: { sources: readonly Source[], settle
   useEffect(() => {
     if (expired.current) return
     let cancelled = false
-    // Another package joining can temporarily unsettle every source. Keep the visible frame and its session.
+    // Another package joining can temporarily unsettle every source. Keep the badge and its pending check.
     setQueue(current => current.filter(item => enabled.includes(item.origin)))
     for (const origin of ready) {
       if (handled.current.has(origin) || queue.some(item => item.origin === origin)) continue
@@ -133,17 +122,20 @@ const SourceChecks = ({ sources, settled }: { sources: readonly Source[], settle
     return () => { cancelled = true }
   }, [enabled.join(','), ready.join(',')])
 
-  const active = queue[0]
-  const source = sources.find(item => item.origin === active?.origin)
-  if (!active || !source) return null
-  const { origin, check } = active
-  const finish = (outcome: 'passed' | 'dismissed', backend?: Check['backend']) => {
+  const shown = queue.flatMap(({ origin, check }) => {
+    const source = sources.find(item => item.origin === origin)
+    return source ? [{ source, check }] : []
+  })
+  if (!shown.length) return null
+  const finish = (origin: string, check: Check) => {
     if (expired.current || handled.current.has(origin)) return
     handled.current.add(origin)
     setQueue(current => current.filter(item => item.origin !== origin))
-    void finishSourceCheck(origin, check.id, outcome, backend).catch(() => {})
+    void finishSourceCheck(origin, check.id, 'dismissed', sourceCheckBackend(check)).catch(() => {})
   }
-  return <InlineCheck key={origin} source={source} check={check} finish={finish}/>
+  return <>{shown.map(({ source, check }) => (
+    <CheckNotice key={source.origin} source={source} check={check} onDismiss={() => finish(source.origin, check)}/>
+  ))}</>
 }
 
 export default SourceChecks
