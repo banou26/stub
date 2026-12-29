@@ -48,6 +48,18 @@ describe('partyLink and inviteFromHash', () => {
     expect(inviteFromHash(`#${encodeURIComponent(`${KEY}.${NAME}`)}`, ORIGIN)).toBe(INVITE)
   })
 
+  test.each([24, 64])('both invite forms keep a %i-character room name', length => {
+    const name = 'ab01'.repeat(length / 4)
+    const invite = `${KEY}.${ORIGIN}/${name}`
+    expect(inviteFromHash(`#${KEY}.${name}`, ORIGIN)).toBe(invite)
+    expect(inviteFromHash(`#${invite}`, ORIGIN)).toBe(invite)
+  })
+
+  test.each([NAME.slice(0, 23), 'a'.repeat(65), NAME.toUpperCase(), 'g'.repeat(24)])('rejects an invalid room name in both invite forms: %s', name => {
+    expect(inviteFromHash(`#${KEY}.${name}`, ORIGIN)).toBeUndefined()
+    expect(inviteFromHash(`#${KEY}.${ORIGIN}/${name}`, ORIGIN)).toBeUndefined()
+  })
+
   // The failures a shared link actually suffers: a chat client that dropped the fragment, a copy that
   // cut the key, a key that is not the shape the broker mints, a name the grammar refuses. Each has to
   // read as a broken link on the page rather than an opaque refusal from the broker.

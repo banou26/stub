@@ -111,6 +111,32 @@ test('a tab returning from a break remembers who started its party', async () =>
   expect(returning.sent.map(decodePartyMessage)).toContainEqual({ t: 'nav', path: '/watch/a/b' })
 })
 
+test('a returning host ignores an older guest’s guess but can still hand over playback', async () => {
+  const { host, guest, deliver, handoff } = await together()
+  host.room.owner = 'guest'
+  host.emit({ type: 'rejoined', seq: 0 })
+  await vi.advanceTimersByTimeAsync(0)
+  // Older guests report the first seat in a reopened room without saying who started the party.
+  deliver(guest, JSON.stringify({ wt: 1, t: 'leader.sync', leaderId: 'guest', sinceSeq: 0 }))
+  expect(host.party.getState()).toMatchObject({ owner: 'host', role: 'host' })
+  expect(host.party.may('play')).toBe(true)
+  await host.party.transferLeader('guest')
+  handoff(host)
+  expect(host.party.getState()).toMatchObject({ owner: 'host', leader: 'guest', role: 'guest' })
+})
+
+test('a new guest who reopened the room restores moderation when the party host returns', async () => {
+  const friend = fakeRoom({ self: 'friend', owner: 'friend', members: ['friend', 'host'] })
+  const party = createPartyStore(api(friend.room), memoryStorage())
+  await party.join(INVITE)
+  expect(friend.room.grant).not.toHaveBeenCalled()
+  const text = JSON.stringify({ wt: 1, t: 'leader.sync', leaderId: 'host', owner: 'host', sinceSeq: 0 })
+  friend.emit({ type: 'message', message: { envelope: null, seq: 1, from: 'host', at: Date.now(), text }, replayed: false })
+  expect(party.getState()).toMatchObject({ owner: 'host', role: 'guest' })
+  expect(friend.room.grant).toHaveBeenCalledWith('host', 'remove')
+  expect(friend.room.grant).toHaveBeenCalledWith('host', 'block')
+})
+
 test('a different participant cannot inherit an invitation from a reconnect', async () => {
   const { host } = await together()
   host.room.self.id = 'another'

@@ -67,6 +67,17 @@ describe('the party page\'s English', () => {
     expect(status(await page('#not-an-invite'))).toBe('This invite link is broken. Ask the host for a new one.')
   })
 
+  test.each(['short', 'scoped'])('a truncated %s invite shows the broken-link message without joining', async form => {
+    const { room } = fakeRoom({ self: 'me', owner: 'host' })
+    const rooms = api(room)
+    current.store = createPartyStore(rooms, memoryStorage())
+    const prefix = form === 'short' ? '' : 'https://anime.fkn.app/'
+    const hash = `#${room.key}.${prefix}${room.name.slice(0, 23)}`
+    const host = await page(hash)
+    expect(rooms.join).not.toHaveBeenCalled()
+    expect(status(host)).toBe('This invite link is broken. Ask the host for a new one.')
+  })
+
   test('joining, and why a join failed or a party ended', async () => {
     current.store = createPartyStore({ available: async () => true, create: () => new Promise(() => {}), join: () => new Promise(() => {}) } as unknown as Parameters<typeof createPartyStore>[0], memoryStorage())
     expect(status(await page('', store => { void store.join(INVITE) }))).toBe('Joining the party…')

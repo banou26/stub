@@ -245,7 +245,7 @@
     "@banou/media-player": "^0.10.86",
     "@banou/ponyfill": "^0.0.23",
     "@banou/social": "^0.1.5",
-    "@banou/watch-together": "^0.0.4",
+    "@banou/watch-together": "^0.0.5",
     "@emotion/react": "^11.14.0",
     "@emotion/styled": "^11.14.1",
     "@envelop/on-resolve": "^6.0.0",
