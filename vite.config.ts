@@ -78,6 +78,8 @@ export default defineConfig(() => ({
       // The website and its lazy views share many small imports. Leave the
       // independent package entries out of this group so widgets stay small.
       output: {
+        // A website chunk named lib would otherwise match the npm package's lib-* files.
+        chunkFileNames: 'assets/web-[name]-[hash].js',
         // Shared modules may depend on each other's initializers across chunks.
         strictExecutionOrder: true,
         codeSplitting: { groups: [{ name: 'common', minShareCount: 3, includeDependenciesRecursively: false }] },

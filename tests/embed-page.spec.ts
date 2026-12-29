@@ -24,6 +24,7 @@ const FRAMED = /new URL\(\s*(["'`])([^"'`]*embed\.html)\1\s*,\s*import\.meta\.ur
 
 let pkg: string
 let packed: string[]
+let websiteScripts: string[]
 let server: Server
 let origin: string
 
@@ -33,6 +34,9 @@ test.beforeAll(async () => {
   // the two vite builds of `npm run build`, written to a package root of their own so build/ is untouched
   for (const config of ['vite.config.ts', 'vite.lib.config.ts']) {
     execFileSync(join(ROOT, 'node_modules', '.bin', 'vp'), ['build', '--config', config, '--outDir', join(pkg, 'build')], { cwd: ROOT, stdio: 'pipe' })
+    if (config === 'vite.config.ts') {
+      websiteScripts = readdirSync(join(pkg, 'build/assets')).filter(name => name.endsWith('.js')).map(name => `build/assets/${name}`)
+    }
   }
   copyFileSync(join(ROOT, 'package.json'), join(pkg, 'package.json'))
   packed = packedPaths(JSON.parse(execFileSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], { cwd: pkg, encoding: 'utf8' })))
@@ -57,6 +61,11 @@ test.beforeAll(async () => {
 test.afterAll(async () => {
   await new Promise(resolve => server ? server.close(resolve) : resolve(undefined))
   if (pkg) rmSync(pkg, { recursive: true, force: true })
+})
+
+test('the npm package excludes website scripts even when a module is named lib', () => {
+  expect(websiteScripts.length).toBeGreaterThan(0)
+  expect(websiteScripts.filter(file => packed.includes(file))).toEqual([])
 })
 
 test('the player page loads from under a prefix, with every file it names', async ({ page }) => {
