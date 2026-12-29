@@ -1,4 +1,15 @@
-/sdk/stub-plugin-sdk-*.tgz
+# Pages also applies wildcard headers to the HTML fallback for a missing archive.
+/sdk/stub-plugin-sdk-1.tgz
+  Content-Type: application/gzip
+  Cache-Control: public, max-age=31536000, immutable
+  X-Content-Type-Options: nosniff
+
+/sdk/stub-plugin-sdk-2.tgz
+  Content-Type: application/gzip
+  Cache-Control: public, max-age=31536000, immutable
+  X-Content-Type-Options: nosniff
+
+/sdk/stub-plugin-sdk-3.tgz
   Content-Type: application/gzip
   Cache-Control: public, max-age=31536000, immutable
   X-Content-Type-Options: nosniff

@@ -22,6 +22,20 @@ test('published SDK downloads keep the exact bytes pinned by npm lockfiles', () 
   expect(digest(archive)).toBe(integrity)
 })
 
+test('only published SDK paths get immutable archive headers, never the fallback for a future revision', () => {
+  const downloads = readdirSync('public/sdk').filter(name => name.endsWith('.tgz')).map(name => `/sdk/${name}`)
+  const rules = readFileSync('public/_headers', 'utf8').trim().split(/\n(?=\/)/)
+    .filter(rule => rule.startsWith('/sdk/')).map(rule => rule.trim().split(/\n\s+/))
+  expect(rules).toHaveLength(downloads.length)
+  for (const path of downloads) {
+    const headers = rules.find(([name]) => name === path)
+    expect(headers, path).toBeDefined()
+    expect(headers).toContain('Content-Type: application/gzip')
+    expect(headers).toContain('Cache-Control: public, max-age=31536000, immutable')
+    expect(headers).toContain('X-Content-Type-Options: nosniff')
+  }
+})
+
 test('the guide lists the actual checkDone arguments with and without the extension', async () => {
   const guide = readFileSync('docs/src/content/docs/plugins.md', 'utf8')
   const table = marked.lexer(guide).find(token => token.type === 'table' && token.header[0]?.text.includes('backend'))
