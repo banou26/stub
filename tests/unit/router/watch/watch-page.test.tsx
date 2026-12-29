@@ -81,7 +81,7 @@ vi.mock('wouter', async importOriginal => ({ ...await importOriginal(), useParam
 // the worker's answer to which origins play their own releases, held until `held` settles; and each added source's
 // `account`, by origin, asked as the worker asks it, with every origin the page asked about, or with the worker
 // unreachable while `down`; and each added source's `check`, with every origin the page asked it of
-vi.mock('../../../../src/sources/source-check', () => ({ sourceCheckBackend: vi.fn(), watchSourceCheck: vi.fn() }))
+vi.mock('../../../../src/sources/source-check', () => ({ sourceCheckBackend: vi.fn() }))
 const lookups = vi.hoisted(() => ({ held: Promise.resolve() as Promise<unknown>, account: {} as Record<string, () => Promise<unknown>>, asked: [] as string[], down: false, check: {} as Record<string, () => Promise<unknown>>, checked: [] as string[] }))
 const findSubtitles = vi.hoisted(() => vi.fn(async (): Promise<object[]> => []))
 vi.mock('../../../../src/worker', async () => {
@@ -3777,7 +3777,7 @@ test('a ranked source connecting after a settled answer is waited for until an a
 })
 
 // mixsrc.example's search goes out once its package connects and meets the check about 2 s later, past the lookups
-test("a source connecting after a settled answer is asked its check once an answer came after it connected, so its prompt shows", async () => {
+test('a late source shows its Extension badge only after its search answers', async () => {
   vi.useFakeTimers()
   const MIXSRC_PACKAGE = 'https:mixsrc.spec.test'
   plugins.statuses = [{ uri: MIXSRC_PACKAGE, state: 'connecting' }]
@@ -3791,7 +3791,10 @@ test("a source connecting after a settled answer is asked its check once an answ
   media = { ...single }
   await rerender()
   expect(lookups.checked).toEqual(['mixsrc'])
-  expect(host.querySelector('[data-check="mixsrc"] iframe')?.getAttribute('title')).toContain('mixsrc.example')
+  const badge = host.querySelector('[data-check="mixsrc"]')
+  expect(badge?.textContent).toContain('mixsrc.example')
+  expect(badge?.textContent).toContain('Extension')
+  expect(badge?.querySelector('iframe')).toBeNull()
 })
 
 test('a disabled source is never asked for verification', async () => {

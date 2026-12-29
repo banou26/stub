@@ -107,31 +107,29 @@ const serve = async (page: Page, plugins = [STAGE_PLUGIN]) => {
   }, { origin: ORIGIN, plugins })
 }
 
-for (const [width, outcome] of [[320, 'dismissed'], [1280, 'passed']] as const) {
-  test(`source verification opens inline and ends as ${outcome} at ${width}px`, async ({ page }) => {
+for (const [width, backend] of [[320, 'cloud'], [1280, 'extension']] as const) {
+  test(`a source check shows a dismissible Extension badge without interrupting playback at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 780 })
     await holdTheShow(page)
-    const backend = outcome === 'passed' ? 'extension' : 'cloud'
     await page.addInitScript(value => { sessionStorage.setItem('stage.check', value) }, backend)
     await page.goto(`${ORIGIN}${pluginWatchPath(1)}`)
     await expect(page.locator('.watch-container > .watch-info')).toBeVisible()
     await page.evaluate(() => (window as unknown as { releaseMedia: () => void }).releaseMedia())
     const check = page.locator('[data-check="spec-plugin"]')
-    const iframe = check.locator('iframe')
-    await expect(iframe.contentFrame().locator('body')).toHaveText('Spec Source')
-    await expect(iframe).toHaveAttribute('data-cookies', backend === 'extension' ? 'native' : 'persistent')
-    const box = (await iframe.boundingBox())!
+    await expect(check).toContainText('Spec Source')
+    await expect(check.getByText('Extension', { exact: true })).toBeVisible()
+    await expect(check.locator('iframe')).toHaveCount(0)
+    const box = (await check.boundingBox())!
     expect(box.x).toBeGreaterThanOrEqual(0)
     expect(box.x + box.width).toBeLessThanOrEqual(width)
-    expect(box.height).toBeGreaterThanOrEqual(280)
     await expect(check.getByRole('button', { name: 'Verify' })).toHaveCount(0)
     expect(page.context().pages()).toHaveLength(1)
-    await expect(page.locator('.stage .player-container iframe')).toBeAttached()
-    if (outcome === 'dismissed') await check.getByRole('button', { name: 'Close' }).click()
-    else await iframe.contentFrame().locator('body').evaluate(body => { body.id = 'results' })
+    await expect.poll(() => !!pluginPlayer(page)).toBe(true)
+    const player = pluginPlayer(page)
+    await check.getByRole('button', { name: 'Close' }).click()
     await expect(check).toHaveCount(0)
-    expect(await page.evaluate(() => sessionStorage.getItem('stage.outcome'))).toBe(JSON.stringify([PLUGIN_SOURCE_ORIGIN, 7, outcome, backend]))
-    await expect(page.locator('.stage .player-container iframe')).toBeAttached()
+    expect(await page.evaluate(() => sessionStorage.getItem('stage.outcome'))).toBe(JSON.stringify([PLUGIN_SOURCE_ORIGIN, 7, 'dismissed', backend]))
+    expect(pluginPlayer(page)).toBe(player)
   })
 }
 
