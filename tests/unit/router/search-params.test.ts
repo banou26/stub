@@ -198,7 +198,7 @@ describe('searchPath', () => {
       query: 're zero', season: seasonValue('WINTER'), year: 2024,
       formats: [MediaType.Tv, MediaType.Movie], genres: ['Sci-Fi'], tags: ['Time Manipulation'], status: MediaStatus.Finished,
     })
-    const written = writePluginUris(path, ['npm:@banou/stub-plugin'], 'https://stub.moe/')
+    const written = writePluginUris(path, ['npm:@example/catalogue'], 'https://stub.moe/')
     expect(parseSearchFilters(new URL(written).search.slice(1), AT)).toEqual({
       query: 're zero',
       category: null,

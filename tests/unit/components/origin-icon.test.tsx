@@ -21,7 +21,6 @@ test('a source whose icon will not load shows its initial instead of a broken im
   expect(host.querySelector('.letter')?.textContent).toBe('P')
 })
 
-// HOR-1183: stub-plugin hands its icons as data urls, so drawing one asks no host; one it could not fetch is left out
 test("a plugin's data url icon is drawn as it is, and a source with no icon shows its initial", () => {
   const icon = 'data:image/png;base64,iVBORw0KGgo='
   const drawn = mount(<OriginIcon icon={icon} name="ExtSource"/>)

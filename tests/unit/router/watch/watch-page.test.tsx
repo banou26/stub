@@ -381,7 +381,7 @@ const { ACCOUNT_SETTINGS_KEY } = await import('../../../../src/settings-store')
 const { Router } = await import('wouter')
 const page = () => mount(withIntl(<Router hook={memoryLocation().hook}><Watch/></Router>))
 
-const EXT_SRC_PACKAGE = 'https:stub.plugins.banou.dev'
+const EXT_SRC_PACKAGE = 'https:source.test'
 const connectedExtSrc = { uri: EXT_SRC_PACKAGE, state: 'connected', sources: [{ origin: 'extsrc', name: 'ExtSource' }] }
 beforeEach(() => { plugins.statuses = [connectedExtSrc] })
 
@@ -1261,9 +1261,9 @@ test('Share, beside the episode\'s title, copies a short link to this episode on
   const host = page()
   hosts.push(host)
   await settle()
-  const { link, opens } = await share(host.querySelector('.episode-info > button.share'), 'https://anime.fkn.app/watch/ag:(anilist:1)/x/y?plugins=https:stub.plugins.banou.dev&t=12')
+  const { link, opens } = await share(host.querySelector('.episode-info > button.share'), 'https://anime.fkn.app/watch/ag:(anilist:1)/x/y?plugins=https:source.test&t=12')
   expect(link).toMatch(/^https:\/\/anime\.fkn\.app\/s\//)
-  expect(opens).toBe(`https://anime.fkn.app/watch/ag:(anilist:1)/${addressUri}/extsrc:a?plugins=https:stub.plugins.banou.dev`)
+  expect(opens).toBe(`https://anime.fkn.app/watch/ag:(anilist:1)/${addressUri}/extsrc:a?plugins=https:source.test`)
 })
 
 test('an episode not out yet is not linked as the next one', async () => {

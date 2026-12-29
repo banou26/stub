@@ -99,10 +99,9 @@ describe('readPluginSources', () => {
     expect(long.sources[0]!.meta.name.length).toBe(64)
   })
 
-  // HOR-1183: stub-plugin hands each icon as a data url, so stub's page reaches no icon host; one it could not fetch is left out
   test('an icon handed as a data url is kept as it is, and none reads as no icon', () => {
     const icon = 'data:image/png;base64,iVBORw0KGgo='
-    const result = readPluginSources({ sources: [{ ...source('extsrc'), icon }, source('filmsrc')] }, 'https:stub.plugins.banou.dev')
+    const result = readPluginSources({ sources: [{ ...source('extsrc'), icon }, source('filmsrc')] }, 'https:source.test')
     expect(result.sources.map(entry => entry.meta.icon)).toEqual([icon, null])
   })
 
@@ -192,12 +191,19 @@ describe('readPluginPayload', () => {
   })
 })
 
-test('an old official plugin can coexist with built-in editions without registering duplicate sites', () => {
-  const family = { sources: ['omoi', 'stream-plx', 'stream-lin', 'nfb', 'wikicommons', 'another'].map(origin => source(origin)) }
-  for (const uri of ['https:stub.plugins.banou.dev', 'npm:@banou/stub-plugin']) {
+test('built-in sites are recognized by origin and host regardless of the package address', () => {
+  const edition = (origin: string, host: string) => ({ ...source(origin), originUrl: 'https://' + host + '/' })
+  const family = { sources: [
+    edition('omoi', 'www.omoi.com'), edition('omoi', 'www.azuki.co'),
+    edition('stream-plx', 'watch.plex.tv'), edition('plex', 'watch.plex.tv'),
+    edition('stream-lin', 'www.linetv.tw'), edition('nfb', 'www.nfb.ca'),
+    edition('wikicommons', 'commons.wikimedia.org'), source('another'),
+  ] }
+  for (const uri of ['https:source.test', 'npm:@example/catalogue']) {
     const result = readPluginSources(family, uri)
-    expect(result.sources.map(item => item.meta.origin)).toEqual(['another'])
+    expect(origins(result)).toEqual(['another'])
     expect(result.rejected).toEqual([])
   }
-  expect(readPluginSources(family, 'npm:example').sources).toHaveLength(6)
+  const distinct = { sources: [source('stream-plx'), edition('alternative', 'watch.plex.tv'), source('another')] }
+  expect(origins(readPluginSources(distinct, 'npm:example'))).toEqual(['stream-plx', 'alternative', 'another'])
 })

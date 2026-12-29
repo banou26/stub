@@ -1021,6 +1021,18 @@ test('a short link opens its address and adds the source it names', async ({ pag
   expect(page.url()).toBe(`${origin}${address}`)
 })
 
+test('a short link with a retired invitation keeps installed sources and adds only explicit ones', async ({ page }) => {
+  await withSources(page, [ANIME])
+  const title = `${origin}/title/ag:(anilist:1,mal:1)`
+  await page.goto(`${origin}${SHORT_PATH}AQUBBAYEAQ`)
+  await expect(page).toHaveURL(`${title}?plugins=${ANIME}`)
+
+  await page.goto(`${origin}${SHORT_PATH}AQUBBAYEABducG06QHNwZWMvc291cmNlLWZhbWlseQE`)
+  const notice = page.getByRole('status').filter({ hasText: 'Source enabled: Spec Releases' })
+  await expect(notice.locator('li')).toHaveCount(1)
+  await expect(page).toHaveURL(`${title}?plugins=${ANIME},npm:@spec/source-family`)
+})
+
 test('a short code that opens nothing is no page', async ({ page }) => {
   await page.goto(`${origin}${SHORT_PATH}AAAA`)
   await expect(page.getByText('404 No page found')).toBeVisible()

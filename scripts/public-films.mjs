@@ -15,7 +15,7 @@ const query = async pattern => {
     OPTIONAL { ?film wdt:P4947 ?tmdb }
   }`)
   const response = await fetch(url, {
-    headers: { 'user-agent': 'StubPlugin/1.0 (https://github.com/banou26/stub-plugin)' },
+    headers: { 'user-agent': 'Stub/1.0 (https://github.com/banou26/stub)' },
     signal: AbortSignal.timeout(60_000),
   })
   if (!response.ok) throw new Error('Wikidata HTTP ' + response.status)

@@ -5,13 +5,13 @@ import { comparablePluginUri, readPluginUris, withoutPluginUris, writePluginUris
 // These run on every navigation, so a throw or a non-idempotent write breaks routing, not just the query.
 
 const BASE = 'https://stub.moe/media/anilist:108465'
-const SRC_PLUGIN = 'npm:@banou/stub-plugin'
+const SRC_PLUGIN = 'npm:@example/catalogue'
 const DEV = 'localhost:4599'
 
 describe('writePluginUris', () => {
   test('writes one readable list, even when the link used both earlier spellings', () => {
-    const sources = ['https:stub.plugins.banou.dev', 'npm:@banou/stub-jellyfin']
-    const expected = 'https://stub.moe/watch/a/b?t=42&plugins=https:stub.plugins.banou.dev,npm:@banou/stub-jellyfin#frag'
+    const sources = ['https:source.test', 'npm:@banou/stub-jellyfin']
+    const expected = 'https://stub.moe/watch/a/b?t=42&plugins=https:source.test,npm:@banou/stub-jellyfin#frag'
     const written = writePluginUris('/watch/a/b?plugin=old&t=42&plugins=another#frag', [...sources].reverse(), BASE)
     expect(written).toBe(expected)
     expect(readPluginUris(written)).toEqual(sources)
@@ -20,33 +20,33 @@ describe('writePluginUris', () => {
   })
 
   test('reads the same sources once a page has written the address again, as FKN\'s app page does', () => {
-    const sources = ['https:stub.plugins.banou.dev', 'npm:@banou/stub-jellyfin']
+    const sources = ['https:source.test', 'npm:@banou/stub-jellyfin']
     const again = new URL(writePluginUris('/settings?t=42#sources', sources, BASE))
     again.search = new URLSearchParams(again.search).toString()
-    expect(again.search).toContain('plugins=https%3Astub.plugins.banou.dev%2Cnpm%3A')
+    expect(again.search).toContain('plugins=https%3Asource.test%2Cnpm%3A')
     expect(readPluginUris(again.href)).toEqual(sources)
   })
 
   test('a bare path picks up the registered plugins, which is what every <Link> hands over', () => {
     expect(writePluginUris('/search/mushoku', [SRC_PLUGIN], BASE))
-      .toBe('https://stub.moe/search/mushoku?plugins=npm:@banou/stub-plugin')
+      .toBe('https://stub.moe/search/mushoku?plugins=npm:@example/catalogue')
   })
 
   test('the address is left readable rather than form-encoded', () => {
     const written = writePluginUris('/', [SRC_PLUGIN], BASE)
-    expect(written).toContain('plugins=npm:@banou/stub-plugin')
+    expect(written).toContain('plugins=npm:@example/catalogue')
     expect(written).not.toContain('%3A')
   })
 
   test('and still round-trips, which is the only thing the encoding has to guarantee', () => {
-    for (const uri of [SRC_PLUGIN, DEV, 'https://stub.plugins.banou.dev', 'npm:a+b', 'npm:a&b=c', 'npm:a b']) {
+    for (const uri of [SRC_PLUGIN, DEV, 'https://source.test', 'npm:a+b', 'npm:a&b=c', 'npm:a b']) {
       expect(readPluginUris(writePluginUris('/', [uri], BASE))).toEqual([uri])
     }
   })
 
   test('existing params and the hash survive, so this composes with any other route state', () => {
     expect(writePluginUris('/watch/a/b?t=42#frag', [SRC_PLUGIN], BASE))
-      .toBe('https://stub.moe/watch/a/b?t=42&plugins=npm:@banou/stub-plugin#frag')
+      .toBe('https://stub.moe/watch/a/b?t=42&plugins=npm:@example/catalogue#frag')
   })
 
   test('plugins already on the url are replaced, never appended', () => {
@@ -138,12 +138,12 @@ describe('withoutPluginUris', () => {
 
 describe('comparablePluginUri', () => {
   test('a pinned version compares equal to the address it installs as', () => {
-    expect(comparablePluginUri('npm:@banou/stub-plugin@0.1.0')).toBe('npm:@banou/stub-plugin')
+    expect(comparablePluginUri('npm:@example/catalogue@0.1.0')).toBe('npm:@example/catalogue')
     expect(comparablePluginUri('npm:express@4')).toBe('npm:express')
   })
 
   test('a scope is not mistaken for a version', () => {
-    expect(comparablePluginUri('npm:@banou/stub-plugin')).toBe('npm:@banou/stub-plugin')
+    expect(comparablePluginUri('npm:@example/catalogue')).toBe('npm:@example/catalogue')
   })
 
   test('a port is not mistaken for a version', () => {
@@ -151,7 +151,7 @@ describe('comparablePluginUri', () => {
   })
 
   test('surrounding space and a trailing slash do not make a second entry', () => {
-    expect(comparablePluginUri('  https://stub.plugins.banou.dev/  ')).toBe('https://stub.plugins.banou.dev')
+    expect(comparablePluginUri('  https://source.test/  ')).toBe('https://source.test')
   })
 })
 
@@ -165,7 +165,7 @@ describe('comparablePluginUri', () => {
  */
 describe('the parameter rename', () => {
   const BASE = 'https://stub.moe/'
-  const SRC_PLUGIN = 'https:stub.plugins.banou.dev'
+  const SRC_PLUGIN = 'https:source.test'
   const DEV = 'localhost:4599'
 
   test('a link shared under the old name still offers its sources', () => {

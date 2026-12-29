@@ -841,7 +841,7 @@ test.each(['not-a-book', 'ag:(anilist:1192'])('a reader address whose book part 
 })
 
 test('a crawler on a short link gets its address\'s card, kept under the same key, with the short link as its url', async () => {
-  const watch = '/watch/ag:(anilist:195604,mal:61967)/ag:(anizip:19444-1)/extsrc:9166874?plugins=https:stub.plugins.banou.dev'
+  const watch = '/watch/ag:(anilist:195604,mal:61967)/ag:(anizip:19444-1)/extsrc:9166874?plugins=https:source.test'
   const address = `https://anime.fkn.app${SHORT_PATH}${shortenPath(watch)}`
   const { html, kept: done } = await call(address)
   await done
@@ -863,23 +863,23 @@ test('a crawler on a short link to a reader address gets its book\'s card, with 
 
 // Mutation: read the canonical off the request's url rather than the address the short link opens.
 test('a crawler on a short link to a title, its name an old one, gets the title page under the work\'s name as its url', async () => {
-  const named = '/title/ag:(anilist:195604)/black-clover?plugins=https:stub.plugins.banou.dev'
+  const named = '/title/ag:(anilist:195604)/black-clover?plugins=https:source.test'
   const address = `https://anime.fkn.app${SHORT_PATH}${shortenPath(named)}`
   expect(address, 'the control: the short link carries the name').toMatch(/\/s\/[\w-]+\/black-clover$/)
   const { html } = await call(address)
   const canonical = 'https://anime.fkn.app/title/ag:(anilist:195604)/black-clover-season-2'
-  expect(meta(html, 'og:url')).toEqual([`${canonical}?plugins=https:stub.plugins.banou.dev`])
+  expect(meta(html, 'og:url')).toEqual([`${canonical}?plugins=https:source.test`])
   expect(canonicals(html)).toEqual([canonical])
 })
 
 // Mutation: keep the address's whole query on either.
 test('a work\'s canonical address carries no query, and its card\'s url the sources the address names alone', async () => {
-  const { html } = await call('https://anime.fkn.app/media/ag:(anilist:195604)/old?trace=1&plugins=https:stub.plugins.banou.dev&fbclid=abc')
+  const { html } = await call('https://anime.fkn.app/media/ag:(anilist:195604)/old?trace=1&plugins=https:source.test&fbclid=abc')
   const canonical = 'https://anime.fkn.app/title/ag:(anilist:195604)/black-clover-season-2'
   expect(canonicals(html)).toEqual([canonical])
-  expect(meta(html, 'og:url')).toEqual([`${canonical}?plugins=https:stub.plugins.banou.dev`])
-  const repeated = await call(`${canonical}?plugins=npm:@banou/stub-jellyfin&trace=1&plugins=https:stub.plugins.banou.dev`)
-  expect(meta(repeated.html, 'og:url')).toEqual([`${canonical}?plugins=https:stub.plugins.banou.dev,npm:@banou/stub-jellyfin`])
+  expect(meta(html, 'og:url')).toEqual([`${canonical}?plugins=https:source.test`])
+  const repeated = await call(`${canonical}?plugins=npm:@banou/stub-jellyfin&trace=1&plugins=https:source.test`)
+  expect(meta(repeated.html, 'og:url')).toEqual([`${canonical}?plugins=https:source.test,npm:@banou/stub-jellyfin`])
   const plain = await call('https://anime.fkn.app/title/ag:(anilist:195604)?trace=1&utm_source=chat')
   expect(canonicals(plain.html)).toEqual([canonical])
   expect(meta(plain.html, 'og:url')).toEqual([canonical])

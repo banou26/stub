@@ -51,8 +51,7 @@ const fakeLink = (duration?: number) => {
   }
 }
 
-// a source plugin's player, through the link the watch page makes of it; `duration` only where the package says it.
-// Its package moves the player as stub-plugin's does: `exact` as told, else to the state beside it, as an older one does.
+// Older players ignore `exact` and apply the accompanying state.
 const pluginLink = ({ exact = true } = {}) => {
   let ear: Parameters<NonNullable<PlaybackSource['onPlayback']>>[0] = () => {}
   const applied: number[] = []

@@ -47,7 +47,7 @@ vi.mock('wouter', async importOriginal => ({
 }))
 vi.mock('../../../../src/worker', () => ({
   remotePicker: async () => null,
-  remotePlayer: async (id: string) => id === 'extsrc' ? { pluginUri: 'https:stub.plugins.banou.dev' } : null,
+  remotePlayer: async (id: string) => id === 'extsrc' ? { pluginUri: 'https:source.test' } : null,
   remoteAccount: async () => undefined,
   remoteCheck: async () => undefined,
   finishSourceCheck: async () => {},
@@ -59,7 +59,7 @@ vi.mock('../../../../src/worker', () => ({
 }))
 vi.mock('../../../../src/plugins', () => ({
   addPlugins: async () => {},
-  pluginStatuses: () => [{ uri: 'https:stub.plugins.banou.dev', state: 'connected', sources: [{ origin: 'extsrc', name: 'ExtSource' }] }],
+  pluginStatuses: () => [{ uri: 'https:source.test', state: 'connected', sources: [{ origin: 'extsrc', name: 'ExtSource' }] }],
   onPluginsChange: () => () => {},
 }))
 vi.mock('../../../../src/party/use-party', () => ({ useParty: () => ({ status: 'idle' }), usePartyMessages: () => {} }))

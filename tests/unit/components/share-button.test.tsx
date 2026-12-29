@@ -12,7 +12,7 @@ vi.mock('lucide-react', () => ({ Check: () => null, Share2: () => null }))
 
 const { default: ShareButton, shareLink } = await import('../../../src/components/share-button')
 
-const PAGE = 'https://anime.fkn.app/media/ag:(anilist:1)?plugins=https:stub.plugins.banou.dev&trace=1'
+const PAGE = 'https://anime.fkn.app/media/ag:(anilist:1)?plugins=https:source.test&trace=1'
 const hosts: HTMLElement[] = []
 afterEach(() => {
   while (hosts.length) unmount(hosts.pop()!)
@@ -29,11 +29,11 @@ const draw = () => {
 test('a short link opens the path with the sources the page\'s address names, and nothing else of its query', () => {
   const link = shareLink('/title/ag:(anilist:1,mal:1)', PAGE)
   expect(link).toMatch(/^https:\/\/anime\.fkn\.app\/s\/[\w-]+$/)
-  expect(expandPath(link.slice('https://anime.fkn.app/s/'.length))).toBe('/title/ag:(anilist:1,mal:1)?plugins=https:stub.plugins.banou.dev')
+  expect(expandPath(link.slice('https://anime.fkn.app/s/'.length))).toBe('/title/ag:(anilist:1,mal:1)?plugins=https:source.test')
 })
 
 test('a path the codec cannot write, or would not shorten, is handed out as it is', () => {
-  expect(shareLink('/settings', PAGE)).toBe('https://anime.fkn.app/settings?plugins=https:stub.plugins.banou.dev')
+  expect(shareLink('/settings', PAGE)).toBe('https://anime.fkn.app/settings?plugins=https:source.test')
   expect(shareLink('/title/x:1', 'http://localhost:4560/')).toBe('http://localhost:4560/title/x:1')
 })
 
@@ -43,7 +43,7 @@ test('with no share sheet, Share copies the link and says Copied for a second an
   expect(button.getAttribute('aria-label')).toBe('Share')
   const { link, opens } = await share(button, PAGE)
   expect(link).toBe(shareLink('/title/ag:(anilist:1,mal:1)', PAGE))
-  expect(opens).toBe('https://anime.fkn.app/title/ag:(anilist:1,mal:1)?plugins=https:stub.plugins.banou.dev')
+  expect(opens).toBe('https://anime.fkn.app/title/ag:(anilist:1,mal:1)?plugins=https:source.test')
   expect([button.getAttribute('aria-label'), button.getAttribute('title')]).toEqual(['Copied', 'Copied'])
   await act(async () => { await vi.advanceTimersByTimeAsync(1_500) })
   expect(button.getAttribute('aria-label')).toBe('Share')

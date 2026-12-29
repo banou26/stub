@@ -164,17 +164,19 @@ Follow [Build a Stub source plugin](https://stub.fkn.app/docs/plugins/) to add a
 test its connection and make it discoverable under **Settings > Sources > Browse sources**.
 The [guide source](docs/src/content/docs/plugins.md) doubles as a tested example.
 
+Starting with version 0.0.147, install both library entries from npm.
+
 ```sh
-npm install -D https://stub.fkn.app/sdk/stub-plugin-sdk-3.tgz
+npm install -D @banou/stub
 ```
 
-The standalone SDK includes the [source contract](src/plugin-sdk.ts) at `@banou/stub/plugin`
-and [title matching](src/plugin-utils.ts) at `@banou/stub/plugin-utils`. Both are self-contained ES
-modules with TypeScript declarations. The [larger example](examples/source-plugin/) also shows
-how to use a package's own fetch and cloud storage.
+Import the [source contract](src/plugin-sdk.ts) from `@banou/stub/plugin` and the
+[title matcher](src/plugin-utils.ts) from `@banou/stub/plugin-utils`. Both are self-contained ES
+modules with TypeScript declarations. The package root starts the app. The
+[larger example](examples/source-plugin/) also shows how to use a package's own fetch and cloud storage.
 
 To share multiple sources, put their addresses in one comma-separated list, for example
-`?plugins=https:stub.plugins.banou.dev,npm:@banou/stub-jellyfin`. Stub also reads older links
+`?plugins=https:source.example.org,npm:@example/catalogue`. Stub also reads older links
 with repeated `plugins` or `plugin` parameters.
 
 A source can add manga and webtoon chapters with two optional `stub-source@1` hooks.

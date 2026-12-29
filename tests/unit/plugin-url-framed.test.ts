@@ -12,7 +12,7 @@ const addInvites = vi.hoisted(() => vi.fn(async (_uris: string[], _options?: { i
 vi.mock('../../src/plugin-invites', () => ({ addInvites, onInvitesChange: () => () => {}, pendingInviteUris: () => [] }))
 vi.mock('../../src/plugins', () => ({ enabledPluginUris: () => [], onPluginsChange: () => () => {} }))
 
-const LINK = 'https:stub.plugins.banou.dev'
+const LINK = 'https:source.test'
 const address = { origin: 'https://anime.fkn.app', hostname: 'anime.fkn.app', href: `https://anime.fkn.app/settings?plugins=${LINK}` }
 vi.stubGlobal('location', address)
 vi.stubGlobal('history', { state: null, pushState: () => {}, replaceState: (_state: unknown, _unused: string, url: string) => { address.href = url } })

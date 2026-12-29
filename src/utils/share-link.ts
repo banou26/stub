@@ -4,7 +4,7 @@
 /** Where a short link opens: `/s/<code>`. */
 export const SHORT_PATH = '/s/'
 
-// APPEND ONLY, all four. A code names a row by its index, so a row moved or removed reads every link already shared as
+// APPEND ONLY. A code names a row by its index, so a row moved or removed reads every link already shared as
 // another address; tests/unit/utils/share-link.test.ts pins what each row reads as.
 // Slot 8 reads as the placeholder 'extsrc', so a link shared with a slot 8 handle opens as extsrc:<id>; the row stays
 // so the rows after it keep their indexes.
@@ -15,7 +15,6 @@ const ORIGINS = [
   'fubo', 'anidb', 'appletv', 'hbo', 'hulu', 'hidive', 'paramount', 'peacock', 'philo', 'pluto', 'roku', 'starz',
   'amcplus', 'unogs', 'yt', 'jikan', 'stub',
 ]
-const PLUGINS = ['', 'https:stub.plugins.banou.dev']
 const UUID_PREFIXES = ['', 'amzn1.dv.gti.']
 
 // the fewest and most segments each route's addresses have (src/router/path.ts)
@@ -141,10 +140,8 @@ const pack = (pathAndQuery: string): Uint8Array => {
   for (const segment of segments) writeSegment(out, segment, seen)
   for (const part of query === undefined ? [] : query.split('&')) {
     if (!part.startsWith('plugins=')) throw REFUSED
-    const plugin = part.slice('plugins='.length)
-    const index = Math.max(0, PLUGINS.indexOf(plugin))
-    writeVar(out, index)
-    if (!index) writeText(out, plugin)
+    writeVar(out, 0)
+    writeText(out, part.slice('plugins='.length))
   }
   return Uint8Array.from(out)
 }
@@ -246,9 +243,10 @@ const unpack = (bytes: Uint8Array): string => {
   const plugins: string[] = []
   while (left()) {
     const index = varint()
-    const plugin = index ? PLUGINS[index] : text()
-    if (plugin === undefined) throw REFUSED
-    plugins.push(spend(`plugins=${plugin}`))
+    // Slot 1 was an implicit invitation. Keep the destination and any explicit invitations.
+    if (index === 1) continue
+    if (index !== 0) throw REFUSED
+    plugins.push(spend(`plugins=${text()}`))
   }
   return `/${[ROUTES[route], ...segments].join('/')}${plugins.length ? `?${plugins.join('&')}` : ''}`
 }

@@ -53,10 +53,10 @@ afterEach(() => {
 })
 
 test('a source neither stub nor FKN has is installed with no prompt and said', async () => {
-  await addInvites(['https:stub.plugins.banou.dev'])
+  await addInvites(['https:source.test'])
 
-  expect(plugins.enablePlugin).toHaveBeenCalledWith('https:stub.plugins.banou.dev', { noConfirm: true })
-  expect(addedInvites()).toEqual([{ uri: 'https:stub.plugins.banou.dev' }])
+  expect(plugins.enablePlugin).toHaveBeenCalledWith('https:source.test', { noConfirm: true })
+  expect(addedInvites()).toEqual([{ uri: 'https:source.test' }])
 })
 
 test('the notice carries the id FKN hands back, not the version the link pinned', async () => {
@@ -85,25 +85,25 @@ test('a source already on the list adds nothing and says nothing, whatever versi
 })
 
 test("a package FKN holds for this app from another of its sites joins the list with nothing to say", async () => {
-  plugins.installedPlugins.mockResolvedValueOnce(held('https:stub.plugins.banou.dev', 'npm:@banou/four'))
-  await addInvites(['https:stub.plugins.banou.dev/', 'npm:@banou/four@2.0.0', 'npm:@banou/five'])
+  plugins.installedPlugins.mockResolvedValueOnce(held('https:source.test', 'npm:@banou/four'))
+  await addInvites(['https:source.test/', 'npm:@banou/four@2.0.0', 'npm:@banou/five'])
 
-  expect(plugins.installPlugin.mock.calls.map(([uri]) => uri)).toEqual(['https:stub.plugins.banou.dev/', 'npm:@banou/four@2.0.0'])
+  expect(plugins.installPlugin.mock.calls.map(([uri]) => uri)).toEqual(['https:source.test/', 'npm:@banou/four@2.0.0'])
   expect(addedInvites()).toEqual([{ uri: 'npm:@banou/five' }])
 })
 
 // a site's first list may wait 3 s on FKN's own api: a mirror of the sources must not read as a new link meanwhile
 test("stub's own site link is told from a new link however long FKN's list takes", async () => {
   vi.useFakeTimers()
-  plugins.installedPlugins.mockReturnValueOnce(new Promise(resolve => { setTimeout(() => resolve(held('https:stub.plugins.banou.dev')), 3_000) }))
-  void addInvites(['https:stub.plugins.banou.dev'])
+  plugins.installedPlugins.mockReturnValueOnce(new Promise(resolve => { setTimeout(() => resolve(held('https:source.test')), 3_000) }))
+  void addInvites(['https:source.test'])
 
   await vi.advanceTimersByTimeAsync(2_900)
   expect(plugins.enablePlugin).not.toHaveBeenCalled()
-  expect(pendingInviteUris(), 'kept on the url meanwhile').toEqual(['https:stub.plugins.banou.dev'])
+  expect(pendingInviteUris(), 'kept on the url meanwhile').toEqual(['https:source.test'])
 
   await vi.advanceTimersByTimeAsync(100)
-  expect(plugins.installPlugin).toHaveBeenCalledWith('https:stub.plugins.banou.dev')
+  expect(plugins.installPlugin).toHaveBeenCalledWith('https:source.test')
   expect(plugins.enablePlugin).not.toHaveBeenCalled()
   expect(addedInvites()).toEqual([])
   expect(pendingInviteUris()).toEqual([])

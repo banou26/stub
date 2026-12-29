@@ -45,7 +45,7 @@ vi.mock('../../src/plugin-list', () => ({ loadEnabled: () => plugins.kept }))
 const fkn = vi.hoisted(() => ({ asked: 0 }))
 vi.mock('@fkn/lib', () => ({ shell: { isAppTab: async () => { fkn.asked += 1; return false } } }))
 
-const LINK = 'https:stub.plugins.banou.dev'
+const LINK = 'https:source.test'
 const DECLINED = vi.hoisted(() => 'npm:@banou/declined')
 const address = { origin: 'https://anime.fkn.app', hostname: 'anime.fkn.app', href: `https://anime.fkn.app/title/1?plugins=${LINK}&plugins=${DECLINED}` }
 const entries: string[] = []

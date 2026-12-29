@@ -172,7 +172,7 @@ const move = (host: HTMLElement, label: string) => host.querySelector<HTMLButton
 // for preferred playback (for sources that don't offer playback the element would be hidden of course)"
 test('Sources ranks the cards of stub\'s players and every added source first, in the play order, numbered, the end buttons disabled', async () => {
   plugins.statuses = [
-    { uri: 'https:stub.plugins.banou.dev', state: 'connected', sources: [{ origin: 'extsrc', name: 'ExtSource' }] },
+    { uri: 'https:source.test', state: 'connected', sources: [{ origin: 'extsrc', name: 'ExtSource' }] },
     { uri: 'npm:@spec/slow-source', state: 'connecting' },
   ]
   const host = await open('#sources')
@@ -195,7 +195,7 @@ test('Sources ranks the cards of stub\'s players and every added source first, i
 })
 
 test('a move swaps the row with the one beside it and is kept, and a reopened page reads it', async () => {
-  plugins.statuses = [{ uri: 'https:stub.plugins.banou.dev', state: 'connected', sources: [{ origin: 'extsrc', name: 'ExtSource' }] }]
+  plugins.statuses = [{ uri: 'https:source.test', state: 'connected', sources: [{ origin: 'extsrc', name: 'ExtSource' }] }]
   const host = await open('#sources')
   await act(() => { move(host, 'Move ExtSource up').click() })
   expect(playOrder(host)).toEqual(['Crunchyroll', 'Prime Video', 'Netflix', ...editions.slice(0, -1), 'ExtSource', editions.at(-1)])

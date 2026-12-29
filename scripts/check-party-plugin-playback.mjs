@@ -12,7 +12,7 @@
 // HEADFUL when driving remote media players that need a real compositor: `xvfb-run -s "-screen 0 1280x720x24"`.
 // Muted, always.
 //
-//   STUB_ORIGIN=http://localhost:4560 env -u WAYLAND_DISPLAY -u NIXOS_OZONE_WL \
+//   STUB_PLUGIN=https:source.example.org STUB_ORIGIN=http://localhost:4560 env -u WAYLAND_DISPLAY -u NIXOS_OZONE_WL \
 //     xvfb-run -s "-screen 0 1280x720x24" node scripts/check-party-plugin-playback.mjs
 //
 // READ THE LAST LINE, NOT THE EXIT CODE, when running this under xvfb-run: that wrapper exits 1
@@ -32,7 +32,8 @@ import { chromium } from 'playwright'
 import { readPluginUris } from '../src/utils/plugin-links.ts'
 
 const ORIGIN = process.env.STUB_ORIGIN ?? 'http://localhost:4560'
-const PLUGIN = process.env.STUB_PLUGIN ?? 'https:stub.plugins.banou.dev'
+const PLUGIN = process.env.STUB_PLUGIN?.trim()
+if (!PLUGIN) throw new Error('Set STUB_PLUGIN to the source package address')
 const PLAYER_FRAME_RE = new RegExp(process.env.STUB_PLAYER_FRAME_RE ?? '/watch')
 const WATCH = process.env.STUB_WATCH_PATH ?? '/watch/ag:(anilist:207141,anizip:19873,jw:518630-563252,kitsu:50551,mal:63403,nf:82760630-1,offline:mal-63403,tvmaze:92274-s1)/ag:(anizip:19873-5,jw:10560899,kitsu:394560,nf:82760636,tvmaze:3668029)/source:1'
 
@@ -109,7 +110,7 @@ const run = async () => {
   const host = await browser.newContext().then(context => context.newPage())
   const guest = await browser.newContext().then(context => context.newPage())
   const other = await browser.newContext().then(context => context.newPage())
-  for (const [name, page] of [['host', host], ['guest', guest], ['second guest', other]]) {
+  for (const [name, page] of Object.entries({ host, guest, 'second guest': other })) {
     page.on('pageerror', error => bad(`an uncaught page error on the ${name}`, String(error).slice(0, 160)))
   }
 

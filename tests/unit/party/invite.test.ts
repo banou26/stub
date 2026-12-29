@@ -21,7 +21,7 @@ describe('partyLink and inviteFromHash', () => {
   })
 
   test('an invite for ANOTHER origin keeps its scope, in the link and out of it', () => {
-    const elsewhere = `${KEY}.https://stub.plugins.banou.dev/${NAME}`
+    const elsewhere = `${KEY}.https://source.test/${NAME}`
     const link = partyLink(ORIGIN, elsewhere)
     expect(link).toBe(`${ORIGIN}${PARTY_PATH}#${elsewhere}`)
     // and it is NOT re-scoped to the origin reading it, which would silently open a different room
@@ -30,9 +30,9 @@ describe('partyLink and inviteFromHash', () => {
 
   // HOR-845: the link the host shares carries the host's sources
   test('a source list on the link leaves the invite as it was', () => {
-    for (const invite of [INVITE, `${KEY}.https://stub.plugins.banou.dev/${NAME}`]) {
-      const link = new URL(writePluginUris(partyLink(ORIGIN, invite), ['https:stub.plugins.banou.dev'], `${ORIGIN}/`))
-      expect(link.search).toBe('?plugins=https:stub.plugins.banou.dev')
+    for (const invite of [INVITE, `${KEY}.https://source.test/${NAME}`]) {
+      const link = new URL(writePluginUris(partyLink(ORIGIN, invite), ['https:source.test'], `${ORIGIN}/`))
+      expect(link.search).toBe('?plugins=https:source.test')
       expect(inviteFromHash(link.hash, ORIGIN)).toBe(invite)
     }
   })

@@ -2,16 +2,7 @@ import { expose } from 'osra'
 
 import { CHAPTERLESS_PLUGIN, PLAYER_ORIGIN } from './watch-stage-media'
 
-// The source package tests/watch-stage.spec.ts mounts for its staged releases, two frames down: it
-// frames a player at another origin (./watch-stage-nested-player.ts) as a plugin frames a nested player, and answers stub's calls
-// as stub-plugin's src/ui/playback.ts does, its `focus` included, and reports first once the player is up, as
-// @banou/media-player's mirror does at `ready`. Each episode runs 40 s, its ending from 2 to 20 s with a scene after
-// it, and plays from 18.5 s; the second's file marks no ending. With `stageEndingCloses` on the window the ending closes
-// the file instead, from 19 s, so Next and the player's Skip Ending are both due as it plays, and `offerEnding` goes to
-// the player, whose answer comes back as `endingOffered`.
-// Its `prepare` answers as stub-plugin's does: false unless the release is one it plays and its player's document has
-// loaded, and false for the first `stagePrepareRefusals` asks on the window. Each ask is kept in `prepared`, with its
-// answer. The player asks `late` to play on from 31.5 s, and `beat` for a report as a heartbeat would make one.
+// A nested player reports only after it is ready. With stageEndingCloses, Next and Skip Ending coincide.
 
 const DURATION = 40
 const CHAPTERS = [{ start: 0, end: 2, title: 'Part A' }, { start: 2, end: 20, title: 'ED' }, { start: 20, end: 40, title: 'Part B' }]

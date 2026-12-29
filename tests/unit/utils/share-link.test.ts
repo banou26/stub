@@ -4,15 +4,15 @@ import { expandPath, shortenPath, SHORT_PATH } from '../../../src/utils/share-li
 
 // HOR-1065's example with its added source renamed and its release ids changed, then 25 links from stub's tests and
 // notes (research, 2026-10-29)
-const ISSUE = '/watch/ag:(anilist:212888,anizip:20077,cr:GT00384004-GS00384033,jw:531364-569977,kitsu:50743,mal:64340,nf:82948047-1,extsrc:20077,offline:mal-64340,simkl:3140896)/ag:(amazon:amzn1.dv.gti.8e2d12cc-fec9-458d-975d-2c39a2337794,anizip:20077-1,cr:GT00384004-GS00384033-GE00384228JAJP,disney:e4fcfbfe-1b00-465e-ad8e-0c0c9f44a9db,jw:10465255,kitsu:403761,nf:82948050,extsrc:9166871,extsrc:9166873,extsrc:9166874,extsrc:9166875,extsrc:9166876,extsrc:9166877,extsrc:9166878,extsrc:9166879,extsrc:9166884,extsrc:9166885,extsrc:9166886,extsrc:9166939,extsrc:9166999,extsrc:9167013,extsrc:9167587,extsrc:9167956,extsrc:9168865,extsrc:9169794,extsrc:9169816,simkl:3140896-s1e1)/extsrc:9166874?plugins=https:stub.plugins.banou.dev'
+const ISSUE = '/watch/ag:(anilist:212888,anizip:20077,cr:GT00384004-GS00384033,jw:531364-569977,kitsu:50743,mal:64340,nf:82948047-1,extsrc:20077,offline:mal-64340,simkl:3140896)/ag:(amazon:amzn1.dv.gti.8e2d12cc-fec9-458d-975d-2c39a2337794,anizip:20077-1,cr:GT00384004-GS00384033-GE00384228JAJP,disney:e4fcfbfe-1b00-465e-ad8e-0c0c9f44a9db,jw:10465255,kitsu:403761,nf:82948050,extsrc:9166871,extsrc:9166873,extsrc:9166874,extsrc:9166875,extsrc:9166876,extsrc:9166877,extsrc:9166878,extsrc:9166879,extsrc:9166884,extsrc:9166885,extsrc:9166886,extsrc:9166939,extsrc:9166999,extsrc:9167013,extsrc:9167587,extsrc:9167956,extsrc:9168865,extsrc:9169794,extsrc:9169816,simkl:3140896-s1e1)/extsrc:9166874?plugins=https:source.test'
 const CORPUS = [
   ISSUE,
-  '/watch/ag:(anilist:207141,anizip:19873,jw:518630-563252,kitsu:50551,mal:63403,nf:82760630-1,extsrc:19873,offline:mal-63403,tvmaze:92274-s1)/ag:(anizip:19873-5,jw:10560899,kitsu:394560,nf:82760636,extsrc:9139402,extsrc:9139482,tvmaze:3668029)/extsrc:9139402?plugins=https:stub.plugins.banou.dev',
+  '/watch/ag:(anilist:207141,anizip:19873,jw:518630-563252,kitsu:50551,mal:63403,nf:82760630-1,extsrc:19873,offline:mal-63403,tvmaze:92274-s1)/ag:(anizip:19873-5,jw:10560899,kitsu:394560,nf:82760636,extsrc:9139402,extsrc:9139482,tvmaze:3668029)/extsrc:9139402?plugins=https:source.test',
   '/watch/ag:(anilist:101249,anizip:13853,hoopla:12418002,jw:403680,kitsu:41007,mal:37407,nf:81037598,offline:mal-37407,plex:5d77708f594b2b001e74d1ea,simkl:774239,tubi:590793)/ag:(anizip:13853-1,jw:403680-1,kitsu:237993,nf:81037598-1,simkl:774239-1)/nf:81037598-1',
   '/watch/ag:(anilist:195604,anizip:19433,cr:GRE50KV36-GS00385471,kitsu:50024,livechart:13232,mal:61967,offline:mal-61967)/ag:(anizip:19433-1,kitsu:384944)',
   '/watch/ag:(anilist:154587,animethemes:4136,anizip:17617,mal:52991,offline:mal-52991)/ag:(anizip:17617-1,anizip:17617-S1)',
-  '/media/ag:(anilist:101249,anizip:13853,hoopla:12418002,jw:403680,kitsu:41007,mal:37407,nf:81037598,offline:mal-37407,omdb:tt8076344,plex:5d77708f594b2b001e74d1ea,simkl:774239,tubi:590793,watchmode:01298472)?plugins=https:stub.plugins.banou.dev',
-  '/media/ag:(anilist:1535,anizip:4563,cr:G6QWD3EE6-GR2PCVDMD,jw:11313-11130,kitsu:1376,mal:1535,nf:70204970-1,extsrc:4563,offline:mal-1535,simkl:40190,tvmaze:40-s1)?plugins=https:stub.plugins.banou.dev',
+  '/media/ag:(anilist:101249,anizip:13853,hoopla:12418002,jw:403680,kitsu:41007,mal:37407,nf:81037598,offline:mal-37407,omdb:tt8076344,plex:5d77708f594b2b001e74d1ea,simkl:774239,tubi:590793,watchmode:01298472)?plugins=https:source.test',
+  '/media/ag:(anilist:1535,anizip:4563,cr:G6QWD3EE6-GR2PCVDMD,jw:11313-11130,kitsu:1376,mal:1535,nf:70204970-1,extsrc:4563,offline:mal-1535,simkl:40190,tvmaze:40-s1)?plugins=https:source.test',
   '/media/ag:(anilist:101249,anizip:13853,hoopla:12418002,jw:403680,kitsu:41007,mal:37407,nf:81037598,offline:mal-37407,plex:5d77708f594b2b001e74d1ea,tubi:590793)',
   '/media/ag:(amazon:amzn1.dv.gti.abe7decc-b74b-485e-ade9-f77453866278,anilist:101343,jw:416291,kitsu:41080,mal:37514,offline:mal-37514)',
   '/media/ag:(anilist:154587,anizip:17617,cr:GG5H5XQX4-GYE5CQMQ5,jw:364792-373583,kitsu:46474,mal:52991,nf:81726714-1,offline:mal-52991)',
@@ -56,17 +56,17 @@ describe('a short link', () => {
     expect(short(address).length).toBeLessThan(`${SITE}${address}`.length)
   })
 
-  test('makes the issue\'s 737 character link 278, and a typical one 44% shorter', () => {
-    expect(`${SITE}${ISSUE}`.length).toBe(737)
-    expect(short(ISSUE).length).toBe(278)
+  test('shortens a long watch link even with the whole invitation included', () => {
+    expect(`${SITE}${ISSUE}`.length).toBe(726)
+    expect(short(ISSUE).length).toBe(302)
     const savings = CORPUS.map(address => 1 - short(address).length / `${SITE}${address}`.length).sort((a, b) => a - b)
-    expect(savings[Math.floor(savings.length / 2)]).toBeGreaterThan(0.43)
+    expect(savings[Math.floor(savings.length / 2)]).toBeGreaterThan(0.40)
     expect(savings[0]).toBeGreaterThan(0.25)
   })
 
-  // a format change reads every link already shared as another address
-  test('of the issue\'s link is these exact characters', () => {
-    expect(shortenPath(ISSUE)).toBe('CxUB4PwzArTzBAMDBARHVBGEuBcGLUdTEaG4FwQDAw2ktyACLQ355CIF3LEMBtDaDwcDAhHP38YnBC0xCLTzBAktAAqA6f4FEwsKji0SzP7JRY2XXSw5ojN3lAIJAQQtMQMRAwYtR0UR5LkXCEpBSlAMAuT8-_4bAEZerY4MDJ9EqdsEnP_6EwXEyWIHyP6angHIEZfArwQCAQEBAQEBBQEBNTwOvgTxAo0HoQcWCkkBCi1zMWUxAgjogL4RAQ')
+  test('an old watch code still opens the same title, episode and selection', () => {
+    const legacy = 'CxUB4PwzArTzBAMDBARHVBGEuBcGLUdTEaG4FwQDAw2ktyACLQ355CIF3LEMBtDaDwcDAhHP38YnBC0xCLTzBAktAAqA6f4FEwsKji0SzP7JRY2XXSw5ojN3lAIJAQQtMQMRAwYtR0UR5LkXCEpBSlAMAuT8-_4bAEZerY4MDJ9EqdsEnP_6EwXEyWIHyP6angHIEZfArwQCAQEBAQEBBQEBNTwOvgTxAo0HoQcWCkkBCi1zMWUxAgjogL4RAQ'
+    expect(expandPath(legacy)).toBe(ISSUE.split('?')[0])
   })
 
   test.each([
@@ -84,7 +84,7 @@ describe('a short link', () => {
   })
 
   test.each([
-    ['another route', '/settings?plugins=https:stub.plugins.banou.dev'],
+    ['another route', '/settings?plugins=https:source.test'],
     ['a parameter but plugins', '/watch/ag:(anilist:21034)/ep:1?t=272'],
     ['an empty query', '/title/ag:(anilist:1)?'],
     ['a fragment', '/title/ag:(anilist:1)#top'],
@@ -103,7 +103,7 @@ describe('a short link to a chapter in stub\'s reader', () => {
   // Mutation: leave `read` out of ROUTES.
   test.each([
     '/read/ag:(anilist:119257)/webtoon:en.2154-315',
-    '/read/ag:(anilist:119257,naver:ko.747269,webtoon:en.2154)/webtoon:en.2154-315?plugins=https:stub.plugins.banou.dev',
+    '/read/ag:(anilist:119257,naver:ko.747269,webtoon:en.2154,webtoon:fr.2175,webtoon:es.2208)/webtoon:en.2154-315?plugins=https:source.test',
     '/read/ag:(anilist:119257,webtoon:de.2582,webtoon:en.2154,webtoon:es.2208,webtoon:fr.2175,webtoon:id.2109,webtoon:th.2106,webtoon:zh.2089)/webtoon:fr.2175-314',
   ])('reads back as exactly the address it packs, and is shorter: %s', address => {
     const packed = shortenPath(address)
@@ -123,7 +123,7 @@ describe('a short link to a chapter in stub\'s reader', () => {
 describe('a short link to a work named in its address', () => {
   // Mutation: pack the name with the uri, or leave it off the code.
   test.each([
-    '/title/ag:(anilist:1,mal:1)/frieren-beyond-journeys-end?plugins=https:stub.plugins.banou.dev',
+    '/title/ag:(anilist:1,mal:1)/frieren-beyond-journeys-end?plugins=https:source.test',
     '/media/ag:(anilist:1)/frieren',
     '/title/mal:1/%E8%91%AC%E9%80%81%E3%81%AE%E3%83%95%E3%83%AA%E3%83%BC%E3%83%AC%E3%83%B3',
   ])('carries the name after the code and reads back exactly: %s', address => {
@@ -207,7 +207,6 @@ describe('a code', () => {
     expect(expandPath(code([1, 3, 1, 4]))).toBe('/title/ag:(anilist:1)')
     expect(expandPath(code([5, 3, 1, 4]))).toBe('/media/ag:(anilist:1)')
     expect(expandPath(code([10, 3, 1, 4, 3, 1, 4]))).toBe('/watch/ag:(anilist:1)/ag:(anilist:1)')
-    expect(expandPath(code([1, 3, 1, 4, 1]))).toBe('/title/ag:(anilist:1)?plugins=https:stub.plugins.banou.dev')
     const uuid = Array<number>(16).fill(0xab)
     expect(expandPath(code([1, 3, 12, 2, ...uuid]))).toBe('/title/ag:(disney:abababab-abab-abab-abab-abababababab)')
     expect(expandPath(code([1, 3, 11, 10, ...uuid]))).toBe('/title/ag:(amazon:amzn1.dv.gti.abababab-abab-abab-abab-abababababab)')
@@ -218,6 +217,18 @@ describe('a code', () => {
     expect(expandPath(code([14, 3, 1, 4, 2, 1, 8]))).toBe('/read/ag:(anilist:1)/anilist:2')
     expect(expandPath(code([13, 3, 1, 4]))).toBeUndefined()
     expect(expandPath(code([15, 3, 1, 4, 2, 1, 8, 2, 1, 12]))).toBeUndefined()
+  })
+
+  test('retired invitation 1 leaves the target and all explicit invitations intact', () => {
+    const title = [1, 3, 1, 4]
+    expect(expandPath(code([...title, 1]))).toBe('/title/ag:(anilist:1)')
+    expect(expandPath(code([...title, 1]) + '/a-title')).toBe('/title/ag:(anilist:1)/a-title')
+    const first = [0, ...text('https:source.test')]
+    const last = [0, ...text('npm:@example/catalogue')]
+    const url = '/title/ag:(anilist:1)?plugins=https:source.test&plugins=npm:@example/catalogue'
+    expect(expandPath(code([...title, ...first, 1, ...last]))).toBe(url)
+    expect(expandPath(code([...title, 1, 2]))).toBeUndefined()
+    expect(shortenPath(url)).toBe(code([...title, ...first, ...last]))
   })
 
   test('with an origin given as text opens it', () => {

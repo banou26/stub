@@ -69,7 +69,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-const withPlugins = (href: string) => `${href}?plugins=https:stub.plugins.banou.dev`
+const withPlugins = (href: string) => `${href}?plugins=https:source.test`
 
 const open = async () => {
   const location = memoryLocation({ path: '/title/ag:(anilist:1)', record: true })
@@ -97,7 +97,7 @@ test('by default, clicking an episode row or its playable source icon navigates 
   const huluIcon = host.querySelector('span[title="Hulu"]')!
 
   expect(rowLink.getAttribute('target')).toBeNull()
-  expect(rowLink.getAttribute('href')).toBe('/watch/ag:(anilist:1)/ag:(nf:1)?plugins=https:stub.plugins.banou.dev')
+  expect(rowLink.getAttribute('href')).toBe('/watch/ag:(anilist:1)/ag:(nf:1)?plugins=https:source.test')
   expect(nfIcon.getAttribute('target')).toBeNull()
   expect(huluIcon.hasAttribute('href')).toBe(false)
   expect(huluIcon.hasAttribute('target')).toBe(false)
@@ -118,11 +118,11 @@ test('when enabled, clicking an episode row or its playable source icon opens in
   expect(host.querySelector('span[title="Hulu"]')?.hasAttribute('href')).toBe(false)
   expect(rowLink.getAttribute('target')).toBe('_blank')
   expect(rowLink.getAttribute('rel')).toBe('noopener noreferrer')
-  expect(rowLink.getAttribute('href')).toBe('/watch/ag:(anilist:1)/ag:(nf:1)?plugins=https:stub.plugins.banou.dev')
+  expect(rowLink.getAttribute('href')).toBe('/watch/ag:(anilist:1)/ag:(nf:1)?plugins=https:source.test')
 
   expect(nfIcon.getAttribute('target')).toBe('_blank')
   expect(nfIcon.getAttribute('rel')).toBe('noopener noreferrer')
-  expect(nfIcon.getAttribute('href')).toBe('/watch/ag:(anilist:1)/ag:(nf:1)/nf:1?plugins=https:stub.plugins.banou.dev')
+  expect(nfIcon.getAttribute('href')).toBe('/watch/ag:(anilist:1)/ag:(nf:1)/nf:1?plugins=https:source.test')
 
   expect(click('a.episode-link'), 'wouter must not intercept left clicks for new-tab links').toBe(false)
   expect(click('a[title="Watch on Netflix"]'), 'compact source icon leaves left click to the browser too').toBe(false)

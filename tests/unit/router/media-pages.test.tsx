@@ -1473,7 +1473,7 @@ describe('every date, in the shown language as the browser writes it: British En
 
 // HOR-1065: the title page and the preview share the title page's own address, with the sources the address names
 describe('Share', () => {
-  const PLUGINS = '?plugins=https:stub.plugins.banou.dev'
+  const PLUGINS = '?plugins=https:source.test'
 
   // an address naming more than the work is never narrowed (shouldRewriteAddress), and Share names the work
   test('on the title page, a short link to the work it shows, with the sources the address names', async () => {

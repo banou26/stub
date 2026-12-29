@@ -204,7 +204,7 @@ describe('pluginPlaybackLink', () => {
 })
 
 /**
- * A package's player as stub-plugin serves it, from 100 s: it reports every five seconds while it plays and on a new
+ * This player starts at 100 s. It reports every five seconds while it plays and on a new
  * speed, a stall or a seek landing, and does what `exact` says. `play` moves both players on in half seconds, the
  * host's from 100 s at 1x, following it every two seconds as heartbeats have it, a host report off by `misread` for
  * each; `stall` holds the player still, waiting for data, and `seekTakes` is how long a seek holds it.

@@ -166,9 +166,9 @@ test('a row\'s preview shares a short link to the work\'s title page', async () 
   const { host } = draw(<MediaPreview ref={{ current: null }} media={{ ...AIRING, trailers: [] } as never}/>)
   const button = host.querySelector('.title-hovercard > button.share')
   expect(button?.closest('a')).toBeNull()
-  const { link, opens } = await share(button, 'https://anime.fkn.app/?plugins=https:stub.plugins.banou.dev')
+  const { link, opens } = await share(button, 'https://anime.fkn.app/?plugins=https:source.test')
   expect(link).toMatch(/^https:\/\/anime\.fkn\.app\/s\//)
-  expect(opens).toBe('https://anime.fkn.app/title/anilist:21/one-piece?plugins=https:stub.plugins.banou.dev')
+  expect(opens).toBe('https://anime.fkn.app/title/anilist:21/one-piece?plugins=https:source.test')
 })
 
 test('the home page\'s category tabs read in English, each handing its category, Reads every book', () => {

@@ -55,7 +55,7 @@ describe('watchingActivityOf', () => {
   })
 
   test('all live video links open the episode, selected source and plugin list', () => {
-    const watchPath = '/watch/ag:(anilist:212888,anizip:20077,kitsu:50743,mal:64340,offline:mal-64340)/ag:(anizip:20077-12,kitsu:403772)/extsrc:2197009?plugins=https:stub.plugins.banou.dev,npm:@banou/stub-jellyfin'
+    const watchPath = '/watch/ag:(anilist:212888,anizip:20077,kitsu:50743,mal:64340,offline:mal-64340)/ag:(anizip:20077-12,kitsu:403772)/extsrc:2197009?plugins=https:source.test,npm:@banou/stub-jellyfin'
     const origin = 'https://anime.fkn.app'
     const meta = { ...BASE_META, watchPath, paused: false, time: 10, rate: 1 }
     const activity = watchingActivityOf(meta, origin)!
@@ -69,7 +69,7 @@ describe('watchingActivityOf', () => {
   test('a long watch link still opens the full address within each Discord field limit', () => {
     const segment = (n: number) => Array.from({ length: n }, (_, i) => `anilist:${12340 + i}`).join(',')
     for (const count of [19, 40]) {
-      const watchPath = `/watch/ag:(${segment(count)})/ag:(mal:21-12)/cr:123?plugins=https:stub.plugins.banou.dev`
+      const watchPath = `/watch/ag:(${segment(count)})/ag:(mal:21-12)/cr:123?plugins=https:source.test`
       const meta = { ...BASE_META, watchPath, paused: false, time: 10, rate: 1 }
       const activity = watchingActivityOf(meta, ORIGIN)!
       for (const [link, max] of [[activity.titleLink, 256], [activity.buttons?.[0]?.url, 512]] as const) {

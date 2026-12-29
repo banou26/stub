@@ -24,7 +24,7 @@ const crunchyroll = {
 const streamOne = { id: 'streamone', name: 'StreamOne', href: '/watch/m/e/streamone:1', external: false, active: false, releases: [{ uri: 'streamone:1', label: 'One', external: false, active: false }, { uri: 'streamone:2', label: 'Two', external: false, active: false }] }
 const prime = { id: 'pv', name: 'Prime Video', href: 'https://www.primevideo.com/', external: true, active: false }
 // `?picker`: that source with its own release picker, and the notice of the link that added it
-const PLUGIN = 'https:stub.plugins.banou.dev'
+const PLUGIN = 'https:source.test'
 const mode = new URLSearchParams(location.search)
 const sources = mode.has('marks') ? [streamOne, prime] : mode.has('picker') ? [{ ...streamOne, picker: { pluginUri: PLUGIN } }] : [crunchyroll]
 // in the language setting's language, which tests/source-cards.spec.ts's build offers

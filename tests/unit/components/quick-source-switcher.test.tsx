@@ -33,7 +33,7 @@ const sources: WatchSource[] = [
     href: '/watch/m/e/provider-b:a',
     external: false,
     active: true,
-    picker: { pluginUri: 'https://stub.plugins.banou.dev' },
+    picker: { pluginUri: 'https://source.test' },
     releases: [release('provider-b:a', true), release('provider-b:b', false)],
   },
   { id: 'hulu', name: 'Hulu', href: 'https://www.hulu.com/watch/1', external: true, active: false },

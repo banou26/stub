@@ -35,7 +35,7 @@ vi.mock('../../src/plugins', () => ({
 }))
 vi.mock('../../src/plugin-list', () => ({ loadEnabled: () => [] }))
 
-const LINK = 'https:stub.plugins.banou.dev'
+const LINK = 'https:source.test'
 const COPY = 'https://spec-stub.sdbx.app'
 const address = { origin: COPY, hostname: 'spec-stub.sdbx.app', href: `${COPY}/title/1?plugins=${LINK}` }
 const moved = (url: unknown) => { address.href = new URL(String(url), address.href).href }

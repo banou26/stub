@@ -7,7 +7,7 @@ vi.mock('../../src/plugin-invites', () => ({ addInvites, onInvitesChange: () => 
 vi.mock('../../src/plugins', () => ({ enabledPluginUris: () => [], onPluginsChange: () => () => {} }))
 vi.mock('@fkn/lib', () => ({ shell: { isAppTab: async () => false } }))
 
-const LINK = 'https:stub.plugins.banou.dev'
+const LINK = 'https:source.test'
 vi.spyOn(performance, 'getEntriesByType').mockImplementation(type => type === 'navigation' ? [{ type: 'back_forward' } as PerformanceNavigationTiming] : [])
 vi.stubGlobal('location', { href: `https://anime.fkn.app/settings?plugins=${LINK}`, origin: 'https://anime.fkn.app', hostname: 'anime.fkn.app' })
 vi.stubGlobal('history', { state: null, pushState: () => {}, replaceState: () => {} })

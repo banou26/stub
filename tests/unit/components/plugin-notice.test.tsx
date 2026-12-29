@@ -40,7 +40,7 @@ vi.spyOn(console, 'warn').mockImplementation(() => {})
 const { addInvites, closeInvites } = await import('../../../src/plugin-invites')
 const { default: PluginNotice } = await import('../../../src/components/plugin-notice')
 
-const SRC_PLUGIN = 'https:stub.plugins.banou.dev'
+const SRC_PLUGIN = 'https:source.test'
 const hosts: HTMLElement[] = []
 afterEach(() => {
   while (hosts.length) unmount(hosts.pop()!)

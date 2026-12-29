@@ -29,9 +29,8 @@ import { mount, unmount } from './dom'
 //  - the host's clock is 1.5 s ahead of the guest's, and the guest measures it over those same delays;
 //  - a write to the mirror reaches the far player 10 ms later, and a seek holds it still for 300 ms more (or `seekMs`),
 //    the mirror saying it is seeking until it lands;
-//  - with `plugin`, the guest's player is a source package's, as stub-plugin serves it (src/ui/playback.ts there): the
-//    package holds the mirror and reports on its events and every five seconds while it plays, 5 ms away; with
-//    `hostPlugin`, the host's is.
+//  - with `plugin` or `hostPlugin`, the guest or host receives player events 5 ms later
+//    and a heartbeat every five seconds during playback.
 
 /** What to throw at the party. Times are in seconds from the start. */
 export type Scenario = {
@@ -148,10 +147,7 @@ const player = (rand: () => number, speedError = 0, seekMs = SEEK_MS) => {
   }
 }
 
-/**
- * A source package's player, as stub-plugin's relay serves it over `media`: what it reports, and what it does with a
- * state, which is exactly what `exact` says, or by the package's own rule from before `exact` for a state without it.
- */
+// A missing `exact` uses the player's own correction rule.
 const pluginSource = (media: LinkableMedia): PlaybackSource => {
   let ear: ((state: PlaybackState) => void) | undefined
   const report = () => {

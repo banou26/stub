@@ -1073,12 +1073,12 @@ test('a site link brings this device\'s own sources to the next site with no not
 test('a site link carries this device\'s own sources to the next site, never the FKN account\'s', async ({ page }) => {
   await page.addInitScript(() => {
     if (!location.hostname.startsWith('anime.')) return
-    localStorage.setItem('stub-enabled-plugins', '["https:stub.plugins.banou.dev"]')
+    localStorage.setItem('stub-enabled-plugins', '["https:source.test"]')
     localStorage.setItem('stub-account-plugins', '["npm:@banou/on-the-account"]')
   })
   await page.goto(at('anime.localhost'))
   await expect(siteLinks(page).getByText('Movies', { exact: true }))
-    .toHaveAttribute('href', `${at('movies.localhost')}?plugins=https:stub.plugins.banou.dev`)
+    .toHaveAttribute('href', `${at('movies.localhost')}?plugins=https:source.test`)
 })
 
 // a tab a link opens has none of it, and would keep it as a link's source
@@ -1471,12 +1471,12 @@ const longPress = async (page: Page) => {
 }
 
 test('a long press on the wordmark opens the four sites as a menu, with the viewer\'s sources', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('stub-enabled-plugins', '["https:stub.plugins.banou.dev"]'))
+  await page.addInitScript(() => localStorage.setItem('stub-enabled-plugins', '["https:source.test"]'))
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(at('movies.localhost', '/settings'))
   await expect(page.locator('header .logo')).toHaveCSS('user-select', 'none')
   await longPress(page)
-  const sources = '?plugins=https:stub.plugins.banou.dev'
+  const sources = '?plugins=https:source.test'
   await expect(siteMenu(page).getByRole('link')).toHaveCount(6)
   expect(await siteMenu(page).getByRole('link').evaluateAll(links => links.map(link => [
     link.textContent, link.getAttribute('href'), link.getAttribute('aria-current'), getComputedStyle(link).color,
@@ -1484,8 +1484,8 @@ test('a long press on the wordmark opens the four sites as a menu, with the view
     ['Movies', `${at('movies.localhost')}${sources}`, 'page', 'rgb(255, 255, 255)'],
     ['Series', `${at('series.localhost')}${sources}`, null, 'rgba(255, 255, 255, 0.7)'],
     ['Anime', `${at('anime.localhost')}${sources}`, null, 'rgba(255, 255, 255, 0.7)'],
-    ['Manga', at('stub.localhost', '/manga?plugins=https:stub.plugins.banou.dev'), null, 'rgba(255, 255, 255, 0.7)'],
-    ['Webtoons', at('stub.localhost', '/webtoons?plugins=https:stub.plugins.banou.dev'), null, 'rgba(255, 255, 255, 0.7)'],
+    ['Manga', at('stub.localhost', '/manga?plugins=https:source.test'), null, 'rgba(255, 255, 255, 0.7)'],
+    ['Webtoons', at('stub.localhost', '/webtoons?plugins=https:source.test'), null, 'rgba(255, 255, 255, 0.7)'],
     ['All', `${at('stub.localhost')}${sources}`, null, 'rgba(255, 255, 255, 0.7)'],
   ])
   await expect(page, 'the press that opened it does not also go home').toHaveURL(/\/settings/)

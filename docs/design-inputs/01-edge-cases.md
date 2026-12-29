@@ -624,8 +624,7 @@ ten per episode: a twelve episode run reported up to 120 ... it is the run lengt
 compares a candidate season against, so an inflated one silently retires the veto that stops a longer
 season being folded into the run" (`R "An episode count that counted ..." (2026-09-09)`).
 
-**Outcome**: fixed in the plugin (unconfirmed which commit; the section is under the
-2026-09-09 `stub-plugin` work).
+The source corrected its episode count in September 2026.
 
 **Must express**: a count must declare what it counted (a published figure, a fetched list's length, a
 release list's length) so a vote can weigh the classes differently.

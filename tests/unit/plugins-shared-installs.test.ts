@@ -21,7 +21,7 @@ vi.stubGlobal('localStorage', {
 })
 vi.spyOn(console, 'warn').mockImplementation(() => {})
 
-const GONE = 'https:stub.plugins.banou.dev'
+const GONE = 'https:source.test'
 // a list kept before stub stored FKN's own ids still names the version FKN lists without
 const HELD = 'npm:@banou/held@1.2.3'
 const ACCOUNT = 'npm:@banou/account'

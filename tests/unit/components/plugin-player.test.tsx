@@ -32,7 +32,7 @@ vi.mock('@fkn/lib', () => ({
 
 const { PluginPlayer } = await import('../../../src/components/plugin-player')
 
-const PACKAGE = 'https:stub.plugins.banou.dev'
+const PACKAGE = 'https:source.test'
 const release = (n: number) => ({ uri: `extsrc:${n}`, url: `plugin-stream://${n}` })
 const playing = () => {
   const played: string[] = []
