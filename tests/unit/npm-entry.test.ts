@@ -264,6 +264,14 @@ describe('the build script', () => {
     expect(pkg.main).toBe('build/index.js')
     expect(pkg.files).toContain('build')
   })
+
+  test('the library installs without the bundled app dependencies', () => {
+    const manifest = JSON.parse(readFileSync('package.json', 'utf8'))
+    expect(manifest.exports['.']).toBe(`./${manifest.main}`)
+    for (const field of ['dependencies', 'optionalDependencies', 'peerDependencies']) {
+      expect(Object.keys(manifest[field] ?? {}), field).toEqual([])
+    }
+  })
 })
 
 describe('the published file list', () => {

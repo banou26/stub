@@ -34,16 +34,15 @@ resolves `playwright` by walking up to the stub repo's `node_modules`.
 ## Plugin guide and SDK
 
 The root website build also renders [the plugin guide](src/content/docs/plugins.md) at
-`/docs/plugins/`. Edit the Markdown once for both sites. The root unit tests install the archive in
-an empty project and compile and run the named code blocks from that page.
+`/docs/plugins/`. Edit the Markdown once for both sites.
 
-From the repository root, run `npm run sdk:check` to rebuild the two modules and declarations
-and compare the unpacked archive. The download's exact SHA-512 is pinned in
-[`plugin-sdk.test.ts`](../tests/unit/plugin-sdk.test.ts) for existing lockfiles.
-For a new SDK, increase `revision` in [the pack script](../scripts/pack-plugin-sdk.mjs), run
-`npm run sdk:pack`, add the new archive and its cache headers, and update the guide and
-consumer test. Retain every previous download and integrity check. The SDK revision is
-independent of the app version.
+From the repository root, run `npm run build` and then `npm run sdk:check`. The
+[consumer test](../tests/npm-consumer.mjs) packs the app, installs it offline in an empty
+project, checks the entry and license, and compiles and runs the guide examples. Keep the
+library imports self-contained. Bundle app dependencies at build time.
+
+Existing lockfiles still use the three downloads under `public/sdk`. Keep their URLs and bytes
+unchanged. [The archive tests](../tests/unit/plugin-sdk.test.ts) pin their digests and cache rules.
 
 ## Writing a page
 

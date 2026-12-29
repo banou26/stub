@@ -51,6 +51,13 @@ const jobs: Record<string, string> = Object.fromEntries(
 const publish = jobs.publish ?? ''
 const header = (job: string) => job.slice(0, job.indexOf('\n    steps:'))
 
+test('CI and publication both install the packed library after building the app', () => {
+  for (const job of [ciJob('build'), publish]) {
+    expect(job).toMatch(/run: npm run build\s+- run: npm run sdk:check/)
+  }
+  expect(publish.indexOf('npm run sdk:check')).toBeLessThan(publish.indexOf('fkn-sign release'))
+})
+
 const retries = (text: string) => [...text.matchAll(/for attempt in \$\(seq 1 (\d+)\)[\s\S]*?sleep (\d+)/g)]
 
 describe('the job budgets', () => {

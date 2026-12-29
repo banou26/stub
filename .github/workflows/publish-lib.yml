@@ -111,6 +111,8 @@ jobs:
       - name: Build
         run: npm run build
 
+      - run: npm run sdk:check
+
       # the list fkn.dev publishes for Stub, which the release attaches; into the runner's temporary
       # directory, so it is never a file npm packs. pipefail: under `bash -e` alone jq's exit decides
       # the pipeline, and jq exits 0 on the empty output of a refused fetch
