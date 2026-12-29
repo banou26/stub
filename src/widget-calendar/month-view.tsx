@@ -13,7 +13,7 @@ import { useOverflows, useRemSize } from './frame'
 import { firstChoice, monthLayout, monthOf, moveDay, stepWeek, weeksOf, weekStart } from './month'
 import { monthTitle, MonthGrid } from './month-grid'
 import { hueOf } from './palette'
-import { episodeText, Notes, rowsStyle } from './rows'
+import { Notes, ReleaseText, rowsStyle } from './rows'
 
 /** What Month draws until its room is measured, and where its room is smaller than the frame promised: one compact week. */
 const SMALLEST: MonthLayout = { place: 'under', shape: 'week', row: 4.4, cell: 4.4, density: 'compact', lines: 0, list: 0 }
@@ -189,10 +189,7 @@ export const EventRow = ({ release, now, day }: { release: Release, now: number,
       <span className="cover" style={release.cover ? { backgroundImage: `url(${JSON.stringify(release.cover)})` } : undefined}>
         {mine && <span className="mine" role="img" aria-label={mine}><ListVideo size={12} aria-hidden="true"/></span>}
       </span>
-      <span className="text">
-        <span className="title">{release.title}</span>
-        <span className="meta">{episodeText(intl, release)}</span>
-      </span>
+      <ReleaseText release={release}/>
       <span className="when">
         {first && <time dateTime={release.dateOnly ? dateOf(at) : new Date(release.at).toISOString()}>{first}</time>}
         {second && <span>{second}</span>}

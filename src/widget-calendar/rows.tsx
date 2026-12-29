@@ -1,22 +1,53 @@
-import type { ComponentType } from 'preact'
+import type { ComponentChildren, ComponentType } from 'preact'
 import type { IntlShape } from 'react-intl'
 import type { Release } from '../router/calendar/model'
 import type { notesOf } from './agenda'
 
 import { css } from '@emotion/react'
 import { ListVideo } from 'lucide-react'
+import { useContext } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 
 import { joinFacts } from '../i18n'
 import { dateOf, dayOf } from '../router/calendar/model'
+import { getRoutePath, Route } from '../router/path'
+import { asAggregatedUri } from '../utils/uri'
 import { dayName } from './agenda'
+import { OpensLinks } from './frame'
 
 /** What a release is, in stub's words: its own subtitle, Movie, Chapter n or Episode n. */
-export const episodeText = (intl: IntlShape, release: Release) => release.subtitle ?? (release.kind === 'movie'
+const episodeText = (intl: IntlShape, release: Release) => release.subtitle ?? (release.kind === 'movie'
   ? intl.formatMessage({ id: 'Movie', defaultMessage: 'Movie' })
   : release.kind === 'chapter'
     ? intl.formatMessage({ id: 'Chapter {number}', defaultMessage: 'Chapter {number}' }, { number: release.episode })
     : intl.formatMessage({ id: 'Episode {number}', defaultMessage: 'Episode {number}' }, { number: release.episode }))
+
+export const ReleaseText = ({ release, aired, children }: { release: Release, aired?: boolean, children?: ComponentChildren }) => {
+  const intl = useIntl()
+  const links = useContext(OpensLinks)
+  const label = episodeText(intl, release)
+  const title = <span className="title">{release.title}</span>
+  const meta = <span className="meta">{joinFacts([
+    label,
+    aired && release.kind !== 'chapter' ? intl.formatMessage({ id: 'Aired#an episode already out', defaultMessage: 'Aired', description: 'an episode already out' }) : undefined,
+  ])}</span>
+  if (!links) return <span className="text">{children}{title}{meta}</span>
+
+  const mediaUri = asAggregatedUri(release.uri)
+  const details = getRoutePath(Route.TITLE, { uri: mediaUri, name: release.title })
+  const numbered = Number.isSafeInteger(release.episode) && release.episode > 0
+  const watch = release.kind !== 'movie' && release.kind !== 'chapter' && numbered
+    ? getRoutePath(Route.WATCH, { mediaUri, episodeUri: release.episodeUri || String(release.episode) })
+    : undefined
+  return (
+    <span className="text linked">
+      <a className="details" href={details} target="_blank" rel="noreferrer" aria-label={release.title}>
+        {children}{title}{!watch && meta}
+      </a>
+      {watch && <a className="watch" href={watch} target="_blank" rel="noreferrer" aria-label={joinFacts([label, release.title])}>{meta}</a>}
+    </span>
+  )
+}
 
 /**
  * One release: its cover with the list's mark when it is on the viewer's list, when it comes (its day, and its time
@@ -32,16 +63,11 @@ export const Item = ({ release, now }: { release: Release, now: number }) => {
       <span className="cover" style={release.cover ? { backgroundImage: `url(${JSON.stringify(release.cover)})` } : undefined}>
         {release.listed && <span className="mine" role="img" aria-label={intl.formatMessage({ id: 'On my list', defaultMessage: 'On my list' })}><ListVideo size={12} aria-hidden="true"/></span>}
       </span>
-      <span className="text">
+      <ReleaseText release={release} aired={aired}>
         <time className={day === dayOf(now) ? 'when today' : 'when'} dateTime={release.dateOnly ? dateOf(day) : new Date(release.at).toISOString()}>
           {joinFacts([dayName(intl, day, now), release.dateOnly ? undefined : intl.formatTime(release.at, { timeStyle: 'short' })])}
         </time>
-        <span className="title">{release.title}</span>
-        <span className="meta">{joinFacts([
-          episodeText(intl, release),
-          aired && release.kind !== 'chapter' ? intl.formatMessage({ id: 'Aired#an episode already out', defaultMessage: 'Aired', description: 'an episode already out' }) : undefined,
-        ])}</span>
-      </span>
+      </ReleaseText>
     </li>
   )
 }
@@ -81,6 +107,43 @@ export const rowsStyle = css`
   .mine svg { width: 1.2rem; height: 1.2rem; }
 
   .text { min-width: 0; display: grid; gap: 0.1rem; }
+
+  .item, .event { position: relative; }
+  .text.linked { display: flex; flex-wrap: wrap; column-gap: 0.6rem; }
+  .linked a {
+    display: grid;
+    align-content: center;
+    min-height: 44px;
+    min-width: 44px;
+    color: inherit;
+    text-decoration: none;
+    border-radius: 0.6rem;
+    &:focus-visible { outline-offset: -2px; }
+    &:hover { text-decoration: underline; }
+  }
+
+  .details { flex: 1 1 11rem; grid-template-columns: minmax(0, 1fr); }
+  .details::after { content: ''; position: absolute; inset: 0; }
+  .watch {
+    position: relative;
+    max-width: 100%;
+    text-align: center;
+    .meta {
+      padding: 0.4rem 0.6rem;
+      border: 1px solid var(--cal-line);
+      border-radius: 0.6rem;
+    }
+    &:hover .meta { background: var(--cal-hover); color: var(--cal-ink); }
+  }
+
+  @container frame (max-width: 16rem) {
+    .item:has(.linked) {
+      --cover-width: 0px;
+      column-gap: 0;
+      .cover { visibility: hidden; }
+      .title { grid-row: 1; }
+    }
+  }
 
   .title {
     font-size: 1.4rem;

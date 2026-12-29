@@ -109,13 +109,16 @@ export const listedDates = (
   disabled: readonly string[], languages: readonly string[], special: string,
 ): Release[] => {
   const releases: Release[] = []
-  const add = (kind: Release['kind'], id: string, date?: string | null, number?: number | null, subtitle?: string) => {
+  const add = (
+    kind: Release['kind'], id: string, date?: string | null, number?: number | null,
+    details: Pick<Release, 'subtitle' | 'episodeUri'> = {},
+  ) => {
     const time = releaseTime(date)
     if (!time || time.at < start) return
     releases.push({
       ...time, kind, key: `${kind}:${media._id}:${id}`, uri: row.uri, listed: true, status: row.summary.status ?? undefined,
       title: row.summary.title ?? media.titles[0]?.title ?? row.uri, cover: row.summary.cover ?? media.covers[0]?.url,
-      episode: number ?? 0, subtitle,
+      episode: number ?? 0, ...details,
     })
   }
   const episodes = media.episodes.flatMap(episode => {
@@ -127,7 +130,7 @@ export const listedDates = (
     const countryOfOrigin = media.countryOfOrigin ?? row.countryOfOrigin
     if (type === 'NOVEL' || !categories.includes(bookSection({ type, countryOfOrigin }))) return []
     for (const chapter of chapterRows(episodes.filter(item => item.unit === 'CHAPTER'), languages)) {
-      add('chapter', chapter.key, chapter.date, chapter.number, chapter.number == null ? chapter.title || special : undefined)
+      add('chapter', chapter.key, chapter.date, chapter.number, { subtitle: chapter.number == null ? chapter.title || special : undefined })
     }
   } else if (isMovieMedia(media)) {
     if (!categories.includes('MOVIE')) return []
@@ -138,7 +141,7 @@ export const listedDates = (
     && !media.categories.includes(MediaCategory.Anime) && !isAnime(media.uri, media.type)) {
     const next = media.nextAiringEpisode ?? row.nextAiringEpisode
     for (const episode of episodes) {
-      add('episode', episode._id, scheduledAt(episode, next) ?? releasedAtOf(episode), episode.episodeNumber)
+      add('episode', episode._id, scheduledAt(episode, next) ?? releasedAtOf(episode), episode.episodeNumber, { episodeUri: episode.uri ?? undefined })
     }
     if (next && !episodes.some(episode => episode.episodeNumber === next.episodeNumber)) {
       add('episode', String(next.episodeNumber), next.airingAt, next.episodeNumber)

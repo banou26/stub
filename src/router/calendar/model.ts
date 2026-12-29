@@ -16,6 +16,7 @@ export type Release = {
   title: string
   cover?: string
   episode: number
+  episodeUri?: string
   at: number
   listed: boolean
   status?: string

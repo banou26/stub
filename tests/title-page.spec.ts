@@ -1134,6 +1134,15 @@ test('the watch page\'s episode buttons stand big at the two ends of its row, Ba
 const watchSegments = (address: string | URL) => decodeURIComponent(new URL(address, origin).pathname).split('/').slice(2)
 const playingNumber = (page: Page) => page.locator('[data-episodes] .episode:has(> a.episode-link[aria-current="page"]) .number')
 
+test('a Calendar episode number opens the matching episode on the watch page', async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.addInitScript(([key, plugin]) => localStorage.setItem(key, JSON.stringify([plugin])), [ENABLED_PLUGINS_KEY, FREE_RELEASES] as const)
+  await page.goto(`${origin}/watch/ag:(anilist:900040)/3`)
+  await expect.poll(() => watchSegments(page.url())[2], { timeout: 60_000 }).toBe('spec-free:900040-3')
+  await expect(playingNumber(page)).toHaveText('3')
+  await expect(page.locator('.episode-title')).toHaveText(/^E3 - /)
+})
+
 // HOR-1058: any episode of the run from the watch page, on the source playing
 test('the watch page lists the run\'s episodes under its sources, the one playing marked, and a row opens its own on the source playing', async ({ page }) => {
   test.setTimeout(120_000)

@@ -1191,16 +1191,28 @@ const Watch = () => {
   const bareSeason = !guest && playing
     ? firstSeasonRedirect(playing.seasons, [playing.uri, ...playingUris])
     : undefined
-  useEffect(() => {
-    if (!bareSeason) return
-    const target = getRoutePath(Route.WATCH, {
+  const redirect = useMemo(() => {
+    // Schedules can name an episode before its catalogue IDs are known. Never guess the season or array index.
+    if (!guest && !params.sourceUri && /^[1-9]\d*$/.test(params.episodeUri)) {
+      if (!playing?.settled) return
+      const number = Number(params.episodeUri)
+      const matches = playing.episodes.filter(item => item.episodeNumber === number)
+      if (!bareSeason && matches.length === 1 && matches[0]?.uri) {
+        return getRoutePath(Route.WATCH, { mediaUri: params.mediaUri, episodeUri: matches[0].uri })
+      }
+      if (pending && !matches.length) return
+      return getRoutePath(Route.TITLE, { uri: params.mediaUri, name: playing.titles?.[0]?.title })
+    }
+    if (bareSeason) return getRoutePath(Route.WATCH, {
       mediaUri: asAggregatedUri(bareSeason),
       episodeUri: params.episodeUri,
       sourceUri: params.sourceUri,
     })
-    navigate(search ? `${target}?${search}` : target, { replace: true })
-  }, [bareSeason, params.episodeUri, params.sourceUri, search, navigate])
-  useAutoPick(bareSeason ? undefined : pick, { ...params, sourceUri: selectedSourceUri, guest, cannotPlay, search }, navigate)
+  }, [bareSeason, guest, params.episodeUri, params.mediaUri, params.sourceUri, pending, playing])
+  useEffect(() => {
+    if (redirect) navigate(search ? `${redirect}?${search}` : redirect, { replace: true })
+  }, [redirect, search, navigate])
+  useAutoPick(redirect ? undefined : pick, { ...params, sourceUri: selectedSourceUri, guest, cannotPlay, search }, navigate)
   const playingTitle = playing?.titles?.at(0)?.title
   const playingNumber = playingEpisode?.episodeNumber ?? (singleFilm ? 1 : undefined)
   useResume(playbackLink, selectedSourceUri, episodeHandles.map(handle => handle.uri), guest, startOf(search),
@@ -1438,7 +1450,7 @@ const Watch = () => {
 
   // an episode no source names ends there too, once every source has answered, unless the address names a source that
   // plays without it
-  if (!bareSeason && (notKept(watchMedia, params.mediaUri) || (playing?.settled && !pending && !episode && !selected))) return <NotFound/>
+  if (!redirect && (notKept(watchMedia, params.mediaUri) || (playing?.settled && !pending && !episode && !selected))) return <NotFound/>
 
   return (
     <div css={style}>

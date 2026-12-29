@@ -136,7 +136,7 @@ test('ranked episode times and movie dates respect a 23 hour local day, and alia
   const film = 'tmdb:2'
   source.videos = [row(series, 'TV', 'COMPLETED'), row('trakt:3', 'TV', 'COMPLETED'), row(film, 'MOVIE', null), row('tmdb:4', 'MOVIE')]
   const showData = work(series, ['SERIES'], [
-    episode(1, '2026-03-08T07:59:59Z'), episode(2, '2026-03-08T08:00:00Z'),
+    episode(1, '2026-03-08T07:59:59Z'), { ...episode(2, '2026-03-08T08:00:00Z'), uri: 'ag:(tvmaze:345)' },
     episode(3, '2026-03-09', edition('tmdb', 'en', '2026-03-09'), edition('tvmaze', 'en', '2026-03-09T06:59:59Z')),
     episode(4, '2026-03-09T07:00:00Z'), episode(5, '2026-03'), episode(6, '2026-03-08T10:00:00'),
   ])
@@ -147,6 +147,7 @@ test('ranked episode times and movie dates respect a 23 hour local day, and alia
   show(['SERIES', 'MOVIE'], ['LISTED'])
   expect([...source.lists]).toEqual(['VIDEO'])
   expect(source.asked.get(series)).toEqual({ uri: series })
+  expect(calendar.releases[1]?.episodeUri).toBe('ag:(tvmaze:345)')
   expect(calendar.releases.map(item => [item.kind, item.episode, item.at, item.dateOnly])).toEqual([
     ['movie', 0, new Date(2026, 2, 8).getTime(), true],
     ['episode', 2, Date.parse('2026-03-08T08:00:00Z'), undefined],

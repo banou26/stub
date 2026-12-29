@@ -1,6 +1,24 @@
 import type { RefObject } from 'preact'
 
-import { useLayoutEffect, useState } from 'preact/hooks'
+import { shell } from '@fkn/lib'
+import { createContext } from 'preact'
+import { useEffect, useLayoutEffect, useState } from 'preact/hooks'
+
+export const OpensLinks = createContext(false)
+
+let opens: Promise<boolean> | undefined
+
+/** Older versions of Home do not open links. A slow broker must not delay the calendar. */
+export const useLinkSupport = () => {
+  const [enabled, setEnabled] = useState(false)
+  useEffect(() => {
+    let live = true
+    opens ??= shell.widget().then(info => Boolean(info?.opens?.includes('link')), () => false)
+    void opens.then(value => { if (live) setEnabled(value) })
+    return () => { live = false }
+  }, [])
+  return enabled
+}
 
 /**
  * A box's size in rem, which follows a person's text size: every room rule of the widget is in rem. `measured` is false

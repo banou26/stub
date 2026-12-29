@@ -4674,6 +4674,48 @@ test('orders the watch page sources list by a saved custom play order and reorde
   expect(sourceOrder(host)).toEqual(['nf', 'cr', 'extsrc', 'hulu'])
 })
 
+test('a numbered watch link waits for this run and opens its unique episode by URI, not by position', async () => {
+  vi.useFakeTimers()
+  plugins.statuses = []
+  params = { ...params, episodeUri: '7' }
+  search = 't=42'
+  const episodes = [{ ...episode, episodeNumber: 7 }, { uri: 'ag:(mal:1-8)', episodeNumber: 8, handles: [] }]
+  media = { ...single, episodes, settled: false }
+  const { host, rerender } = live()
+  await settle()
+  expect(navigate).not.toHaveBeenCalled()
+  media = { ...single, episodes }
+  await rerender()
+  expect(host.textContent).not.toContain('404')
+  expect(navigate).toHaveBeenCalledExactlyOnceWith(`/watch/${params.mediaUri}/${addressUri}?t=42`, { replace: true })
+})
+
+test('a slow added source does not hold a numbered link once the episode is known', async () => {
+  vi.useFakeTimers()
+  plugins.statuses = [{ ...connectedExtSrc, state: 'connecting' }]
+  params = { ...params, episodeUri: '3' }
+  media = { ...single, episodes: [{ ...episode, episodeNumber: 3 }] }
+  hosts.push(page())
+  await settle()
+  expect(navigate).toHaveBeenCalledExactlyOnceWith(`/watch/${params.mediaUri}/${addressUri}`, { replace: true })
+})
+
+test.each([
+  ['missing', [], []],
+  ['ambiguous', [{ ...episode, episodeNumber: 7 }, { uri: 'ag:(mal:1-7)', episodeNumber: 7, handles: [] }], []],
+  ['no season selected', [{ ...episode, episodeNumber: 7 }], [{ number: 1, uri: 'jw:2-1' }, { number: 2, uri: 'jw:2-2' }]],
+] as const)('a numbered watch link falls back to the title when %s', async (_, episodes, seasons) => {
+  vi.useFakeTimers()
+  plugins.statuses = []
+  params = { ...params, episodeUri: '7' }
+  media = { ...single, episodes, seasons, titles: [{ title: 'Example' }] }
+  const host = page()
+  hosts.push(host)
+  await settle()
+  expect(host.textContent).not.toContain('404')
+  expect(navigate).toHaveBeenCalledExactlyOnceWith(`/title/${params.mediaUri}/example`, { replace: true })
+})
+
 test('opening Watch on a bare show container redirects to its first season while preserving episode, source, and search', async () => {
   vi.useFakeTimers()
   const showUri = 'ag:(jw:369881)'

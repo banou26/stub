@@ -1,7 +1,9 @@
 import type { Browser, BrowserContext, Frame, LaunchOptions, Page, Route } from '@playwright/test'
+import type { AddressInfo } from 'node:net'
 
 import { chromium, expect, test, webkit } from '@playwright/test'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFile, readFileSync, rmSync } from 'node:fs'
+import { createServer, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { build } from 'vite-plus'
@@ -18,7 +20,7 @@ const HOME = 'https://home.example.test'
 /** FKN's Home at its own address, where a widget's @fkn/lib reaches the broker of the page that frames it. */
 const FKN_HOME = 'https://fkn.app'
 const OSRA = `${FKN_HOME}/spec-osra.js`
-const APP = 'https://calendar.example.test'
+let APP = 'https://calendar.example.test'
 const COVERS = 'https://covers.example.test'
 const KEY = 'stub.calendar.widget'
 /** Home's frames, each its tile less 2 px: the smallest, 1 by 1, a phone's, 2 by 1, 1 by 2, a phone's two, 2 by 2, 3 by 2, the owner's 7 by 2 and the largest. */
@@ -61,6 +63,7 @@ const week = (count: number): World => {
 }
 
 let dir: string
+let assets: Server | undefined
 
 // No colorScheme emulation: in Chromium it decides a framed page's scheme, where a person's frame takes it from the
 // iframe element (Chromium 151, 2026-12-18). Home's theme is the stand-in's, and the computer's is a launch flag.
@@ -68,15 +71,30 @@ test.use({ timezoneId: 'Europe/Paris', colorScheme: null })
 // In parallel: its tests share only the build, and one after another they took a worker of GitHub's runner 17 minutes.
 test.describe.configure({ mode: 'parallel', timeout: 240_000 })
 
-test.beforeAll(async () => {
+test.beforeAll(async ({ browserName }) => {
   test.setTimeout(240_000)
   // Keep the package's actual entry graph. The test relay's dynamic import of @fkn/lib pulls in the app entry in a
   // multi-entry build. Intercept AniList on the wire instead.
   dir = mkdtempSync(join(tmpdir(), 'stub-widget-calendar-'))
   await build({ configFile: join(ROOT, 'vite.lib.config.ts'), root: ROOT, logLevel: 'error', build: { outDir: dir }, plugins: [websitePrompts] })
+  // Firefox fetches a module worker's static imports outside Playwright's route handler.
+  if (browserName === 'firefox') {
+    assets = createServer((request, response) => {
+      const file = /^\/build\/((?:assets\/)?[\w.-]+\.(js|wasm))$/.exec(request.url ?? '')
+      if (!file) return response.writeHead(404).end()
+      readFile(join(dir, file[1]!), (error, data) => {
+        if (error) return response.writeHead(404).end()
+        response.setHeader('Content-Type', file[2] === 'wasm' ? 'application/wasm' : 'text/javascript')
+        response.end(data)
+      })
+    })
+    await new Promise<void>(resolve => assets!.listen(0, '127.0.0.1', resolve))
+    APP = `http://127.0.0.1:${(assets.address() as AddressInfo).port}`
+  }
 })
 
-test.afterAll(() => {
+test.afterAll(async () => {
+  if (assets) await new Promise<void>(resolve => assets!.close(() => resolve()))
   if (dir) rmSync(dir, { recursive: true, force: true })
 })
 
@@ -177,7 +195,7 @@ const serve = async (context: BrowserContext, world: () => World, { theme = 'dar
     if (fkn && origin === FKN_HOME && pathname === '/') return route.fulfill({ contentType: 'text/html', body: home(theme) + broker(fkn.opens) })
     if (origin !== APP) return route.abort()
     if (pathname === '/') return route.fulfill({ contentType: 'text/html', body: sandbox(fkn2356) })
-    if (pathname.startsWith('/build/')) return route.fulfill({ path: join(dir, pathname.slice('/build/'.length)) })
+    if (pathname.startsWith('/build/')) return assets ? route.continue() : route.fulfill({ path: join(dir, pathname.slice('/build/'.length)) })
     return route.abort()
   })
   return windows
@@ -333,6 +351,67 @@ const items = (frame: Frame) => frame.locator('main .item .title')
 /** The names of the views the bar's switch offers, none without one. */
 const switched = (frame: Frame) => frame.locator('main .views button').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label')))
 const widgetFrame = (page: Page) => page.frame({ name: 'calendar' })!
+
+test('Home opens separate title and episode links in each Calendar view', async ({ page, context }) => {
+  await drawMontserrat(page)
+  await serve(context, () => ({ ...week(3), covers: true }), { fkn: { opens: ['link'] } })
+  for (const layout of ['rows', 'calendar', 'month']) {
+    const frame = await open(page, { width: 884, height: 548, at: FKN_HOME, prefs: { ...SAVED, layout } })
+    const row = frame.locator('main .item, main .event').filter({ hasText: 'Calendar show 1' }).filter({ hasText: 'Episode 3' }).first()
+    const title = row.getByRole('link', { name: 'Calendar show 1', exact: true })
+    const episode = row.getByRole('link', { name: /Episode 3.*Calendar show 1/ })
+    await expect(title).toHaveAttribute('href', '/title/ag:(anilist:990002)/calendar-show-1', { timeout: 15_000 })
+    await expect(episode).toHaveAttribute('href', '/watch/ag:(anilist:990002)/3')
+    for (const link of [title, episode]) {
+      await expect(link).toHaveAttribute('target', '_blank')
+      await expect(link).toHaveAttribute('rel', 'noreferrer')
+    }
+    await title.focus()
+    await page.keyboard.press('Tab')
+    await expect(episode).toBeFocused()
+    expect(await ring(frame)).toEqual({ visible: true, cut: [] })
+    await expect.poll(() => fit(frame)).toMatchObject({ sideways: [], cut: [], cutText: [], small: [] })
+    await frame.evaluate(() => {
+      const clicked: string[] = []
+      Object.assign(window, { clicked })
+      document.addEventListener('click', event => {
+        event.preventDefault()
+        clicked.push((event.target as Element).closest('a')?.getAttribute('href') ?? '')
+      })
+    })
+    await row.scrollIntoViewIfNeeded()
+    const cover = (await row.locator('.cover').boundingBox())!
+    await page.mouse.click(cover.x + cover.width / 2, cover.y + cover.height / 2)
+    await title.click()
+    await episode.click()
+    const details = await title.getAttribute('href')
+    expect(await frame.evaluate(() => (window as unknown as { clicked: string[] }).clicked)).toEqual([details, details, await episode.getAttribute('href')])
+    expect(frame.url()).toBe(`${APP}/`)
+  }
+})
+
+test('a Home without link support keeps release rows readable and inert', async ({ page, context }) => {
+  await serve(context, () => week(3), { fkn: { opens: ['window'] } })
+  const frame = await open(page, { width: 358, height: 240, at: FKN_HOME })
+  await expect(items(frame)).toHaveCount(5, { timeout: 15_000 })
+  await expect(frame.locator('main .item a')).toHaveCount(0)
+})
+
+test('episode links fit a narrow month list and the smallest tile with large text', async ({ page, context }) => {
+  await drawMontserrat(page)
+  await serve(context, () => week(8), { fkn: { opens: ['link'] } })
+  for (const [width, height, text, layout] of [[884, 548, 1, 'month'], [246, 238, 2, 'rows']] as const) {
+    const frame = await open(page, { width, height, text, at: FKN_HOME, prefs: { ...SAVED, layout } })
+    const label = frame.locator('main a.watch .meta').filter({ hasText: 'Episode 3' }).first()
+    await expect(label).toBeAttached({ timeout: 15_000 })
+    await expect.poll(() => fit(frame)).toMatchObject({ sideways: [], cut: [], cutText: [], small: [] })
+    expect(await label.evaluate(node => {
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      return range.getClientRects().length
+    })).toBe(1)
+  }
+})
 
 test('every frame of Home, at 100 and 200 percent text: nothing sideways, nothing cut, 44 px targets, the line at the time now and the next release in view at open', async ({ page, context }) => {
   test.setTimeout(480_000)

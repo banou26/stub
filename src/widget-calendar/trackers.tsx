@@ -2,9 +2,8 @@ import type { IntlShape } from 'react-intl'
 import type { FknBackend } from '../utils/fkn-backend'
 import type { TrackerId, TrackerRow } from './trackers-data'
 
-import { shell } from '@fkn/lib'
 import { ChevronLeft, ExternalLink } from 'lucide-react'
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 
 import OriginIcon from '../components/origin-icon'
@@ -15,6 +14,7 @@ import { firstPermissions } from '../tracking/permission-batch'
 import { isSiteConnected, retryTrackerPermission, usesAccountSession, watchSite } from '../tracking/site-sessions'
 import { detectBackend, hasNativeWindow } from '../utils/fkn-backend'
 import { useSetting } from '../utils/use-setting'
+import { OpensLinks } from './frame'
 import { useTrackerLists } from './tracker-lists'
 import { booksAlone, TRACKERS, trackerRows } from './trackers-data'
 
@@ -29,22 +29,19 @@ export const useConnected = (): (id: TrackerId) => boolean => {
   return id => sites.includes(id)
 }
 
-// Older Home versions do not advertise support for opening links into Stub.
-let opens: Promise<boolean> | undefined
-const opensLink = () => opens ??= shell.widget()
-  .then(info => Boolean(info?.opens?.includes('link')), () => false)
-
 let backend: Promise<FknBackend> | undefined
 
 /** What the app's Settings offers here, and whether Home opens a link to it: until both are known, no control is drawn. */
 const useReach = () => {
-  const [reach, setReach] = useState<{ backend?: FknBackend, link: boolean }>({ link: false })
+  const link = useContext(OpensLinks)
+  const [found, setFound] = useState<FknBackend>()
   useEffect(() => {
     let live = true
-    void Promise.all([backend ??= detectBackend(), opensLink()]).then(([found, link]) => { if (live) setReach({ backend: found, link }) })
+    backend ??= detectBackend()
+    void backend.then(value => { if (live) setFound(value) })
     return () => { live = false }
   }, [])
-  return reach
+  return { backend: found, link: link && !!found }
 }
 
 /** The page's rows (trackerRows), from the lists a calendar of `categories` reads and the sessions on this device. */

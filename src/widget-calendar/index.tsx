@@ -24,7 +24,7 @@ import { trackerCheck, trackerFocused } from '../worker'
 import { agendaOf, notesOf } from './agenda'
 import { Bar, Editor } from './controls'
 import { remembered, useRangeAirings, useReleases } from './data'
-import { useRemSize } from './frame'
+import { OpensLinks, useLinkSupport, useRemSize } from './frame'
 import { bringTo, List } from './list'
 import { MiniMonth } from './mini-month'
 import { monthFits, monthOf, rangeGrid, switchFits, weekOf } from './month'
@@ -86,7 +86,6 @@ const style = css`
 const viewsIn = (frame: RemSize, grid: ReturnType<typeof rangeGrid>): Layout[] => LAYOUTS.filter(layout => layout === 'rows'
   || (layout === 'calendar' ? grid : monthFits(frame.width, frame.height)))
 
-// Home supplies Open app. The widget's controls stay in its frame and its releases never navigate.
 const Calendar = ({ value, now, frame, views, layout, window, month, show, first, weekend, airings, readLists, grid }: {
   value: Preferences, now: number, frame: RemSize, views: readonly Layout[], layout: Layout, window: Window,
   grid: ReturnType<typeof rangeGrid>,
@@ -157,6 +156,7 @@ const Widget = () => {
   const value = useSetting(readPreferences, watchPreferences)
   const now = useNow()
   const frame = useRemSize()
+  const links = useLinkSupport()
   const { first, weekend } = useMemo(() => weekOf(locale), [locale])
   const [month, show] = useState<MonthState>({})
   const range = windowOf(value.range, now)
@@ -169,10 +169,12 @@ const Widget = () => {
   const [lists, setLists] = useState(0)
   if (!frame.measured) return null
   return (
-    <Calendar
-      key={lists} grid={grid} value={value} now={now} frame={frame} views={views} layout={layout} window={window} month={month} show={show}
-      first={first} weekend={weekend} airings={airings} readLists={() => setLists(count => count + 1)}
-    />
+    <OpensLinks.Provider value={links}>
+      <Calendar
+        key={lists} grid={grid} value={value} now={now} frame={frame} views={views} layout={layout} window={window} month={month} show={show}
+        first={first} weekend={weekend} airings={airings} readLists={() => setLists(count => count + 1)}
+      />
+    </OpensLinks.Provider>
   )
 }
 
