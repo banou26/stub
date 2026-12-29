@@ -135,8 +135,9 @@ test('keeps CC menu visible at 0 tracks, browses and picks external subtitles in
     await expect(dialog).toBeHidden()
     expect(await page.evaluate(() => document.fullscreenElement?.className ?? null)).toBe('stage')
 
-    // Reopen Look for more, pick the English plugin subtitle, and verify cues activate while keeping stage fullscreen
-    await ccBtn.click()
+    // The same list is available in Settings, including when there are no tracks yet.
+    await embed.locator('button.settings').click()
+    await embed.locator('.popover').getByText('Subtitles', { exact: true }).click()
     await browseBtn.click()
     await expect(dialog).toBeVisible()
     await dialog.locator('.search-input').fill('hello')
