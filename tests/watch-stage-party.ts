@@ -5,7 +5,7 @@ import { createPartyStore } from '../src/party/store'
 export { partyLink } from '../src/party/invite'
 
 // Connect two stage tabs through the real party store without opening an external room.
-const invite = 'Qm9yZWQtYnV0LWhhcHB5LWV2ZXJ5LWRheS1vay1va2F.https://stage.test/episode'
+const invite = 'Qm9yZWQtYnV0LWhhcHB5LWV2ZXJ5LWRheS1vay1va2F.https://stage.test/1b4e28ba2fa111d2883f0016'
 const enter = (self: string) => {
   const channel = new BroadcastChannel(invite)
   let seq = 0
