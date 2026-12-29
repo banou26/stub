@@ -266,19 +266,14 @@ export const PluginPlayer = ({ pluginUri, release, categories, onUnplayable, onP
   const selectId = externalSubtitleSelection?.id
   const selectSeq = externalSubtitleSelection?.seq
 
-  // A source can reuse its player and keep the last list across play calls.
-  // Clear it before the next play, without clearing it between updates of the same list.
-  useLayoutEffect(() => () => {
-    void currentSource?.applyExternalSubtitles?.(NO_SUBTITLES).catch(() => {})
+  const subtitles = useRef<ReturnType<typeof servePluginExternalSubtitles>>(undefined)
+  useLayoutEffect(() => {
+    subtitles.current = currentSource && servePluginExternalSubtitles(currentSource)
+    return subtitles.current?.stop
   }, [currentSource])
 
   useLayoutEffect(() => {
-    if (!currentSource) return
-    return servePluginExternalSubtitles(
-      currentSource,
-      tracks,
-      trackId => load?.(trackId) ?? Promise.reject(new Error('No subtitle loader')),
-    )
+    subtitles.current?.update(tracks, load)
   }, [currentSource, tracks, load])
 
   useLayoutEffect(() => {

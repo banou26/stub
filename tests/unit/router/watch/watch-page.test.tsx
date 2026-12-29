@@ -200,7 +200,7 @@ vi.mock('../../../../src/router/settings/wiring', async () => {
   }
 })
 vi.mock('../../../../src/tracking/fkn-cloud-live', () => ({ unlockTracker: async () => false }))
-type Report = { paused: boolean, ended?: boolean, stopAtEnd?: boolean, time?: number, rate?: number }
+type Report = { paused: boolean, ended?: boolean, stopAtEnd?: boolean, seeking?: boolean, time?: number, rate?: number }
 // each player the page attaches, which a test makes report as a person or the browser would; with
 // `greets`, a new listener hears the last report at once, after dispose too, as the real link does
 const bridge = vi.hoisted(() => ({ links: [] as { report: (state: Report) => void, seek: Mock<(time: number) => void>, play: Mock<() => void> }[], greets: false, duration: 1000, attachedAtClose: [] as boolean[] }))
@@ -223,9 +223,10 @@ vi.mock('../../../../src/party/bridge', () => ({
       stopAtEnd: () => stopAtEnd,
       duration: () => bridge.duration,
       dispose: () => { bridge.attachedAtClose.push(iframe.isConnected); listeners.clear() },
-      report: ({ paused, ended: atEnd = false, stopAtEnd: stop = false, time = 0, rate = 1 }: Report) => {
+      report: ({ paused, ended: atEnd = false, stopAtEnd: stop = false, seeking, time = 0, rate = 1 }: Report) => {
         ended = atEnd
         stopAtEnd = stop
+        if (seeking) return
         last = { paused, time, rate }
         for (const listener of listeners) listener({ paused, time, rate, at: Date.now() })
       },
@@ -1784,6 +1785,16 @@ test('a timer reported on ended after the final pause cancels only this countdow
   await report(played, ended)
   await wait(UP_NEXT_MS)
   expect(navigate).toHaveBeenCalledExactlyOnceWith(watchPath(3, 'extsrc:b'))
+})
+
+test('a stop during a seek still blocks the pending countdown before it opens Next', async () => {
+  const { host } = await atTheEnd({}, 'extsrc:a')
+  await report(played, ended)
+  await wait(UP_NEXT_MS - 1)
+  await report({ ...ended, stopAtEnd: true, seeking: true })
+  await wait(1)
+  expect(navigate).not.toHaveBeenCalled()
+  expect(host.querySelector('.up-next.offered')).not.toBeNull()
 })
 
 test('autoplay turned off during the countdown stops it, and leaves Next episode to press', async () => {

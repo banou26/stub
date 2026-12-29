@@ -78,6 +78,24 @@ export type PlaybackSource = {
   prepare?: (release: { uri: string, url?: string }) => Promise<boolean>
 }
 
+// A source keeps one listener per method. A slow registration can finish after the
+// next release installed its listener, in which case the latest one must be restored.
+const activeListeners = new WeakMap<object, () => void>()
+const subscribe = <T>(register: (listener: T) => Promise<void>, listener: T) => {
+  const listen = () => {
+    register(listener).then(() => {
+      const current = activeListeners.get(register)
+      if (current !== listen) current?.()
+    }, () => {})
+  }
+  activeListeners.set(register, listen)
+  listen()
+  return {
+    listen,
+    stop: () => { if (activeListeners.get(register) === listen) activeListeners.delete(register) },
+  }
+}
+
 /**
  * A source package's player as a link, or nothing for a package that does not offer one.
  *
@@ -133,8 +151,7 @@ export const pluginPlaybackLink = (source: PlaybackSource, frame?: HTMLIFrameEle
     last = { paused, time, rate, at, seeking, standing: seeking || (finite(report.readyState) && report.readyState < HAVE_FUTURE_DATA) }
     if (!seeking) for (const listener of listeners) listener({ paused, time, rate, at })
   }
-  const listen = () => { onPlayback(ear).catch(() => {}) }
-  listen()
+  const reports = subscribe(onPlayback, ear)
   const local = (now: number): LocalPlayback | undefined => {
     if (!last) return undefined
     const { paused, rate, seeking, standing } = last
@@ -175,7 +192,7 @@ export const pluginPlaybackLink = (source: PlaybackSource, frame?: HTMLIFrameEle
     onReport: listener => {
       if (disposed) return () => {}
       listeners.add(listener)
-      listen()
+      reports.listen()
       return () => { listeners.delete(listener) }
     },
     ended: () => ended,
@@ -211,7 +228,7 @@ export const pluginPlaybackLink = (source: PlaybackSource, frame?: HTMLIFrameEle
         new Promise<undefined>(resolve => setTimeout(resolve, BUFFER_WAIT_MS)),
       ]),
     } : {},
-    dispose: () => { disposed = true; clearTimeout(caughtUp); listeners.clear() },
+    dispose: () => { disposed = true; reports.stop(); clearTimeout(caughtUp); listeners.clear() },
   }
 }
 
@@ -290,28 +307,37 @@ export const servePluginSourceSwitch = (
   return () => { stopped = true }
 }
 
-/** Pushes external subtitle tracks to a source package's player and answers load requests using `load`. */
-export const servePluginExternalSubtitles = (
-  source: PlaybackSource,
-  tracks: RemoteExternalSubtitleTrack[],
-  load: (trackId: string) => Promise<string>,
-) => {
+/** A track list can refresh during a load. Only a change of release retires the pending replies. */
+export const servePluginExternalSubtitles = (source: PlaybackSource) => {
   const { applyExternalSubtitles, onSubtitleLoadRequest, provideExternalSubtitle } = source
-  if (!applyExternalSubtitles || !onSubtitleLoadRequest || !provideExternalSubtitle) return () => {}
+  if (!applyExternalSubtitles || !onSubtitleLoadRequest || !provideExternalSubtitle) return
+  type Load = (id: string) => Promise<string>
+  let load: Load | undefined
   let stopped = false
-  onSubtitleLoadRequest(trackId => {
+  const requests = subscribe(onSubtitleLoadRequest, trackId => {
     if (stopped) return
+    const read = load
     Promise.resolve()
-      .then(() => load(trackId))
+      .then(() => read?.(trackId) ?? Promise.reject(new Error('No subtitle loader')))
       .then(
         content => { if (!stopped) void provideExternalSubtitle(trackId, content).catch(() => {}) },
         error => {
           if (!stopped) void provideExternalSubtitle(trackId, null, error instanceof Error ? error.message : String(error)).catch(() => {})
         },
       )
-  }).catch(() => {})
-  applyExternalSubtitles(tracks).catch(() => {})
-  return () => { stopped = true }
+  })
+  return {
+    update: (tracks: RemoteExternalSubtitleTrack[], read?: Load) => {
+      load = read
+      applyExternalSubtitles(tracks).catch(() => {})
+    },
+    stop: () => {
+      stopped = true
+      requests.stop()
+      // A source can keep its player and the last list across play calls.
+      applyExternalSubtitles([]).catch(() => {})
+    },
+  }
 }
 
 /** Serves the subtitle browser action state to a source package's player and forwards requests to `onRequest`. */

@@ -173,6 +173,26 @@ describe('pluginPlaybackLink', () => {
     expect(applied).toEqual([])
   })
 
+  test('a late registration for an old release cannot silence the new one', async () => {
+    const { source, report } = fakeSource()
+    const install = source.onPlayback.getMockImplementation()!
+    const opening = Promise.withResolvers<void>()
+    source.onPlayback.mockImplementationOnce(async listener => {
+      await opening.promise
+      await install(listener)
+    })
+    const old = pluginPlaybackLink(source)!
+    old.dispose()
+    const next = pluginPlaybackLink(source)!
+    const heard = vi.fn()
+    next.onReport(heard)
+    opening.resolve()
+    await source.onPlayback.mock.results[0]!.value
+    report()
+    expect(heard).toHaveBeenCalledExactlyOnceWith(STATE)
+    next.dispose()
+  })
+
   test('a package that refuses either call does not take the page down', async () => {
     const link = pluginPlaybackLink({
       onPlayback: async () => { throw new Error('gone') },
@@ -801,11 +821,8 @@ describe('external subtitles on a package\'s player', () => {
     const provideExternalSubtitle = vi.fn(async () => {})
 
     const tracks = [{ id: 'sub-1', language: 'en', label: 'English', format: 'srt' as const }]
-    const stop = servePluginExternalSubtitles(
-      { applyExternalSubtitles, onSubtitleLoadRequest, provideExternalSubtitle },
-      tracks,
-      async id => id === 'sub-1' ? 'loaded-srt' : Promise.reject(new Error('missing')),
-    )
+    const service = servePluginExternalSubtitles({ applyExternalSubtitles, onSubtitleLoadRequest, provideExternalSubtitle })!
+    service.update(tracks, async id => id === 'sub-1' ? 'loaded-srt' : Promise.reject(new Error('missing')))
 
     expect(applyExternalSubtitles).toHaveBeenCalledWith(tracks)
     onLoad?.('sub-1')
@@ -814,14 +831,15 @@ describe('external subtitles on a package\'s player', () => {
     onLoad?.('sub-bad')
     await vi.waitFor(() => expect(provideExternalSubtitle).toHaveBeenCalledWith('sub-bad', null, 'missing'))
 
-    stop()
+    service.stop()
+    expect(applyExternalSubtitles).toHaveBeenLastCalledWith([])
     onLoad?.('sub-1')
     await Promise.resolve()
     expect(provideExternalSubtitle).toHaveBeenCalledTimes(2)
   })
 
   test('a package without subtitle methods does not throw', () => {
-    expect(() => servePluginExternalSubtitles({}, [], async () => '')()).not.toThrow()
+    expect(servePluginExternalSubtitles({})).toBeUndefined()
   })
 })
 

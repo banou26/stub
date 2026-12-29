@@ -375,6 +375,27 @@ test('updates episodeNavigation and externalSubtitles without restarting playbac
   expect(applyExternalSubtitles).toHaveBeenLastCalledWith(subs2.tracks)
 })
 
+test('refreshing a track list mid-load keeps the pending reply and uses the new loader next', async () => {
+  const first = Promise.withResolvers<string>()
+  const track = { id: 'kept', language: 'en', label: 'English', format: 'srt' }
+  const onSubtitleLoadRequest = vi.fn(async (_load: (id: string) => void) => {})
+  const provideExternalSubtitle = vi.fn(async () => {})
+  playing()
+  Object.assign(fkn.source, { applyExternalSubtitles: async () => {}, onSubtitleLoadRequest, provideExternalSubtitle })
+  const { host } = await shown(1, { externalSubtitles: { tracks: [track], load: () => first.promise } })
+  onSubtitleLoadRequest.mock.calls.at(-1)![0]('kept')
+  await Promise.resolve()
+  const tracks = [track, { ...track, id: 'added' }]
+  act(() => { render(player(1, { externalSubtitles: { tracks, load: async () => 'more' } }), host) })
+  await settle()
+  first.resolve('original')
+  await settle()
+  expect(provideExternalSubtitle).toHaveBeenCalledExactlyOnceWith('kept', 'original')
+  onSubtitleLoadRequest.mock.calls.at(-1)![0]('added')
+  await settle()
+  expect(provideExternalSubtitle).toHaveBeenLastCalledWith('added', 'more')
+})
+
 test('a reused frame clears its old tracks before play and ignores late replies and pending selections', async () => {
   const { source } = playing()
   const old = Promise.withResolvers<string>()

@@ -241,10 +241,14 @@ const UpNext = ({ link, next, chapters, stage, episode, release, onAdvance }: {
 
   useEffect(() => {
     if (shown !== 'counting' || !href) return
-    const timer = setTimeout(() => open(href), UP_NEXT_MS)
+    // The link keeps its flags current even when a seek suppresses playback reports.
+    const timer = setTimeout(() => {
+      if (link?.stopAtEnd?.()) setShown('offered')
+      else open(href)
+    }, UP_NEXT_MS)
     const stop = watchAutoplay(() => { if (!readAutoplay()) setShown('offered') })
     return () => { clearTimeout(timer); stop() }
-  }, [shown, href])
+  }, [shown, href, link])
 
   if (!shown || !href) return null
   return (
