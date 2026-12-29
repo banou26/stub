@@ -14,6 +14,7 @@
 import { readFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { chromium } from 'playwright'
+import { waitForDiagrams } from './wait-for-diagrams.mjs'
 
 const BASE = process.env.DOCS_BASE ?? 'http://localhost:4321'
 
@@ -47,8 +48,7 @@ const failures = []
 let drawn = 0
 let checked = 0
 
-// Every page in both themes is 120 loads on this site, and each one has to sit through mermaid's
-// draw, so serially it is minutes. The pages are independent and static, so a small pool is safe.
+// The pages are independent and static, so a small pool is safe.
 const POOL = Number(process.env.DOCS_POOL ?? 6)
 const jobs = paths().flatMap(path => ['dark', 'light'].map(theme => ({ path, theme })))
 let cursor = 0
@@ -61,8 +61,12 @@ const worker = async () => {
     const errors = []
     page.on('pageerror', error => errors.push(error.message.slice(0, 160)))
     await page.goto(BASE + path, { waitUntil: 'networkidle' })
-    // mermaid draws after hydration; a fixed wait is enough because the whole site is static
-    await page.waitForTimeout(2200)
+    try {
+      await waitForDiagrams(page, want)
+    } catch (error) {
+      if (error.name !== 'TimeoutError') throw error
+      failures.push(`${path} [${theme}] timed out waiting for ${want} diagram(s)`)
+    }
     const seen = await page.evaluate(() => {
       const holders = [...document.querySelectorAll('.mermaid')]
       return {
