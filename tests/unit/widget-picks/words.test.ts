@@ -17,7 +17,7 @@ const ROOT = join(import.meta.dirname, '..', '..', '..')
 const NEW = [
   'Watched and read lately', 'No recent activity',
   'Pick media', 'Title or Stub link', 'Edit picks', 'No picks yet.', 'Your picks', 'Done', 'Try again',
-  'Search is not allowed here.', 'Added', 'Full', 'Clear search', 'Add {name}',
+  'Search is not allowed here.', 'Added', 'Full', 'Add {name}',
 ]
 
 const sources = (directory: string): string[] => readdirSync(directory, { withFileTypes: true }).flatMap(entry =>

@@ -23,7 +23,6 @@ const OWN = defineMessages({
   searchRefused: { id: 'Search is not allowed here.', defaultMessage: 'Search is not allowed here.' },
   added: { id: 'Added', defaultMessage: 'Added' },
   full: { id: 'Full', defaultMessage: 'Full' },
-  clearSearch: { id: 'Clear search', defaultMessage: 'Clear search' },
   addName: { id: 'Add {name}', defaultMessage: 'Add {name}' },
 })
 
@@ -41,6 +40,7 @@ export const MESSAGES = {
     loading: { id: 'Loading...', defaultMessage: 'Loading...' },
     cancel: { id: 'Cancel', defaultMessage: 'Cancel' },
     search: { id: 'Search', defaultMessage: 'Search' },
+    clearSearch: { id: 'Clear search', defaultMessage: 'Clear search' },
     searchFailed: { id: 'Search did not answer.', defaultMessage: 'Search did not answer.' },
     searching: { id: 'Searching...', defaultMessage: 'Searching...' },
     nothing: { id: 'Nothing matches “{term}”.', defaultMessage: 'Nothing matches “{term}”.' },

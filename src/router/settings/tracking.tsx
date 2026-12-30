@@ -70,7 +70,7 @@ const style = css`
   .posts input[role=switch]:checked::after {
     content: '';
     position: absolute;
-    left: .4rem;
+    inset-inline-start: .4rem;
     top: .1rem;
     width: .45rem;
     height: .85rem;
