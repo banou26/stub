@@ -31,6 +31,9 @@ try {
   assert.equal(packages['node_modules/@banou/stub'].version, pkg.version)
   const installed = join(cwd, 'node_modules/@banou/stub')
   const app = JSON.parse(readFileSync(join(installed, 'package.json'), 'utf8'))
+  for (const hook of ['preinstall', 'install', 'postinstall']) {
+    assert.ok(!Object.hasOwn(app.scripts ?? {}, hook), `Unexpected ${hook} script in the npm package`)
+  }
   assert.equal(app.main, 'build/index.js')
   assert.equal(app.exports['.'], './' + app.main)
   assert.ok(app.keywords.includes('fkn-type:app'))
