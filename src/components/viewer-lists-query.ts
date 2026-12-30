@@ -31,7 +31,7 @@ export const VIEWER_LISTS = gql(`
           candidates
           episodeCount
           tracker { id name icon color canWrite canWriteProgress statuses scoreScale canClearScore }
-          entry { _id status progress progressVolumes score episodeCount updatedAt activityAt }
+          entry { _id mediaUri status progress progressVolumes score episodeCount updatedAt activityAt }
         }
       }
     }

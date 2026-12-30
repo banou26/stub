@@ -68,7 +68,10 @@ export const pauseCandidates = (row: Row, medium: Medium, state: Omit<Snapshot, 
       id: entry._id, updatedAt: entry.updatedAt, progress: entry.progress ?? null, progressVolumes: entry.progressVolumes ?? null,
     } }]
   })
-  if (candidates.length && medium === 'VIDEO' && recentlyPlayed(row.uri, state)) return []
+  if (candidates.length && medium === 'VIDEO' && state.cards.length) {
+    if (recentlyPlayed(row.uri, state) || row.answers.some(({ entry }) =>
+      entry?.mediaUri && entry.mediaUri !== row.uri && recentlyPlayed(entry.mediaUri, state))) return []
+  }
   return candidates
 }
 
@@ -86,7 +89,6 @@ export const coveredCatalogues = ({ cards, now }: Pick<Snapshot, 'cards' | 'now'
       if (inactive(at, now)) continue
       const keys = videoKeys(uri)
       if (!keys.some(key => animeCatalogue(key) === origin)) continue
-      titles.add(uri)
       for (const key of keys) titles.add(key)
       if (!video) continue
       episodes.add(video.source)
@@ -94,8 +96,10 @@ export const coveredCatalogues = ({ cards, now }: Pick<Snapshot, 'cards' | 'now'
     }
     return recent.every(point => {
       if (episodes.has(point[0])) return true
+      const played = playedTitle(point)
+      if (played) return videoKeys(played).some(key => animeCatalogue(key) === origin && titles.has(key))
       // AniList and AniZip include the run ID in their numbered episode IDs.
-      const title = playedTitle(point) ?? /^((?:anilist|anizip):\d+)-\d+$/.exec(point[0])?.[1]
+      const title = /^((?:anilist|anizip):\d+)-\d+$/.exec(point[0])?.[1]
       return !!title && titles.has(title)
     })
   })

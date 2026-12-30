@@ -267,13 +267,13 @@ test('finishing episodes keeps the list preview fast while discarding their play
     const source = 'cr:finished' + episode
     const keys = ['anizip:30-' + episode, 'kitsu:' + episode]
     savePosition(source, { time: 1200, ended: true }, keys, undefined, {
-      uri: 'ag:(anilist:90,mal:99)', video: {
+      uri: episode === 1 ? 'ag:(anilist:90,mal:99)' : 'ag:(anilist:90,kitsu:42,mal:99)', video: {
         title: 'Other', categories: ['ANIME'], episode, episodeUri: 'ag:(' + [source, ...keys].join(',') + ')', source,
       },
     })
   }
   expect(JSON.parse(store.get('stub.player.positions')!)).toHaveLength(6)
-  expect(JSON.parse(store.get('stub.player.continue')!)).toEqual([{ uri: 'ag:(anilist:90,mal:99)', at: expect.any(Number) }])
+  expect(JSON.parse(store.get('stub.player.continue')!)).toEqual([{ uri: 'ag:(anilist:90,kitsu:42,mal:99)', at: expect.any(Number) }])
   const details = await previewFinished(3)
   expect(details).not.toHaveBeenCalled()
 })

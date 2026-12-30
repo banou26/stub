@@ -55,6 +55,14 @@ test('the end of a short month and recent activity on a second device keep the e
   }
 })
 
+test('the original tracker ID protects recent playback even when the catalogue omits that alias', () => {
+  const work = row(answer('mal'))
+  work.answers[0]!.entry!.mediaUri = 'mal:71'
+  const playing = { ...state, cards: [{ uri: 'mal:71', at: now - 1 }] }
+  expect(pauseCandidates(work, 'VIDEO', playing)).toEqual([])
+  expect(pausesFor(work, 'VIDEO', { ...media, uri: 'ag:(anilist:5,offline:mal-71)' }, playing)).toEqual([])
+})
+
 test('airing shows pause only when an episode has actually aired beyond progress', () => {
   const airing = { status: MediaStatus.Releasing }
   expect(selected(airing)).toEqual([])
