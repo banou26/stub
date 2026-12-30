@@ -473,28 +473,206 @@ test('an unavailable tracker after a successful pause preserves the first result
   expect(host.querySelector('[data-pause-review] [role=status]')?.textContent).toBe('Status')
 })
 
-test('the preview holds the automatic writer lock through review and releases it on close', async () => {
+const mockWriterLock = () => {
   let held = false
   const request = vi.fn(async (_name: string, _options: object, run: (lock: object) => Promise<void>) => {
     held = true
     try { await run({}) } finally { held = false }
   })
   vi.stubGlobal('navigator', { locks: { request } })
+  return { request, held: () => held }
+}
+
+test('the preview holds the automatic writer lock through review and releases it on close', async () => {
+  const { request, held } = mockWriterLock()
   const uri = 'anilist:1'
   testData.subscription.mockImplementation((_query, { medium, input }) => input
     ? media(uri)
     : lists(medium === 'BOOK' ? [] : [inactive(uri, 'Cowboy Bebop', ['stub'])]))
   await open()
-  await act(async () => { await setAutoPause(true) })
   await press('Check now')
   await vi.waitFor(() => expect(button(host, 'Pause listed titles')).toBeTruthy())
   expect(request.mock.calls[0]?.[0]).toBe('stub:auto-pause')
-  expect(held).toBe(true)
+  expect(held()).toBe(true)
   await press('Close')
-  expect(held).toBe(false)
+  expect(held()).toBe(false)
   expect(testData.mutation).not.toHaveBeenCalled()
-  expect(readAutoPause()).toBe(true)
-  await act(async () => { await setAutoPause(false) })
+  expect(readAutoPause()).toBe(false)
+})
+
+const checkAndPause = async () => {
+  await open()
+  await act(async () => { await setAutoPause(true) })
+  expect(testData.subscription).not.toHaveBeenCalled()
+  expect(testData.mutation).not.toHaveBeenCalled()
+  expect(button(host, 'Check and pause')).toBeTruthy()
+  await press('Check and pause')
+}
+
+test('Check and pause updates ready titles while another show and the reading list are still loading', async () => {
+  const rows = [inactive('mal:1', 'Waiting', ['mal']), inactive('mal:2', 'Ready', ['mal', 'stub'])]
+  const stalled = vi.fn()
+  testData.subscription.mockImplementation((_query, { medium, input }) => {
+    if (medium === 'BOOK' || input?.uri === 'mal:1') return { subscribe: () => ({ unsubscribe: stalled }) }
+    return input ? media(input.uri) : lists(rows)
+  })
+  testData.mutation.mockImplementation((_query, { input }) => ({
+    toPromise: async () => {
+      if (input.trackers[0] === 'mal') throw Error('unavailable')
+      return { data: { saveListEntry: [{ tracker: 'stub', outcome: 'SAVED' }] } }
+    },
+  }))
+  await checkAndPause()
+  await vi.waitFor(() => expect(host.textContent).toContain('Stub · Paused'))
+  expect(host.textContent).toContain('MyAnimeList · Not saved.')
+  expect(stalled).not.toHaveBeenCalled()
+  expect(button(host, 'Pause listed titles')).toBeFalsy()
+  expect(testData.mutation.mock.calls.map(([, { input }]) => input)).toEqual(['mal', 'stub'].map(tracker => ({
+    uri: 'mal:2', medium: 'VIDEO', trackers: [tracker], entry: { status: 'PAUSED' },
+    autoPause: { id: tracker + 'mal:2', progress: 2, progressVolumes: null, updatedAt: '2020-01-01T00:00:00Z' },
+  })))
+  expect(testData.subscription.mock.calls.filter(([, vars]) => vars.input?.uri === 'mal:2')).toHaveLength(1)
+  await press('Stop')
+  await vi.waitFor(() => expect(stalled).toHaveBeenCalledTimes(2))
+})
+
+test.each(['Stop', 'Opting out', 'Switching off'])('%s cancels pending checks and holds the writer lock until the submitted save settles', async action => {
+  const { held } = mockWriterLock()
+  const rows = Array.from({ length: 8 }, (_, i) => inactive('mal:' + (i + 1), 'Show ' + (i + 1), ['stub', 'mal']))
+  const reads: string[] = []
+  const unsubscribe = vi.fn()
+  testData.subscription.mockImplementation((_query, { medium, input }) => {
+    if (!input) return lists(medium === 'BOOK' ? [] : rows)
+    reads.push(input.uri)
+    return reads.length <= 2 ? media(input.uri) : { subscribe: () => ({ unsubscribe }) }
+  })
+  const first = Promise.withResolvers<object>()
+  testData.mutation.mockReturnValue({ toPromise: () => first.promise })
+  await checkAndPause()
+  await vi.waitFor(() => expect(testData.mutation).toHaveBeenCalledOnce())
+  const started = reads.length
+  expect(started).toBeGreaterThan(1)
+  expect(started).toBeLessThanOrEqual(4)
+  if (action === 'Stop') await press('Stop')
+  else if (action === 'Switching off') act(() => {
+    const toggle = host.querySelector<HTMLInputElement>('.automatic input[role=switch]')!
+    toggle.checked = false
+    toggle.dispatchEvent(new Event('change'))
+  })
+  else await act(async () => { await setAutoPause(false) })
+  await vi.waitFor(() => expect(unsubscribe).toHaveBeenCalledTimes(started - 2))
+  expect(held()).toBe(true)
+  await act(async () => first.resolve({ data: { saveListEntry: [{ tracker: 'stub', outcome: 'SAVED' }] } }))
+  await vi.waitFor(() => expect(held()).toBe(false))
+  expect(testData.mutation).toHaveBeenCalledOnce()
+  expect(reads).toHaveLength(started)
+  await vi.waitFor(() => expect(host.querySelector('[data-pause-review] [role=status]')?.textContent).toMatch(/Stopped.*2 \/ 8.*Paused 1/))
+  expect(host.querySelector('[data-pause-review] li')?.textContent).toContain('Stub · Paused')
+})
+
+test('a ready tracker saves while another is loading and repeated list answers never repeat an edit', async () => {
+  const early = inactive('mal:1', 'Ready show', ['stub'])
+  const joined = inactive('mal:1', 'Ready show', ['stub', 'mal'])
+  let complete!: () => void
+  const release = vi.fn()
+  testData.subscription.mockImplementation((_query, { medium, input }) => {
+    if (input) return media(input.uri)
+    if (medium === 'BOOK') return lists([])
+    return { subscribe: (next: (data: unknown) => void) => {
+      const send = (row: typeof early, state: string) => next({ data: { viewerLists: {
+        lists: [{ tracker: { id: 'stub' }, state: 'LISTED' }, { tracker: { id: 'mal' }, state }], rows: [row],
+      } } })
+      send(early, 'LOADING')
+      send(early, 'LOADING')
+      complete = () => send(joined, 'LISTED')
+      return { unsubscribe: release }
+    } }
+  })
+  testData.mutation.mockImplementation((_query, { input }) => ({
+    toPromise: async () => ({ data: { saveListEntry: [{ tracker: input.trackers[0], outcome: 'SAVED' }] } }),
+  }))
+  await checkAndPause()
+  await vi.waitFor(() => expect(host.textContent).toContain('Stub · Paused'))
+  expect(release).not.toHaveBeenCalled()
+  await act(async () => complete())
+  await vi.waitFor(() => expect(button(host, 'Close')).toBeTruthy())
+  expect(release).toHaveBeenCalledOnce()
+  expect(testData.mutation.mock.calls.map(([, { input }]) => input.trackers)).toEqual([['stub'], ['mal']])
+  expect(host.querySelectorAll('li')).toHaveLength(1)
+  expect(host.querySelector('li')?.textContent).toMatch(/Stub · Paused.*MyAnimeList · Paused/)
+})
+
+test('a second tracker can identify recent playback before a queued title is written', async () => {
+  const early = inactive('anilist:5', 'Recent', ['stub'])
+  const late = inactive('anilist:5', 'Recent', ['mal']).answers[0]!
+  const joined = { ...early, answers: [...early.answers, { ...late, entry: { ...late.entry, mediaUri: 'mal:71' } }] }
+  store.set('stub.player.continue', JSON.stringify([{ uri: 'mal:71', at: Date.now() }]))
+  let answer!: () => void
+  let resolve!: () => void
+  testData.subscription.mockImplementation((_query, { medium, input }) => {
+    if (medium === 'BOOK') return lists([])
+    return { subscribe: (next: (data: unknown) => void) => {
+      if (input) resolve = () => media('ag:(anilist:5,offline:mal-71)').subscribe(next)
+      else {
+        next({ data: { viewerLists: { rows: [early], lists: [{ tracker: { id: 'mal' }, state: 'LOADING' }] } } })
+        answer = () => lists([joined]).subscribe(next)
+      }
+      return { unsubscribe: vi.fn() }
+    } }
+  })
+  await checkAndPause()
+  await vi.waitFor(() => expect(resolve).toBeTypeOf('function'))
+  await act(async () => { answer(); resolve() })
+  await vi.waitFor(() => expect(host.textContent).toContain('No titles to pause'))
+  expect(testData.mutation).not.toHaveBeenCalled()
+})
+
+test('dismissing a manual review while an edit is pending retains the lock through the reply', async () => {
+  const { held } = mockWriterLock()
+  await previewFinished(2)
+  const pending = Promise.withResolvers<object>()
+  testData.mutation.mockReturnValue({ toPromise: () => pending.promise })
+  await press('Pause listed titles')
+  await vi.waitFor(() => expect(testData.mutation).toHaveBeenCalledOnce())
+  await act(async () => testData.account({ switched: true }))
+  await vi.waitFor(() => expect(button(host, 'Check now')).toBeTruthy())
+  await Promise.resolve()
+  expect(held()).toBe(true)
+  await act(async () => pending.resolve({ data: { saveListEntry: [{ tracker: 'mal', outcome: 'SAVED' }] } }))
+  await vi.waitFor(() => expect(held()).toBe(false))
+  expect(testData.mutation).toHaveBeenCalledOnce()
+})
+
+test('Check and pause skips a title resumed while it waited for a previous save', async () => {
+  const rows = [1, 2, 3].map(id => inactive('mal:' + id, 'Show ' + id, ['mal']))
+  testData.subscription.mockImplementation((_query, { medium, input }) =>
+    input ? media(input.uri) : lists(medium === 'BOOK' ? [] : rows))
+  const first = Promise.withResolvers<object>()
+  const saved = { data: { saveListEntry: [{ tracker: 'mal', outcome: 'SAVED' }] } }
+  testData.mutation.mockReturnValueOnce({ toPromise: () => first.promise }).mockReturnValue({ toPromise: async () => saved })
+  await checkAndPause()
+  await vi.waitFor(() => expect(testData.mutation).toHaveBeenCalledOnce())
+  store.set('stub.player.continue', JSON.stringify([{ uri: 'mal:2', at: Date.now() }]))
+  await act(async () => first.resolve(saved))
+  await vi.waitFor(() => expect(button(host, 'Close')).toBeTruthy())
+  expect(testData.mutation.mock.calls.map(([, { input }]) => input.uri)).toEqual(['mal:1', 'mal:3'])
+})
+
+test('an incomplete automatic pass only edits a settled, matching show and reports the missing answers', async () => {
+  const rows = [1, 2, 3, 4].map(id => inactive('mal:' + id, 'Show ' + id, ['mal']))
+  testData.subscription.mockImplementation((_query, { medium, input }) => {
+    if (!input) return lists(medium === 'BOOK' ? [] : rows)
+    if (input.uri === 'mal:1') return respond({ error: Error('unavailable') })
+    if (input.uri === 'mal:2') return media('mal:7')
+    if (input.uri === 'mal:3') return media(input.uri, { status: 'RELEASING' })
+    return media(input.uri)
+  })
+  testData.mutation.mockReturnValue({ toPromise: async () => ({ data: { saveListEntry: [{ tracker: 'mal', outcome: 'SAVED' }] } }) })
+  await checkAndPause()
+  await vi.waitFor(() => expect(button(host, 'Close')).toBeTruthy())
+  expect(testData.mutation.mock.calls.map(([, { input }]) => input.uri)).toEqual(['mal:4'])
+  expect(host.textContent).toContain('Check incomplete')
+  expect(host.querySelector('li')?.textContent).toMatch(/Show 4.*MyAnimeList · Paused/)
 })
 
 test('an unfinished scan shows matches as they arrive but cannot apply a partial scan', async () => {

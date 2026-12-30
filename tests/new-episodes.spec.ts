@@ -664,8 +664,7 @@ test('unfinished, unlisted videos keep their own bars and links through Home and
   await expect(page.getByText('Unlisted film', { exact: true })).toHaveCount(0)
 })
 
-test('Check now previews an old anime before changing the device list and works with automatic pause off', async ({ page }) => {
-  test.setTimeout(140_000)
+const seedPauseList = async (page: Page) => {
   await page.setViewportSize({ width: 320, height: 780 })
   await page.route(origin + '/seed', route => route.fulfill({ contentType: 'text/html', body: '<body></body>' }))
   await page.goto(origin + '/seed')
@@ -698,6 +697,37 @@ test('Check now previews an old anime before changing the device list and works 
     const data = JSON.parse(await (await (await folder.getFileHandle('preview-device.json')).getFile()).text())
     return Object.fromEntries(data.entries.map((entry: { id: string, fields: { status: { value: string } } }) => [entry.id, entry.fields.status.value]))
   })
+  return status
+}
+
+test('Check and pause saves an inactive show without another click when automatic pausing is on', async ({ page }) => {
+  test.setTimeout(120_000)
+  const status = await seedPauseList(page)
+  await page.goto(origin + '/settings#tracking')
+  const control = page.getByRole('switch', { name: /Pause inactive/ })
+  await control.click()
+  await expect(control).toBeChecked({ timeout: 30_000 })
+  const start = page.getByRole('button', { name: 'Check and pause' })
+  await expect(start).toBeEnabled({ timeout: 30_000 })
+  expect(await status()).toEqual({ 1: 'WATCHING', 154587: 'WATCHING' })
+  await start.click()
+  const panel = page.locator('[data-pause-review]')
+  await expect(panel.getByRole('button', { name: 'Close' })).toBeVisible({ timeout: 60_000 })
+  await expect(panel.getByRole('status')).toHaveText('Paused 1')
+  await expect(panel.getByRole('listitem')).toHaveCount(1)
+  await expect(panel.getByRole('listitem')).toContainText('Cowboy Bebop')
+  await expect(panel.getByRole('listitem')).toContainText('Stub · Paused')
+  await expect(panel.getByRole('button', { name: 'Pause listed titles' })).toHaveCount(0)
+  expect(await status()).toEqual({ 1: 'PAUSED', 154587: 'WATCHING' })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
+  await panel.getByRole('button', { name: 'Close' }).click()
+  await expect(start).toBeFocused()
+  await expect(control).toBeChecked()
+})
+
+test('Check now previews an old anime before changing the device list and works with automatic pause off', async ({ page }) => {
+  test.setTimeout(140_000)
+  const status = await seedPauseList(page)
   await page.goto(origin + '/settings#tracking')
   const check = page.getByRole('button', { name: 'Check now' })
   const panel = page.locator('[data-pause-review]')

@@ -8,9 +8,11 @@ import { Medium } from '../generated/graphql'
 import { namesSameWork } from '../router/home/modal-media'
 import { listsBooks } from '../site'
 import { settled } from '../utils/settled-subscription'
+import { readAutoPause } from './auto-pause-setting'
 import { coveredCatalogues, currentPauses, listedPauses, PAUSE_TIMEOUT, pauseCandidates, pauseMediaInput, pauseSnapshot, pauseTrackers, pauseVariables } from './auto-pause'
 
-type Row = NonNullable<ViewerListsSubscription['viewerLists']>['rows'][number]
+type Lists = NonNullable<ViewerListsSubscription['viewerLists']>
+type Row = Lists['rows'][number]
 type Job = { row: Row, medium: Medium }
 type Target = ReturnType<typeof currentPauses>[number] & { name: string, saved?: boolean }
 export type ReviewedTitle = Job & { title: string, targets: Target[] }
@@ -33,32 +35,49 @@ const reviewed = (job: Job, matches: ReturnType<typeof currentPauses>, fallback?
   })),
 })
 
-/** Review the list answers first. Only unresolved titles need a catalogue subscription. */
-export const reviewPauses = async (
-  client: Client, signal: AbortSignal, progress: (index: number, total: number) => void, found: (title: ReviewedTitle, index: number) => void,
-) => {
+const readLists = (client: Client, signal: AbortSignal, receive?: (medium: Medium, lists: Lists) => void) => {
   const { disabled } = pauseSnapshot()
   const enabled = (id: string) => pauseTrackers.has(id) && !disabled.includes(id)
   const readList = async (medium: Medium) => {
     const source = client.subscription(VIEWER_LISTS, { medium })
-    const data = await settled(source, ({ viewerLists }) => !viewerLists?.lists.some(list =>
-      enabled(list.tracker.id) && list.state === 'LOADING'), signal, PAUSE_TIMEOUT)
+    const data = await settled(source, ({ viewerLists }) => {
+      if (viewerLists) receive?.(medium, viewerLists)
+      return !viewerLists?.lists.some(list => enabled(list.tracker.id) && list.state === 'LOADING')
+    }, signal, PAUSE_TIMEOUT)
     return data?.viewerLists
   }
   const kinds = listsBooks() ? [Medium.Video, Medium.Book] : [Medium.Video]
-  const answers = kinds.map(medium => readList(medium).catch(() => undefined))
+  return kinds.map(async medium => {
+    const lists = await readList(medium).catch(() => undefined)
+    const incomplete = !lists || lists.lists.some(list => enabled(list.tracker.id) && (list.state === 'ERROR' || list.state === 'PAUSED'))
+    return { medium, rows: lists?.rows ?? [], incomplete }
+  })
+}
+
+const saveTarget = async (client: Client, { row, medium }: Job, target: Target) => {
+  try {
+    const result = await client.mutation(SAVE_LIST_ENTRY, pauseVariables(row.uri, medium, target)).toPromise()
+    return !!result.data?.saveListEntry.some(edit => edit.tracker === target.tracker && edit.outcome === 'SAVED')
+  } catch {
+    // An ambiguous write is never retried.
+    return false
+  }
+}
+
+/** Review the list answers first. Only unresolved titles need a catalogue subscription. */
+export const reviewPauses = async (
+  client: Client, signal: AbortSignal, progress: (index: number, total: number) => void, found: (title: ReviewedTitle, index: number) => void,
+) => {
   const pending: { job: Job, index: number }[] = []
   let total = 0
   let incomplete = false
-  for (const [i, answer] of answers.entries()) {
-    const lists = await answer
+  for (const answer of readLists(client, signal)) {
+    const { medium, rows, incomplete: missing } = await answer
     signal.throwIfAborted()
-    if (!lists) { incomplete = true; continue }
-    if (lists.lists.some(list => enabled(list.tracker.id) && (list.state === 'ERROR' || list.state === 'PAUSED'))) incomplete = true
-    const medium = kinds[i]!
+    if (missing) incomplete = true
     const state = pauseSnapshot()
     const covered = medium === Medium.Video ? coveredCatalogues(state) : undefined
-    for (const row of lists.rows) {
+    for (const row of rows) {
       const candidates = pauseCandidates(row, medium, state)
       if (!candidates.length) continue
       const index = total++
@@ -103,15 +122,8 @@ export const applyPauses = async (client: Client, titles: ReviewedTitle[], signa
     const targets: Target[] = []
     for (const target of job.targets) {
       signal.throwIfAborted()
-      let saved = false
-      if (media && currentPauses(row, medium, media).some(change => change.tracker === target.tracker)) {
-        try {
-          const result = await client.mutation(SAVE_LIST_ENTRY, pauseVariables(row.uri, medium, target)).toPromise()
-          saved = !!result.data?.saveListEntry.some(edit => edit.tracker === target.tracker && edit.outcome === 'SAVED')
-        } catch {
-          // Keep the other trackers' outcomes. Do not retry an ambiguous write.
-        }
-      }
+      const saved = !!media && currentPauses(row, medium, media).some(change => change.tracker === target.tracker)
+        && await saveTarget(client, job, target)
       targets.push({ ...target, saved })
     }
     results.push({ ...job, targets })
@@ -120,4 +132,89 @@ export const applyPauses = async (client: Client, titles: ReviewedTitle[], signa
     if (next) pending.push(refresh(next))
   }
   return results
+}
+
+/** The opted-in action consumes each settled answer once. A slot stays occupied through its
+ * write so even a very slow tracker cannot build up a backlog of stale catalogue results. */
+export const checkAndPause = async (
+  client: Client, signal: AbortSignal, progress: (checked: number, total: number) => void, updated: (title: ReviewedTitle) => void,
+) => {
+  const active = () => !signal.aborted && readAutoPause()
+  const running = new Set<Promise<void>>()
+  const aliases = new Map<string, Set<string>>()
+  let writing = Promise.resolve()
+  let checked = 0
+  let total = 0
+  let incomplete = false
+
+  const check = async (job: Job, trackers: ReadonlySet<string>) => {
+    const media = await details(client, job, signal).catch(() => undefined)
+    if (!active()) return
+    progress(++checked, total)
+    if (!media) { incomplete = true; return }
+    const { row, medium } = job
+    // Queue in order of arrival, so a slow lookup cannot hold up ready titles.
+    writing = writing.then(async () => {
+      if (!active()) return
+      const eligible = () => currentPauses(row, medium, media, aliases.get(row.uri))
+      const matches = eligible().filter(target => trackers.has(target.tracker))
+      if (!matches.length) return
+      const title = reviewed(job, matches, media.titles?.[0]?.title)
+      for (const [index, target] of title.targets.entries()) {
+        if (!active()) return
+        // Local activity can also change during the previous tracker's save.
+        if (index && !eligible().some(entry => entry.tracker === target.tracker)) continue
+        const saved = await saveTarget(client, job, target)
+        updated({ ...title, targets: [{ ...target, saved }] })
+      }
+    }).catch(() => { incomplete = true })
+    await writing
+  }
+
+  const fill = async (medium: Medium, rows: Row[], trackers: ReadonlySet<string>) => {
+    const state = pauseSnapshot()
+    const jobs = rows.filter(row => pauseCandidates(row, medium, state).some(target => trackers.has(target.tracker)))
+    total += jobs.length
+    if (jobs.length) progress(checked, total)
+    for (const row of jobs) {
+      while (running.size >= MAX_LOOKUPS) await Promise.race(running)
+      if (!active()) return
+      const task = check({ row, medium }, trackers).catch(() => { incomplete = true }).finally(() => running.delete(task))
+      running.add(task)
+    }
+  }
+
+  // Each snapshot joins the latest whole lists. Only take a tracker's first listed
+  // answer, since our own edits can already be producing further snapshots.
+  const seen = new Set<string>()
+  const batches: Promise<void>[] = []
+  const receive = (medium: Medium, lists: Lists) => {
+    if (!active()) return
+    const ready = new Set<string>()
+    for (const { uri, answers } of lists.rows) {
+      for (const { tracker, state, entry } of answers) {
+        // Preserve the original entry guards, but let later lists veto a pending
+        // write through a playback ID that wasn't on the first row.
+        if (medium === Medium.Video && entry?.mediaUri && entry.mediaUri !== uri) {
+          const ids = aliases.get(uri) ?? new Set<string>()
+          aliases.set(uri, ids.add(entry.mediaUri))
+        }
+        const key = medium + ':' + tracker.id
+        if (state !== 'LISTED' || !pauseTrackers.has(tracker.id) || seen.has(key)
+          || lists.lists.some(list => list.tracker.id === tracker.id && list.state !== 'LISTED')) continue
+        seen.add(key)
+        ready.add(tracker.id)
+      }
+    }
+    if (ready.size) batches.push(fill(medium, lists.rows, ready).catch(() => { incomplete = true }))
+  }
+
+  if (active()) {
+    const lists = await Promise.all(readLists(client, signal, receive))
+    if (lists.some(list => list.incomplete)) incomplete = true
+    await Promise.all(batches)
+    // Stop detaches subscriptions immediately. Keep the lock until a submitted save settles.
+    await Promise.all(running)
+  }
+  return { incomplete, stopped: !active() }
 }

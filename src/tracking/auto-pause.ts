@@ -42,10 +42,15 @@ export const pauseSnapshot = () => ({
 export const pauseMediaInput = (uri: string, medium: MediaKind) =>
   ({ uri, ...medium === MediaKind.Book ? { units: true } : {} })
 
-export const currentPauses = (row: Row, medium: MediaKind, media: Media) =>
-  pausesFor(row, medium, media, {
-    ...pauseSnapshot(), points: readPositions(medium === MediaKind.Book ? READER_POSITIONS_KEY : WATCH_POSITIONS_KEY),
+export const currentPauses = (row: Row, medium: MediaKind, media: Media, aliases?: ReadonlySet<string>) => {
+  const state = pauseSnapshot()
+  if (medium === MediaKind.Video && aliases && state.cards.length) {
+    for (const uri of aliases) if (recentlyPlayed(uri, state)) return []
+  }
+  return pausesFor(row, medium, media, {
+    ...state, points: readPositions(medium === MediaKind.Book ? READER_POSITIONS_KEY : WATCH_POSITIONS_KEY),
   })
+}
 
 export const pauseVariables = (uri: string, medium: MediaKind, { tracker, guard }: ReturnType<typeof pausesFor>[number]) =>
   ({ input: { uri, medium, trackers: [tracker], entry: { status: ListStatus.Paused }, autoPause: guard } })
