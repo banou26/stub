@@ -242,7 +242,7 @@
   "devDependencies": {
     "@banou/fkn-3p-auth": "^0.2.1",
     "@banou/media-player": "^0.10.86",
-    "@banou/ponyfill": "^0.0.23",
+    "@banou/ponyfill": "^0.0.24",
     "@banou/social": "^0.1.5",
     "@banou/watch-together": "^0.0.5",
     "@eddeee888/gcg-typescript-resolver-files": "^0.12.1",
