@@ -1,6 +1,6 @@
 import { gql } from '../generated'
 
-/** Only one inactive work at a time. A book's platforms list chapters but never open one. */
+/** A book's platforms list chapters but never open one. */
 export const AUTO_PAUSE_MEDIA = gql(`
   subscription AutoPauseMedia($input: MediaInput!) {
     media(input: $input) {

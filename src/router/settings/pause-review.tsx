@@ -55,15 +55,22 @@ export const PauseReview = ({ sites, close }: Pick<AccountsProps, 'sites'> & { c
     // Hold the background writer's lock across the review, including the time the viewer
     // spends reading it. A different tab must not apply the entries under this list.
     const run = async () => {
-      let hasTitles = false
-      const result = await reviewPauses(client, signal, progress, title => {
-        hasTitles = true
-        setTitles(previous => [...previous, title])
+      const matches: ReviewedTitle[] = []
+      // Publish a whole list in one render. Later matches keep their original order.
+      let queued = false
+      const result = await reviewPauses(client, signal, progress, (title, index) => {
+        matches[index] = title
+        if (queued) return
+        queued = true
+        queueMicrotask(() => {
+          queued = false
+          if (!signal.aborted) setTitles(matches.filter(Boolean))
+        })
       })
       if (signal.aborted) return
       setIncomplete(result.incomplete)
       setPhase('review')
-      if (hasTitles) await new Promise<void>(resolve => signal.addEventListener('abort', () => resolve(), { once: true }))
+      if (matches.length) await new Promise<void>(resolve => signal.addEventListener('abort', () => resolve(), { once: true }))
     }
     // Don't wait indefinitely for a preview left open in another tab.
     const check = navigator.locks

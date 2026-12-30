@@ -209,6 +209,159 @@ const media = (uri: string, changes = {}) => respond(
   { data: { media: { uri, settled: true, status: 'FINISHED', categories: ['ANIME'], type: 'TV', episodes: [], ...changes } } },
 )
 
+const previewFinished = async (length: number) => {
+  const { listItemOf, malTracker } = await import('../../../src/sources/mal/list-api')
+  const { joinLists } = await import('../../../src/tracking/lists')
+  const items = Array.from({ length }, (_, i) => listItemOf('viewer', {
+    animeId: i + 1, title: 'Show ' + (i + 1), mediaType: 'TV', airing: 2, episodes: 12,
+    status: 1, progress: 2, updatedAt: 1_577_836_800, rewatching: false, score: 0, url: '', cover: null,
+  }))
+  const rows = joinLists([{ _id: 'list:mal', tracker: malTracker('viewer'), state: 'LISTED', items }])
+  const details = vi.fn((uri: string) => media(uri, { episodeCount: 12 }))
+  testData.subscription.mockImplementation((_query, { input, medium }) => input
+    ? details(input.uri)
+    : lists(medium === 'BOOK' ? [] : rows))
+  await open()
+  await press('Check now')
+  await vi.waitFor(() => expect(button(host, 'Pause listed titles')).toBeTruthy())
+  expect(host.querySelectorAll('[data-pause-review] li')).toHaveLength(length)
+  expect(testData.mutation).not.toHaveBeenCalled()
+  return details
+}
+
+test('Check now previews 152 finished MyAnimeList shows without looking up each title', async () => {
+  const details = await previewFinished(152)
+  expect(details).not.toHaveBeenCalled()
+})
+
+test('finished video matches show up while the reading list is still loading', async () => {
+  const show = inactive('anilist:1', 'Weekly', ['anilist'])
+  const row = { ...show, mediaStatus: 'FINISHED', episodeCount: 12, answers: [{ ...show.answers[0], episodeCount: 12 }] }
+  const stop = vi.fn()
+  testData.subscription.mockImplementation((_query, { medium }) => medium === 'BOOK'
+    ? { subscribe: () => ({ unsubscribe: stop }) } : lists([row]))
+  await open()
+  await press('Check now')
+  await vi.waitFor(() => expect(host.textContent).toContain('Weekly'))
+  expect(button(host, 'Pause listed titles')).toBeFalsy()
+  await press('Cancel')
+  await vi.waitFor(() => expect(stop).toHaveBeenCalledOnce())
+  expect(testData.mutation).not.toHaveBeenCalled()
+})
+
+test('recent points already covered by a different show do not force a lookup for the entire list', async () => {
+  const at = Date.now()
+  store.set('stub.player.continue', JSON.stringify([{
+    uri: 'ag:(anilist:90,mal:99)', at, video: {
+      title: 'Other', categories: ['ANIME'], episode: 2, episodeUri: 'ag:(anizip:30-2,cr:other)', source: 'cr:other',
+    },
+  }]))
+  store.set('stub.player.positions', JSON.stringify([['cr:other', 80, 1200, at], ['anizip:30-2', 80, 1200, at]]))
+  const details = await previewFinished(3)
+  expect(details).not.toHaveBeenCalled()
+})
+
+test('finishing episodes keeps the list preview fast while discarding their playback cards', async () => {
+  const { savePosition } = await import('../../../src/utils/watch-positions')
+  for (const episode of [1, 2]) {
+    const source = 'cr:finished' + episode
+    const keys = ['anizip:30-' + episode, 'kitsu:' + episode]
+    savePosition(source, { time: 1200, ended: true }, keys, undefined, {
+      uri: 'ag:(anilist:90,mal:99)', video: {
+        title: 'Other', categories: ['ANIME'], episode, episodeUri: 'ag:(' + [source, ...keys].join(',') + ')', source,
+      },
+    })
+  }
+  expect(JSON.parse(store.get('stub.player.positions')!)).toHaveLength(6)
+  expect(JSON.parse(store.get('stub.player.continue')!)).toEqual([{ uri: 'ag:(anilist:90,mal:99)', at: expect.any(Number) }])
+  const details = await previewFinished(3)
+  expect(details).not.toHaveBeenCalled()
+})
+
+test('a dated mark can still identify episodes that include their catalogue title ID after reload', async () => {
+  const at = Date.now()
+  store.set('stub.player.continue', JSON.stringify([{ uri: 'ag:(anilist:90,anizip:30,mal:99)', at }]))
+  store.set('stub.player.positions', JSON.stringify([['anilist:90-1', at - 10], ['anizip:30-2', at]]))
+  const details = await previewFinished(3)
+  expect(details).not.toHaveBeenCalled()
+})
+
+test('an unidentified recent position needs the catalogue even for a finished MyAnimeList show', async () => {
+  store.set('stub.player.positions', JSON.stringify([['cr:recent', Date.now()]]))
+  const show = inactive('anilist:2', 'Recent', ['mal'])
+  const row = { ...show, mediaStatus: 'FINISHED', episodeCount: 12, answers: [{ ...show.answers[0], episodeCount: 12 }] }
+  testData.subscription.mockImplementation((_query, { input, medium }) => input
+    ? media(input.uri, { episodes: [{ handles: [{ relation: 'SAME_AS', node: { uri: 'cr:recent' } }] }] })
+    : lists(medium === 'BOOK' ? [] : [row]))
+  await open()
+  await press('Check now')
+  await vi.waitFor(() => expect(host.textContent).toContain('No titles to pause'))
+  expect(testData.mutation).not.toHaveBeenCalled()
+})
+
+test('confirmation rechecks the episode count and resume points for previews from MyAnimeList', async () => {
+  const details = await previewFinished(3)
+  store.set('stub.player.positions', JSON.stringify([['cr:recent', 50, 1200, Date.now()]]))
+  details.mockImplementation(uri => media(uri, {
+    episodeCount: uri === 'mal:1' ? 24 : 12,
+    episodes: uri === 'mal:2' ? [{ handles: [{ relation: 'SAME_AS', node: { uri: 'cr:recent' } }] }] : [],
+  }))
+  testData.mutation.mockReturnValue({ toPromise: async () => ({ data: { saveListEntry: [{ tracker: 'mal', outcome: 'SAVED' }] } }) })
+  await press('Pause listed titles')
+  await vi.waitFor(() => expect(host.querySelector('[data-pause-review] [role=status]')?.textContent).toBe('Status'))
+  expect(details).toHaveBeenCalledTimes(3)
+  expect(testData.mutation.mock.calls.map(([, { input }]) => input.uri)).toEqual(['mal:3'])
+})
+
+test('confirmation overlaps fresh checks, saves in order and rechecks activity after a slow write', async () => {
+  const details = await previewFinished(6)
+  details.mockImplementation(uri => media(uri === 'mal:2' ? 'ag:(anilist:92,mal:2)' : uri))
+  const first = Promise.withResolvers<object>()
+  const saved = { data: { saveListEntry: [{ tracker: 'mal', outcome: 'SAVED' }] } }
+  testData.mutation.mockReturnValueOnce({ toPromise: () => first.promise })
+    .mockReturnValue({ toPromise: async () => saved })
+  await press('Pause listed titles')
+  await vi.waitFor(() => expect(testData.mutation).toHaveBeenCalledOnce())
+  expect(details.mock.calls.length).toBeGreaterThan(1)
+  expect(details.mock.calls.length).toBeLessThanOrEqual(4)
+  store.set('stub.player.continue', JSON.stringify([{ uri: 'anilist:92', at: Date.now() }]))
+  await act(async () => first.resolve(saved))
+  await vi.waitFor(() => expect(host.querySelector('[data-pause-review] [role=status]')?.textContent).toBe('Status'))
+  expect(details).toHaveBeenCalledTimes(6)
+  expect(testData.mutation.mock.calls.map(([, { input }]) => input.uri)).toEqual(['mal:1', 'mal:3', 'mal:4', 'mal:5', 'mal:6'])
+})
+
+test('Check now limits concurrent lookups and Cancel detaches them before queued titles start', async () => {
+  const rows = Array.from({ length: 10 }, (_, i) => inactive('anilist:' + (i + 1), 'Show ' + (i + 1), ['stub']))
+  const finish: (() => void)[] = []
+  const unsubscribe = vi.fn()
+  testData.subscription.mockImplementation((_query, { input, medium }) => {
+    if (!input) return lists(medium === 'BOOK' ? [] : rows)
+    return { subscribe: (next: (result: unknown) => void) => {
+      finish.push(() => media(input.uri).subscribe(next))
+      return { unsubscribe }
+    } }
+  })
+  await open()
+  await press('Check now')
+  await vi.waitFor(() => expect(finish.length).toBeGreaterThan(1))
+  expect(finish.length).toBeLessThanOrEqual(4)
+  await act(async () => { finish[1]!() })
+  await vi.waitFor(() => expect(host.textContent).toContain('Show 2'))
+  expect(button(host, 'Pause listed titles')).toBeFalsy()
+  expect(unsubscribe).toHaveBeenCalledOnce()
+  await act(async () => { finish[0]!() })
+  const titles = () => [...host.querySelectorAll('[data-pause-review] li b')].map(item => item.textContent)
+  await vi.waitFor(() => expect(titles()).toEqual(['Show 1', 'Show 2']))
+  const started = finish.length
+  expect(started).toBeLessThanOrEqual(6)
+  await press('Cancel')
+  await vi.waitFor(() => expect(unsubscribe).toHaveBeenCalledTimes(started))
+  expect(finish).toHaveLength(started)
+  expect(host.textContent).not.toContain('Show 1')
+  expect(testData.mutation).not.toHaveBeenCalled()
+})
+
 test('Check now previews only eligible titles and trackers before a separate explicit pause', async () => {
   const first = inactive('anilist:1', 'Frieren', ['stub', 'anilist', 'mal', 'simkl'])
   const caughtUp = inactive('anilist:2', 'Waiting for episode 3', ['stub'])

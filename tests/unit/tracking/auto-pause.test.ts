@@ -2,7 +2,7 @@ import { expect, test } from 'vite-plus/test'
 
 import { ListStatus, MediaCategory, MediaType, MediaStatus, EpisodeUnit, MediaHandleRelation } from '../../../src/generated/graphql'
 import { newEpisodes, askedOfStore } from '../../../src/router/home/new-episodes'
-import { pausesFor, pauseCandidates } from '../../../src/tracking/auto-pause'
+import { listedPauses, pausesFor, pauseCandidates } from '../../../src/tracking/auto-pause'
 import { unchangedForPause } from '../../../src/tracking/auto-pause-guard'
 
 const stamp = '2028-01-31T17:30:00.000Z'
@@ -48,6 +48,8 @@ test('the end of a short month and recent activity on a second device keep the e
   expect(pausesFor(target, 'VIDEO', media, { ...state, now: now - 1 })).toEqual([])
   expect(selected()).toHaveLength(1)
   expect(pausesFor(target, 'VIDEO', media, { ...state, cards: [{ uri: 'ag:(anilist:5)', at: now - 1 }] })).toEqual([])
+  expect(pausesFor(target, 'VIDEO', media, { ...state, cards: [{ uri: 'mal:71', at: now - 1 }] })).toEqual([])
+  expect(pausesFor(target, 'VIDEO', media, { ...state, cards: [{ uri: 'mal:710', at: now - 1 }] })).toHaveLength(1)
   for (const point of [['webtoon:en.12-3', now - 1], ['webtoon:en.12-3', 55, 1000, now - 1]] as const) {
     expect(pausesFor(target, 'BOOK', { ...book, episodes: [slot] }, { ...state, points: [[...point]] })).toEqual([])
   }
@@ -63,6 +65,31 @@ test('airing shows pause only when an episode has actually aired beyond progress
   expect(selected({ ...airing, nextAiringEpisode: next, episodes: [slot] })).toEqual([])
   expect(selected({ ...airing, nextAiringEpisode: { ...next, episodeNumber: 4 } })).toHaveLength(1)
   expect(selected({ ...airing, nextAiringEpisode: { ...next, airingAt: '2028-01-31' } })).toHaveLength(1)
+})
+
+test('the preview compares aired episodes to progress on each tracker, ignoring the planned count', () => {
+  const show: Row = {
+    ...row(answer('anilist'), answer('mal')), summary: { ...target.summary, title: 'Weekly' },
+    episodeCount: 12, mediaStatus: MediaStatus.Releasing,
+    nextAiringEpisode: { episodeNumber: 4, airingAt: '2028-04-01' },
+  }
+  show.answers[1]!.entry!.progress = 3
+  const preview = (changes: Partial<Row>, covered = ['anilist']) => {
+    const work = { ...show, ...changes }
+    return listedPauses(work, pauseCandidates(work, 'VIDEO', state), now, covered)?.map(change => change.tracker)
+  }
+  expect(preview({})).toEqual(['anilist'])
+  expect(preview({ nextAiringEpisode: { episodeNumber: 4, airingAt: stamp } })).toEqual(['anilist', 'mal'])
+  expect(preview({ nextAiringEpisode: { episodeNumber: 3, airingAt: '2028-04-01' } })).toEqual([])
+  expect(preview({ nextAiringEpisode: null })).toBeUndefined()
+  expect(preview({ nextAiringEpisode: { episodeNumber: 4, airingAt: 'unknown' } })).toBeUndefined()
+  expect(preview({ mediaStatus: MediaStatus.Finished })).toBeUndefined()
+  expect(preview({}, ['mal'])).toBeUndefined()
+  const finished = { mediaStatus: MediaStatus.Finished, nextAiringEpisode: null }
+  expect(preview(finished)).toEqual(['anilist', 'mal'])
+  expect(preview({ ...finished, answers: target.answers })).toBeUndefined()
+  show.answers[1]!.episodeCount = 24
+  expect(preview({})).toBeUndefined()
 })
 
 test('manga and webtoons can pause when ended or behind, excluding volumes and provider-specific numbering', () => {

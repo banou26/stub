@@ -39,6 +39,16 @@ export type KeptPosition = WatchPosition | Finished
 
 const savedAt = (kept: KeptPosition) => kept.length === 2 ? kept[1] : kept[3]
 
+// A finish replaces the card with a dated title mark. Keep the association for
+// this tab only, without adding episode details to the mark or the synced file.
+const playedTitles = new Map<string, { at: number, uri: string }>()
+
+/** The title this tab recorded for this exact position, if still known. */
+export const playedTitle = (point: KeptPosition) => {
+  const title = playedTitles.get(point[0])
+  return title?.at === savedAt(point) ? title.uri : undefined
+}
+
 // a point kept before the points had a time, [source, time, length], reads as the oldest
 const keptOf = (value: unknown): KeptPosition[] => {
   if (!Array.isArray(value) || typeof value[0] !== 'string' || !value.slice(1).every(item => typeof item === 'number')) return []
@@ -160,6 +170,11 @@ export const savePosition = (
     positions.setItem(key, JSON.stringify(kept))
     if (key === WATCH_POSITIONS_KEY && card?.video.source === uri) {
       positions.setItem(CONTINUE_WATCHING_KEY, JSON.stringify([{ uri: card.uri, at, video: finished ? undefined : card.video }]))
+      for (const [source] of kept) {
+        playedTitles.delete(source)
+        playedTitles.set(source, { at, uri: card.uri })
+      }
+      while (playedTitles.size > 2 * KEPT_POSITIONS) playedTitles.delete(playedTitles.keys().next().value!)
     }
   } catch {}
 }

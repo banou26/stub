@@ -5,14 +5,18 @@ import type { WatchCard } from '../utils/watch-card-data'
 import { ListStatus, Medium as MediaKind } from '../generated/graphql'
 import { releasedAtOf } from '../router/home/episodes'
 import { namesSameWork } from '../router/home/modal-media'
+import { releasedByTrackers } from '../router/home/new-episodes'
 import { mediumOfCategories, siteLists } from '../site'
+import { ANILIST_KINDS } from '../sources/anilist/kinds'
 import { issueKey, mangaPlusTitle } from '../sources/reading/manga-plus'
 import { readDisabledSources } from '../sources/disabled-sources'
 import { viewerPrefs } from './compact-prefs'
 import { monthAfter } from '../utils/month-after'
 import { isPartialDate, parseReleaseDate } from '../utils/release-date'
+import { handleUrisOf } from '../utils/uri'
+import { videoKeys } from '../utils/watch-card-data'
 import { lastPlayedAt, readWatchCards } from '../utils/watch-cards'
-import { readPositions, READER_POSITIONS_KEY, WATCH_POSITIONS_KEY } from '../utils/watch-positions'
+import { playedTitle, readPositions, READER_POSITIONS_KEY, WATCH_POSITIONS_KEY } from '../utils/watch-positions'
 
 type Row = NonNullable<ViewerListsSubscription['viewerLists']>['rows'][number]
 type Media = NonNullable<AutoPauseMediaSubscription['media']>
@@ -48,6 +52,10 @@ export const pauseVariables = (uri: string, medium: MediaKind, { tracker, guard 
 
 const finished = (status?: string | null) => status === 'FINISHED' || status === 'CANCELLED'
 const inactive = (at: number, now: number) => at > 0 && monthAfter(at) <= now
+const recentlyPlayed = (uri: string, { cards, now }: Pick<Snapshot, 'cards' | 'now'>) => {
+  const played = lastPlayedAt(uri, cards)
+  return played !== undefined && !inactive(played, now)
+}
 
 /** Possible targets before asking a title for its current release information. Each tracker owns its own date. */
 export const pauseCandidates = (row: Row, medium: Medium, state: Omit<Snapshot, 'points'>) => {
@@ -60,14 +68,64 @@ export const pauseCandidates = (row: Row, medium: Medium, state: Omit<Snapshot, 
       id: entry._id, updatedAt: entry.updatedAt, progress: entry.progress ?? null, progressVolumes: entry.progressVolumes ?? null,
     } }]
   })
-  if (candidates.length && medium === 'VIDEO') {
-    const played = lastPlayedAt(row.uri, state.cards)
-    if (played !== undefined && !inactive(played, state.now)) return []
-  }
+  if (candidates.length && medium === 'VIDEO' && recentlyPlayed(row.uri, state)) return []
   return candidates
 }
 
+const animeCatalogue = (uri: string) => /^(anilist|mal):[1-9]\d*$/.exec(uri)?.[1]
+
+/** A watch card checked by pauseCandidates covers a recent position only when
+ * it names the episode and the title in the same catalogue as the list row. */
+export const coveredCatalogues = ({ cards, now }: Pick<Snapshot, 'cards' | 'now'>) => {
+  const recent = readPositions().filter(point => !inactive(point.length === 2 ? point[1] : point[3], now))
+  return ['anilist', 'mal'].filter(origin => {
+    if (!recent.length) return true
+    const titles = new Set<string>()
+    const episodes = new Set<string>()
+    for (const { uri, at, video } of cards) {
+      if (inactive(at, now)) continue
+      const keys = videoKeys(uri)
+      if (!keys.some(key => animeCatalogue(key) === origin)) continue
+      titles.add(uri)
+      for (const key of keys) titles.add(key)
+      if (!video) continue
+      episodes.add(video.source)
+      for (const key of handleUrisOf(video.episodeUri)) episodes.add(key)
+    }
+    return recent.every(point => {
+      if (episodes.has(point[0])) return true
+      // AniList and AniZip include the run ID in their numbered episode IDs.
+      const title = playedTitle(point) ?? /^((?:anilist|anizip):\d+)-\d+$/.exec(point[0])?.[1]
+      return !!title && titles.has(title)
+    })
+  })
+}
+
+/** Preview only. An unresolved episode or conflicting count needs the full catalogue.
+ * Confirmation always fetches fresh details, even for a match from the list. */
+export const listedPauses = (row: Row, candidates: ReturnType<typeof pauseCandidates>, now: number, covered: readonly string[]) => {
+  const origin = animeCatalogue(row.uri)
+  if (!origin || !row.summary.title || !siteLists(['ANIME', 'SERIES'])
+    || !row.type || !(ANILIST_KINDS.ANIME.formats as readonly string[]).includes(row.type)) return
+  let catalogueCount = false
+  for (const { tracker, entry, episodeCount } of row.answers) {
+    const total = entry?.episodeCount ?? episodeCount
+    if (!pauseTrackers.has(tracker.id) || (total != null && total !== row.episodeCount)) return
+    if ((tracker.id === 'anilist' || tracker.id === 'mal') && total != null) catalogueCount = true
+  }
+  const next = row.nextAiringEpisode
+  if (!next && !catalogueCount) return
+  if (next && (row.mediaStatus !== 'RELEASING' || !Number.isSafeInteger(next.episodeNumber) || next.episodeNumber < 1
+    || !Number.isFinite(Date.parse(next.airingAt)) || (row.episodeCount != null && next.episodeNumber > row.episodeCount))) return
+  const released = releasedByTrackers(row, new Date(now))
+  if (!released || (!next && released.count <= 0)) return
+  const targets = candidates.filter(({ guard }) =>
+    (guard.progress != null || finished(row.mediaStatus)) && (guard.progress ?? 0) < released.count)
+  if (!targets.length || covered.includes(origin)) return targets
+}
+
 const latestPoint = (media: Media, points: readonly KeptPosition[]) => {
+  if (!points.length) return
   const ids = new Set<string>()
   for (const episode of media.episodes) {
     for (const handle of episode.handles) if (handle.relation === 'SAME_AS') ids.add(handle.node.uri)
@@ -106,6 +164,8 @@ export const pausesFor = (row: Row, medium: Medium, media: Media, state: Snapsho
   if (!media.settled || !namesSameWork(row.uri, media.uri) || media.status === 'NOT_YET_RELEASED'
     || media.type === 'MOVIE' || media.type === 'NOVEL' || mediumOfCategories(media.categories) !== medium || !siteLists(media.categories)
     || (medium === 'VIDEO' && media.categories.some(category => category === 'MOVIE'))) return []
+  // A list can prefer the AniList ID while playback was saved under the MyAnimeList ID.
+  if (medium === 'VIDEO' && row.uri !== media.uri && recentlyPlayed(media.uri, state)) return []
   const last = latestPoint(media, state.points)
   if (last !== undefined && !inactive(last, state.now)) return []
   const total = medium === 'VIDEO' ? media.episodeCount : media.chapterCount
