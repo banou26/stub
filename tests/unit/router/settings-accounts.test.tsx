@@ -17,7 +17,7 @@ import { viewerIn } from '../sources/justwatch/viewer'
 
 // lucide-react is CommonJS and requires react under node; the tracking row draws its icons with it
 vi.mock('lucide-react', () => Object.fromEntries(
-  ['Check', 'ChevronDown', 'ChevronUp', 'ChevronsLeftRight', 'ChevronsRightLeft', 'Frown', 'GripVertical', 'LoaderCircle', 'Meh', 'Minus', 'Plus', 'Smile', 'Star']
+  ['Check', 'ChevronDown', 'ChevronUp', 'ChevronsLeftRight', 'ChevronsRightLeft', 'Eye', 'EyeOff', 'Frown', 'GripVertical', 'Search', 'X', 'LoaderCircle', 'Meh', 'Minus', 'Plus', 'Smile', 'Star']
     .map(name => [name, name === 'LoaderCircle' ? (props: Record<string, unknown>) => <svg data-icon="LoaderCircle" {...props}/> : () => null]),
 ))
 vi.mock('../../../src/plugins', () => ({ pluginStatuses: () => [], onPluginsChange: () => () => {}, addPlugins: async () => {}, installPlugin: async () => null, disablePlugin: async () => {} }))

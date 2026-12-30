@@ -31,7 +31,10 @@ vi.mock('../../../src/components/modal-backdrop', () => ({
     <div role="dialog"><button type="button" onClick={onClose}>Dismiss</button>{children}</div>,
 }))
 // lucide-react is CommonJS and requires react under node; no behaviour here
-vi.mock('lucide-react', () => ({ ChevronDown: () => null, ChevronUp: () => null, GripVertical: () => null }))
+vi.mock('lucide-react', () => Object.fromEntries(
+  ['ChevronDown', 'ChevronUp', 'Eye', 'EyeOff', 'GripVertical', 'Search', 'X']
+    .map(name => [name, () => null]),
+))
 vi.mock('../../../src/plugins', () => ({
   pluginStatuses: () => fake.statuses,
   onPluginsChange: (listener: () => void) => {
@@ -140,6 +143,33 @@ test('a card has a Source and an Icon switch side by side, named for its source,
   expect(labels('kitsu'), 'stub never draws an api only source').toEqual([['Source', 'Kitsu source']])
   expect(labels('one')).toEqual([['Source', 'One source'], ['Icon', 'One icon']])
   expect(labels('a'), 'nor an api only source a package registered').toEqual([['Source', 'Alpha source']])
+})
+
+test('search finds a source by name or host, keeps switches usable and never renumbers the ranked list', async () => {
+  const { host } = render([CONNECTED])
+  const search = host.querySelector<HTMLInputElement>('input[type="search"]')!
+  expect(search).toBeTruthy()
+  const find = (value: string) => act(() => {
+    search.value = value
+    search.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  const shown = () => [...host.querySelectorAll('[data-source]:not([hidden])')].map(item => item.getAttribute('data-source'))
+  const before = shown()
+  find('  CRUNCHYROLL.COM ')
+  expect(shown()).toEqual(['cr'])
+  expect(card(host, 'cr').querySelector('.grip, .order')).toBeNull()
+  await flip(switchOf(host, 'cr'), false)
+  find('TrAkt')
+  expect(shown()).toEqual(['trakt'])
+  find('@spec/one')
+  expect(shown()).toEqual(['one'])
+  find('not-a-source-here')
+  expect(shown()).toEqual([])
+  expect(host.textContent).toContain('No results found.')
+  find('')
+  expect(shown()).toEqual(before)
+  expect(isOn(switchOf(host, 'cr'))).toBe(false)
+  expect(card(host, 'cr').querySelector('.place')!.textContent).toBe('1')
 })
 
 test('a source turned off stays off in this browser, its card says so, the count follows, and Turn all on brings them back', async () => {

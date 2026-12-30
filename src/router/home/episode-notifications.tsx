@@ -171,7 +171,7 @@ export const EpisodeSettings = () => {
   const offer = useContext(EpisodeOffer)
   const intl = useIntl()
   return offer?.website ? (
-    <div className="row">
+    <div className="row" data-setting="notifications">
       <h3>{intl.formatMessage({ id: 'New episodes', defaultMessage: 'New episodes' })}</h3>
       <div className="actions"><Actions offer={offer}/></div>
     </div>

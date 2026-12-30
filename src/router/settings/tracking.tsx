@@ -12,23 +12,106 @@ import { allowedHosts, FRIEND_TRACKER_HOSTS } from '../../social/friend-access'
 import { ADULT, ADULT_WORD, kindsAsked, pickKey, POST_CATEGORIES, readDiscordParty, readSocialChoices, setDiscordParty, setNeverPosted, setPosted, watchDiscordParty, watchSocialChoices, type PostCategory } from '../../social/choices'
 import { useSetting } from '../../utils/use-setting'
 import { genreLabel, SITE_GENRES } from '../search/params'
-import { Switch, switchesStyle } from './playback'
+import { Switch } from './playback'
 
 const style = css`
-  .group { display: flex; flex-direction: column; gap: 1rem; }
-  .line { align-self: flex-start; padding: 0 1.6rem; font-size: 1.4rem; }
-  .posts { display: flex; flex-direction: column; gap: 1rem; margin-inline-start: 2.4rem; }
-  /* the picker's own label is the row's title, as a row's h3 reads */
-  .row .label { font-size: 1.6rem; font-weight: 600; color: #fff; }
-  /* a press that opens Social reads as the link it was */
-  button.link { border: none; border-radius: 0; background: none; color: #f47521; font-weight: inherit; line-height: inherit; text-align: start; }
-  button.link:hover { color: #ff8a3d; }
+  .group { min-width: 0; }
+  .line {
+    display: block;
+    margin: -.2rem var(--settings-pad) 1rem;
+    font-size: 1.3rem;
+  }
+  button.link {
+    border: 0;
+    padding: 0;
+    background: none;
+    color: var(--settings-accent);
+    font-size: 1.3rem;
+    text-align: start;
+  }
+  button.line.link { max-width: calc(100% - 2 * var(--settings-pad)); }
+  button.link:hover:not(:disabled) { color: #ffb88c; background: none; text-decoration: underline; }
+
+  .posts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .6rem;
+    padding: 0 var(--settings-pad) 1.3rem;
+  }
+  .posts .line { flex-basis: 100%; justify-content: start; margin: 0; }
+  .posts label.switch {
+    flex-direction: row-reverse;
+    gap: .6rem;
+    min-height: 3.2rem;
+    font-size: 1.25rem;
+    padding: .5rem 1rem;
+    border-radius: .7rem;
+    border: 1px solid #3a3a3e;
+    background: #222225;
+    color: #cacacf;
+  }
+  .posts label:has(:checked) {
+    border-color: #704631;
+    color: #ffc29d;
+    background: #36261e;
+  }
+  .posts label:hover { border-color: #858589; }
+  .posts label:has(:focus-visible) { outline: 2px solid var(--settings-accent); outline-offset: 2px; }
+  .posts input[role=switch] {
+    width: 1.4rem;
+    height: 1.4rem;
+    background: none;
+    border: 1px solid #8b8b91;
+    border-radius: .4rem;
+    transition: none;
+  }
+  .posts input[role=switch]:checked { background: var(--settings-accent); border-color: transparent; }
+  .posts input[role=switch]::before { display: none; }
+  .posts input[role=switch]:checked::after {
+    content: '';
+    position: absolute;
+    left: .4rem;
+    top: .1rem;
+    width: .45rem;
+    height: .85rem;
+    border: solid #251912;
+    border-width: 0 .18rem .18rem 0;
+    transform: rotate(45deg);
+  }
+
+  [data-setting='social-never'] {
+    display: flex;
+    flex-flow: row wrap;
+    align-items: center;
+    gap: .7rem 1rem;
+    padding-block: .9rem;
+  }
+  [data-setting='social-never'] > :has(> .control) { display: contents; }
+  .row .label { order: -1; margin-inline-end: auto; font: inherit; font-weight: 500; color: #f3f3f4; }
+  .row .control {
+    width: auto;
+    min-width: 3.4rem;
+    height: 3.4rem;
+    font-size: 1.35rem;
+    padding-inline: .9rem;
+  }
+  .row .control .chevron, .row .control .value.any { color: #cacacf; }
+  /* When removable tags show the selection, keep the summary available to assistive technology. */
+  .row .control .value:not(.any) { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+  .row .chip { border-radius: .6rem; font-size: 1.3rem; min-height: 3rem; }
+  @container settings (max-width: 44rem) {
+    .row:has(.chip) .label { flex-basis: 100%; }
+    .row .control { margin-inline-start: auto; }
+  }
+  @media (pointer: coarse) {
+    .posts label.switch, .row .control, .row .chip { min-height: 4rem; }
+  }
   .destination {
     display: grid;
     grid-template-columns: minmax(0, 1fr) fit-content(50%);
     align-items: center;
     gap: 1rem;
-    padding-inline: 1.6rem;
+    padding: 0 var(--settings-pad) .9rem calc(var(--settings-pad) + 1.6rem);
     overflow-wrap: anywhere;
     color: rgba(255, 255, 255, 0.74);
     font-size: 1.4rem;
@@ -95,9 +178,9 @@ export const TrackingSection = () => {
   useEffect(() => social.onAccess(setAccess), [])
 
   if (!access) return (
-    <div className="row" css={switchesStyle}>
+    <div className="rows"><div className="row">
       <p role="status">{intl.formatMessage({ id: 'Loading...', defaultMessage: 'Loading...' })}</p>
-    </div>
+    </div></div>
   )
 
   const press = (on: boolean) => {
@@ -161,7 +244,7 @@ export const TrackingSection = () => {
   const shown = ready?.activity ? ready.shownToFriends : undefined
 
   return (
-    <div css={[switchesStyle, style]}>
+    <div className="rows" css={style}>
       <div className="group" data-setting="social">
         <Switch on={on} set={press} disabled={pressed !== undefined}>
           {intl.formatMessage({ id: 'Post to FKN Social', defaultMessage: 'Post to FKN Social' })}
@@ -206,7 +289,7 @@ export const TrackingSection = () => {
         {liveOn && <DiscordConnection access={access}/>}
       </div>
       {liveOn && ready?.activity && (
-        <div data-setting="discord-party" css={css`margin-inline-start: 2.4rem;`}>
+        <div data-setting="discord-party" css={css`padding-inline-start: 1.6rem;`}>
           <Switch on={discordParty} set={setDiscordParty}>
             {intl.formatMessage({ id: 'Start watch parties and share invites in your live activity', defaultMessage: 'Start watch parties and share invites in your live activity' })}
           </Switch>
@@ -214,6 +297,11 @@ export const TrackingSection = () => {
       )}
       {on || liveOn ? (
         <div className="row" data-setting="social-never">
+          {picked.length ? (
+            <div css={chipsStyle}>
+              {picked.map(value => <FilterChip key={value} label={labelOf(value)} onRemove={() => setNeverPosted(picked.filter(other => other !== value))}/>)}
+            </div>
+          ) : undefined}
           <FilterSelect
             label={intl.formatMessage({ id: 'Never post titles tagged', defaultMessage: 'Never post titles tagged' })}
             options={options}
@@ -224,11 +312,6 @@ export const TrackingSection = () => {
             allowCustom
             empty={intl.formatMessage({ id: 'None#no genre or tag picked', defaultMessage: 'None', description: 'no genre or tag picked' })}
           />
-          {picked.length ? (
-            <div css={chipsStyle}>
-              {picked.map(value => <FilterChip key={value} label={labelOf(value)} onRemove={() => setNeverPosted(picked.filter(other => other !== value))}/>)}
-            </div>
-          ) : undefined}
         </div>
       ) : undefined}
       <div className="group" data-setting="friend-lists">

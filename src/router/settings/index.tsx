@@ -1,6 +1,7 @@
 import type { FknBackend } from '../../utils/fkn-backend'
 
 import { css } from '@emotion/react'
+import { CirclePlay, Languages, Layers, ListChecks, Palette } from 'lucide-react'
 import { useEffect, useState } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 import { useLocationProperty } from 'wouter/use-browser-location'
@@ -19,66 +20,110 @@ import { TrackingSection } from './tracking'
 import { sectionStyle } from './style'
 import { crunchyroll, prime, settingsSaved, sites, status } from './wiring'
 
+const icons = { sources: Layers, tracking: ListChecks, playback: CirclePlay, appearance: Palette, language: Languages }
+
 const style = css`
+  --settings-panel: #181819;
+  --settings-line: #303033;
+  --settings-muted: #aaaab0;
+  --settings-accent: #ff9554;
+  --settings-pad: 1.6rem;
   display: grid;
-  grid-template-columns: 17rem minmax(0, 1fr);
-  column-gap: 4rem;
-  max-width: 108rem;
-  margin: 0 auto;
-  padding: calc(var(--stub-header-height) + 3rem) 3rem 6rem;
-  color: rgba(255, 255, 255, 0.8);
+  grid-template-columns: 19rem minmax(0, 1fr);
+  gap: 4rem;
+  max-width: 110rem;
+  margin-inline: auto;
+  padding: calc(var(--stub-header-height) + 3rem) 2.8rem 5rem;
+  color: #ededee;
+  font-size: 1.4rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
 
-  & > h1 {
-    grid-column: 1 / -1;
-    font-size: 3rem;
-    font-weight: 700;
-    color: #fff;
-    margin-bottom: 2.4rem;
+  h1, #settings-section-title {
+    color: #fafafa;
+    font-size: 2.3rem;
+    font-weight: 650;
+    line-height: 1.3;
+    letter-spacing: -.025em;
+    margin-block-end: 1.8rem;
   }
 
-  .index {
+  .sidebar {
     position: sticky;
-    top: calc(var(--stub-header-height) + 2rem);
+    inset-block-start: calc(var(--stub-header-height) + 2rem);
     align-self: start;
-    display: flex;
-    flex-direction: column;
-    gap: 0.2rem;
+    min-width: 0;
   }
 
+  h1 { padding-inline-start: 1.2rem; }
+  .index { display: grid; gap: .3rem; }
   .index a {
-    padding: 0.8rem 1.2rem;
-    border-radius: 0.6rem;
-    font-size: 1.5rem;
-    color: rgba(255, 255, 255, 0.6);
-    transition: background 0.15s, color 0.15s;
+    display: flex;
+    align-items: center;
+    gap: 1.1rem;
+    min-height: 4rem;
+    padding: .7rem 1.2rem;
+    border-radius: .8rem;
+    font-weight: 500;
+    color: #b9b9bf;
+  }
+  .index svg { flex: none; }
+  .index a:hover { color: #fff; background: #ffffff0b; }
+  .index a[aria-current] { color: var(--settings-accent); background: #ff88421c; font-weight: 600; }
+
+  & :is(a, button, select, input, textarea):focus-visible {
+    outline: 2px solid var(--settings-accent);
+    outline-offset: 2px;
   }
 
-  .index a:hover { background: rgba(255, 255, 255, 0.06); color: #fff; }
-  .index a[aria-current='true'] { background: rgba(255, 255, 255, 0.1); color: #fff; }
-  .index a:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.8); outline-offset: 2px; }
+  @media (max-width: 960px) {
+    grid-template-columns: 16.5rem minmax(0, 1fr);
+    gap: 2.4rem;
+    padding-inline: 2rem;
+  }
 
   @media (max-width: 768px) {
+    --settings-pad: 1.3rem;
     grid-template-columns: minmax(0, 1fr);
-    padding: calc(var(--stub-header-height) + 2rem) 1.6rem 4rem;
-
-    & > h1 { margin-bottom: 1.4rem; }
-
+    gap: 1.6rem;
+    padding: calc(var(--stub-header-height) + 1.6rem) 1.6rem 3.2rem;
+    .sidebar { position: static; }
+    h1 { padding: 0; margin-block-end: .8rem; }
     .index {
-      position: static;
-      flex-direction: row;
+      display: flex;
       flex-wrap: wrap;
-      gap: 0.8rem;
-      margin-bottom: 2.4rem;
+      gap: 0 1.6rem;
+      border-block-end: 1px solid var(--settings-line);
     }
-
     .index a {
-      padding: 0.6rem 1.4rem;
-      border: 1px solid rgba(255, 255, 255, 0.18);
-      border-radius: 2rem;
-      font-size: 1.4rem;
+      min-height: 3.8rem;
+      padding: .6rem 0;
+      font-size: 1.3rem;
+      border-radius: 0;
+      border-block-end: 2px solid transparent;
+      margin-block-end: -1px;
+      gap: .6rem;
     }
-
-    .index a[aria-current='true'] { background: #fff; color: #000; border-color: #fff; }
+    .index a[aria-current] { border-color: currentColor; background: none; }
+    #settings-section-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  }
+  @media (max-width: 560px) {
+    .index { column-gap: 1.2rem; }
+    .index svg { display: none; }
+    .index a { font-size: 1.25rem; }
+  }
+  @media (max-width: 382px) {
+    .index { gap: .2rem .5rem; border: none; }
+    .index a {
+      flex: 1 0 30%;
+      justify-content: center;
+      text-align: center;
+      border: 0;
+      border-radius: .6rem;
+      background: #ffffff08;
+      margin-block-end: 0;
+    }
+    .index a[aria-current] { background: #ff88421c; }
   }
 `
 
@@ -93,6 +138,7 @@ const Settings = () => {
   const [backend, setBackend] = useState<FknBackend>()
   const id = sectionFromHash(useLocationProperty(currentHash))
   const current = SETTINGS_SECTIONS.find(section => section.id === id)!
+  const title = <h2 id="settings-section-title">{intl.formatMessage(current.title)}</h2>
 
   useEffect(() => {
     let cancelled = false
@@ -102,16 +148,33 @@ const Settings = () => {
 
   return (
     <div css={style}>
-      <h1>{intl.formatMessage({ id: 'Settings', defaultMessage: 'Settings' })}</h1>
-      <nav className="index" aria-label={intl.formatMessage({ id: 'Settings categories', defaultMessage: 'Settings categories' })}>
-        {SETTINGS_SECTIONS.map(section => (
-          <a key={section.id} href={`#${section.id}`} aria-current={current === section ? 'true' : undefined} onClick={scrollToTop}>{intl.formatMessage(section.title)}</a>
-        ))}
-      </nav>
+      <div className="sidebar">
+        <h1>{intl.formatMessage({ id: 'Settings', defaultMessage: 'Settings' })}</h1>
+        <nav className="index" aria-label={intl.formatMessage({ id: 'Settings categories', defaultMessage: 'Settings categories' })}>
+          {SETTINGS_SECTIONS.map(section => {
+            const Icon = icons[section.id]
+            return (
+              <a key={section.id} href={`#${section.id}`} aria-current={current === section ? 'true' : undefined} onClick={scrollToTop}>
+                <Icon size={18} strokeWidth={1.8} aria-hidden="true"/>
+                {intl.formatMessage(section.title)}
+              </a>
+            )
+          })}
+        </nav>
+      </div>
       <section css={sectionStyle} data-section={current.id} aria-labelledby="settings-section-title">
-        <h2 id="settings-section-title">{intl.formatMessage(current.title)}</h2>
-        {current.id === 'sources' ? <SourcesSection backend={backend} crunchyroll={crunchyroll} prime={prime} sites={sites} status={status}/>
-          : current.id === 'tracking' ? <div className="rows"><DiscoverySwitch/><EpisodeSettings/><ActivitySettings sites={sites}/><TrackingSection/></div>
+        {current.id !== 'sources' && title}
+        {current.id === 'sources' ? <SourcesSection backend={backend} crunchyroll={crunchyroll} prime={prime} sites={sites} status={status}>{title}</SourcesSection>
+          : current.id === 'tracking' ? (
+            <>
+              <div className="rows">
+                <DiscoverySwitch grouped/>
+                <EpisodeSettings/>
+                <ActivitySettings sites={sites}/>
+              </div>
+              <TrackingSection/>
+            </>
+          )
           : current.id === 'playback' ? <PlaybackSection/>
           : current.id === 'appearance' ? <Appearance/>
           : <LanguageSection saved={settingsSaved}/>}

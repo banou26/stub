@@ -14,6 +14,7 @@ import { PLUGIN_VALUES_KEY } from '../src/plugin-list'
 import { shortenPath, SHORT_PATH } from '../src/utils/share-link'
 import { CONFIGURED_SOURCE, PANEL_SOURCE, SPEC_CONFIGURED_KEY, SPEC_NO_TEMPORARY_KEY } from './fake-plugins'
 import { catalogues, english, englishIn, LANGUAGE_KEY, offerEveryLanguage, PSEUDO } from './languages'
+import { drawMontserrat } from './montserrat'
 import { NO_SOCIAL_ACCESS as NOTHING } from './social-access'
 import { expectNoSocialErrors } from './social-errors'
 import { websitePrompts } from './website-prompts'
@@ -260,11 +261,37 @@ test('every source stub ships with is on by default, and one turned off stays of
   expect(await page.evaluate(() => localStorage.getItem('stub.sources.disabled'))).toBeNull()
 })
 
+test('searching sources preserves an unsaved package form and keeps reorder actions out of partial lists', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await withSources(page, [CONFIGURED_SOURCE])
+  const address = page.locator(`[data-plugin="${CONFIGURED_SOURCE}"]`).getByLabel('Address')
+  await address.fill('https://example.org/')
+  const search = panel(page).getByRole('searchbox', { name: 'Search sources' })
+  await search.fill('crunchyroll.com')
+  const result = panel(page).locator('[data-source]:visible')
+  await expect(result).toHaveCount(1)
+  await expect(result.getByRole('heading')).toHaveText('Crunchyroll')
+  await expect(result.locator('.order, .grip')).toHaveCount(0)
+  await expect(address).toBeHidden()
+  const icon = result.getByRole('switch', { name: 'Crunchyroll icon' })
+  await icon.click()
+  await expect(icon).not.toBeChecked()
+  await expect(result.getByRole('switch', { name: 'Crunchyroll source' })).toBeChecked()
+  await search.fill('no such source')
+  await expect(panel(page).getByText('No results found.')).toBeVisible()
+  await panel(page).getByRole('button', { name: 'Clear search' }).click()
+  await expect(search).toBeFocused()
+  await expect(address).toHaveValue('https://example.org/')
+  await expect(page.locator('ol.play-order .grip').first()).toBeVisible()
+  await expect(page.getByRole('switch', { name: 'Crunchyroll icon' })).not.toBeChecked()
+})
+
 test('a keyboard reaches the categories and switches between them', async ({ page }) => {
   await page.goto(`${origin}/settings`)
   await categories(page).getByRole('link', { name: 'Sources' }).focus()
   await page.keyboard.press('Tab')
   await expect(categories(page).getByRole('link', { name: 'Tracking' })).toBeFocused()
+  await expect(categories(page).getByRole('link', { name: 'Tracking' })).toHaveCSS('outline-style', 'solid')
   await page.keyboard.press('Enter')
   await expect(panel(page)).toHaveAttribute('data-section', 'tracking')
   await expect(categories(page).getByRole('link', { name: 'Tracking' })).toHaveAttribute('aria-current', 'true')
@@ -321,10 +348,24 @@ test('on a phone the categories are a row above the panel, the page stays at the
   expect(nav!.y + nav!.height).toBeLessThanOrEqual((await panel(page).boundingBox())!.y)
   for (const link of await categories(page).getByRole('link').all()) await expect(link).toBeInViewport()
   expect(await scrollY(page), 'a load on a category does not scroll to it').toBe(0)
-  for (const title of ['Playback', 'Appearance', 'Sources']) {
+  for (const title of [...CATEGORIES.slice(1), 'Sources']) {
     await picks(page, title)
     expect(await overflowX(page), title).toBeLessThanOrEqual(0)
   }
+})
+
+test('on a wide screen each Playback selector sits beside its label', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(`${origin}/settings#playback`)
+  const fields = panel(page).getByRole('combobox')
+  await expect(fields).toHaveCount(3)
+  const misplaced = await fields.evaluateAll(fields => fields.flatMap(field => {
+    const label = document.getElementById(field.getAttribute('aria-labelledby')!)!
+    const box = field.getBoundingClientRect()
+    const heading = label.getBoundingClientRect()
+    return heading.right <= box.left && heading.bottom > box.top && box.bottom > heading.top ? [] : [label.textContent]
+  }))
+  expect(misplaced).toEqual([])
 })
 
 test('Playback has four switches, autoplay and blur episode ratings on by default, open episodes in a new tab off by default, and changes stay across a reload', async ({ page }) => {
@@ -1433,7 +1474,7 @@ const popups = (page: Page) => page.evaluate(() => (window as unknown as { specP
 /** Each switch under Post to FKN Social, by its label, and whether it is on. */
 const postSwitches = (page: Page) => posts(page).getByRole('switch').evaluateAll(inputs => inputs.map(input => [input.closest('label')!.textContent, (input as HTMLInputElement).checked]))
 
-/** The two sharing groups, the indented post categories, and their shared tag picker. */
+/** The two sharing groups, the post categories, and their shared tag picker. */
 const socialRows = (page: Page) => panel(page).evaluate(block => {
   const edges = (element: Element) => {
     const { left, right, top, bottom } = element.getBoundingClientRect()
@@ -1446,6 +1487,25 @@ const socialRows = (page: Page) => panel(page).evaluate(block => {
     tags: edges(block.querySelector('[data-setting="social-never"]')!),
   }
 })
+
+const expectCompactPosts = async (page: Page, width: number, dir: 'ltr' | 'rtl' = 'ltr') => {
+  const { master, rows, live, tags } = await socialRows(page)
+  expect(rows).toHaveLength(POST_CATEGORIES.length)
+  const lines = new Set(rows.map(row => Math.round(row.top)))
+  expect(lines.size, 'one line on desktop and room for two per line on phones').toBeLessThanOrEqual(width === 1440 ? 1 : Math.ceil(rows.length / 2))
+  for (const [at, row] of rows.entries()) {
+    expect(Math.min(row.right - row.left, row.bottom - row.top), 'WCAG minimum target size').toBeGreaterThanOrEqual(24)
+    expect(row.top).toBeGreaterThanOrEqual(master.bottom)
+    const previous = rows[at - 1]
+    if (previous && row.top < previous.bottom) {
+      expect(dir === 'rtl' ? row.right <= previous.left : row.left >= previous.right, 'categories follow reading order').toBe(true)
+    }
+  }
+  expect(live.top).toBeGreaterThanOrEqual(rows.at(-1)!.bottom)
+  expect(tags.top).toBeGreaterThanOrEqual(live.bottom)
+  expect(tags.left).toBeCloseTo(master.left, 0)
+  expect(tags.right).toBeCloseTo(master.right, 0)
+}
 
 /** The contrast of each element's text on the backgrounds drawn under it, as WCAG counts it. */
 const contrasts = (page: Page, selector: string) => page.locator(selector).evaluateAll(elements => elements.map(element => {
@@ -1467,7 +1527,8 @@ const contrasts = (page: Page, selector: string) => page.locator(selector).evalu
 }))
 
 for (const [width, height] of [[1440, 900], [390, 844]] as const) {
-  test(`at ${width} px Post to FKN Social holds five indented switches and the shared tags follow live activity`, async ({ page }) => {
+  test(`at ${width} px Post to FKN Social holds five compact switches and the shared tags follow live activity`, async ({ page }) => {
+    await drawMontserrat(page)
     await page.setViewportSize({ width, height })
     await tracking(page)
     for (const text of ['label.switch', '.label', '.control .value']) {
@@ -1478,16 +1539,7 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     await expect(neverRow(page).locator('.label')).toHaveText('Never post titles tagged')
     await expect(picker(page)).toHaveText('None')
     await expect(chips(page)).toHaveCount(0)
-    const { master, rows, live, tags } = await socialRows(page)
-    expect(rows, 'five category switches').toHaveLength(5)
-    for (const [at, row] of rows.entries()) {
-      expect(row.left - master.left, `row ${at}: indented`).toBeCloseTo(24, 0)
-      expect(row.right, `row ${at}: to Post to FKN Social's right edge`).toBeCloseTo(master.right, 0)
-      expect(row.top - (rows[at - 1] ?? master).bottom, `row ${at}: under the one before`).toBeCloseTo(10, 0)
-    }
-    expect(tags.left).toBeCloseTo(master.left, 0)
-    expect(tags.right).toBeCloseTo(master.right, 0)
-    expect(tags.top - live.bottom, 'below live activity').toBeCloseTo(10, 0)
+    await expectCompactPosts(page, width)
     expect(await overflowX(page)).toBeLessThanOrEqual(0)
     expect(await pastEdges(page, '[data-setting^="social"]', '[data-section]')).toEqual([])
   })
@@ -1591,7 +1643,7 @@ test('the picker reads None, 18+ and a typed tag picked are chips, the picks are
   expect((await readLocal(page))[NEVER_KEY]).toBeUndefined()
 })
 
-test('Tab goes through post categories, live activity, the shared picker and each chip, every one drawing a ring', async ({ page }) => {
+test('Tab follows the visible categories, activity, tags and picker, every one drawing a ring', async ({ page }) => {
   await tracking(page, ALLOWED, { [NEVER_KEY]: '["Gore","Nudity"]' })
   await postToSocial(page).focus()
   const reached: string[] = []
@@ -1605,7 +1657,7 @@ test('Tab goes through post categories, live activity, the shared picker and eac
       return outlineStyle !== 'none' && parseFloat(outlineWidth) > 0 ? name! : `${name} with no ring`
     }))
   }
-  expect(reached).toEqual([...POST_CATEGORIES, 'Share live activity', 'Never post titles tagged', 'Remove Gore', 'Remove Nudity', 'Show friends’ activity on titles'])
+  expect(reached).toEqual([...POST_CATEGORIES, 'Share live activity', 'Remove Gore', 'Remove Nudity', 'Never post titles tagged', 'Show friends’ activity on titles'])
 })
 
 test('reading friends’ activity requests profile links alone and can be turned off on a phone', async ({ page }) => {
@@ -1642,7 +1694,7 @@ test('with motion reduced, the picker turns its arrow and its border at once', a
 })
 
 for (const [language, dir] of [['ar', 'rtl'], ['de', 'ltr']] as const) {
-  test(`${language}: localized post categories are indented and shared tags span the panel at 1440 and 390 px`, async ({ page }) => {
+  test(`${language}: compact post categories follow reading order and shared tags span the panel at 1440 and 390 px`, async ({ page }) => {
     const words = catalogues()[language]!
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 900 })
@@ -1651,13 +1703,7 @@ for (const [language, dir] of [['ar', 'rtl'], ['de', 'ltr']] as const) {
       expect((await postSwitches(page)).map(([name]) => name)).toEqual(['Anime#category', 'Series#category', 'Movies#category', 'Manga#category', 'Webtoons#category'].map(id => words[id]))
       await expect(neverRow(page).locator('.label')).toHaveText(words['Never post titles tagged']!)
       await expect(chips(page)).toHaveText([words['18+#a title for adults only']!, 'Gore'])
-      const { master, rows, tags } = await socialRows(page)
-      expect(tags.left).toBeCloseTo(master.left, 0)
-      expect(tags.right).toBeCloseTo(master.right, 0)
-      for (const [at, row] of rows.entries()) {
-        expect(dir === 'rtl' ? master.right - row.right : row.left - master.left, `${width} px, row ${at}: indented from the start`).toBeCloseTo(24, 0)
-        expect(dir === 'rtl' ? row.left : row.right, `${width} px, row ${at}: to the end of Post to FKN Social`).toBeCloseTo(dir === 'rtl' ? master.left : master.right, 0)
-      }
+      await expectCompactPosts(page, width, dir)
       await neverRow(page).getByRole('button', { name: /Gore/ }).click()
       await expect(chips(page)).toHaveCount(1)
       await expect(picker(page)).toHaveText(words['18+#a title for adults only']!)

@@ -1,4 +1,4 @@
-import type { RefObject } from 'preact'
+import type { ComponentChildren, RefObject } from 'preact'
 
 import { useId, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { useIntl } from 'react-intl'
@@ -16,8 +16,9 @@ import { useIntl } from 'react-intl'
  *
  * `onConfirm` may reject: the caller shows what went wrong, and the question closes either way.
  */
-export const ConfirmAction = ({ label, name = label, confirmLabel, busyLabel, question, onConfirm, home }: {
+export const ConfirmAction = ({ label, icon, name = label, confirmLabel, busyLabel, question, onConfirm, home }: {
   label: string
+  icon?: ComponentChildren
   name?: string
   confirmLabel: string
   busyLabel: string
@@ -56,7 +57,7 @@ export const ConfirmAction = ({ label, name = label, confirmLabel, busyLabel, qu
   if (!asking) {
     return (
       <button ref={trigger} type="button" className="secondary" aria-label={name === label ? undefined : name} onClick={() => setAsking(true)}>
-        {label}
+        {icon}{label}
       </button>
     )
   }

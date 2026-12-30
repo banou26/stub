@@ -1,5 +1,6 @@
 import { css } from '@emotion/react'
 import { packages } from '@fkn/lib'
+import { Check, Package, PanelsTopLeft } from 'lucide-react'
 import { useEffect, useState } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 
@@ -13,14 +14,54 @@ const appName = 'Stub'
 const packageName = (pin: Choice) => pin !== PAPER && pin.version ? `${pin.name} ${pin.version}` : pin.name
 
 const style = css`
-  li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap;
-    padding-block: 1.4rem; font-size: 1.6rem; border-bottom: 1px solid #ffffff20; }
-  bdi { overflow-wrap: anywhere; }
-  form { margin-block: 1.2rem; }
-  input { padding: .8rem 1rem; min-width: 0; flex: 1 1 21rem; border-radius: .5rem;
-    background: #0003; border: 1px solid #ffffff40; color: white; font: inherit; font-size: 1.5rem; }
-  input:focus-visible, button:focus-visible { outline: 2px solid white; outline-offset: 3px; }
+  .part {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: .8rem;
+    align-items: center;
+    margin-block-end: .8rem;
+  }
+  li {
+    display: flex;
+    align-items: center;
+    gap: 1.2rem;
+    padding: 1.2rem var(--settings-pad);
+  }
+  li > bdi, li > strong { min-width: 0; margin-inline-end: auto; font-weight: 550; }
+  .sample {
+    flex: none;
+    width: 6.6rem;
+    height: 4.6rem;
+    border-radius: .6rem;
+    box-shadow: 0 0 0 1px #ffffff24;
+  }
+  .current { display: inline-flex; align-items: center; gap: .5rem; font-size: 1.3rem; color: var(--settings-accent); }
+  li .actions { justify-content: flex-end; }
+  form.actions { padding: 1.2rem var(--settings-pad); flex-direction: row; }
+  form input { flex: 1 1 17rem; }
+  form button { min-height: 3.5rem; }
+  [role=alert] { margin-block-start: .8rem; }
+  @container settings (max-width: 38rem) {
+    li { gap: .9rem; flex-wrap: wrap; }
+    li > bdi { flex: 1 1 8rem; }
+    .sample { width: 5.2rem; height: 3.6rem; }
+    li .actions { margin-inline-start: auto; }
+  }
 `
+
+const Sample = ({ paper = false }: { paper?: boolean }) => (
+  <svg viewBox="0 0 66 46" className="sample" aria-hidden="true">
+    <rect width="66" height="46" fill={paper ? '#f4f1e7' : '#101011'}/>
+    <rect x="5" y="5" width="11" height="3" rx="1" fill={paper ? '#bc4527' : '#ff733d'}/>
+    <path d="M42 6.5h7m3 0h9" stroke={paper ? '#8b897e' : '#85858b'} strokeWidth="2" strokeLinecap="round"/>
+    <rect x="5" y="12" width="56" height="14" rx="2" fill={paper ? '#34362b' : '#3d4049'}/>
+    <path d="M9 18h17m-17 4h9" stroke={paper ? '#eae5d5' : '#c2c5ca'} strokeWidth="1.6" strokeLinecap="round"/>
+    {[5, 20, 35, 50].map(x => (
+      <rect key={x} x={x} y="30" width="11" height="12" rx="1.5" fill={paper ? '#b7aa92' : '#595964'}/>
+    ))}
+  </svg>
+)
 
 export function Appearance() {
   const intl = useIntl()
@@ -86,29 +127,37 @@ export function Appearance() {
   if (current && current !== PAPER && current.uri !== chosen?.uri) pins.push(current)
   if (chosen) pins.push(chosen)
   return (
-    <div className="rows" css={style}>
-      <h3>{intl.formatMessage({ id: 'Interface', defaultMessage: 'Interface' })}</h3>
-      <ul>
-        <li><strong>{appName}</strong>
+    <div css={style}>
+      <div className="part">
+        <h3>{intl.formatMessage({ id: 'Interface', defaultMessage: 'Interface' })}</h3>
+        <button type="button" className="secondary" disabled={busy} onClick={() => void pick()}>
+          <PanelsTopLeft size={16} aria-hidden="true"/>{picker}
+        </button>
+      </div>
+      <ul className="rows">
+        <li>
+          <Sample/>
+          <strong>{appName}</strong>
           {current ? <button className="secondary" onClick={() => {
             try { setChoice(device); setDevice('') } catch { setFailed(true) }
-          }}>{intl.formatMessage({ id: 'Use Stub', defaultMessage: 'Use Stub' })}</button> : <span>{preferred}</span>}
+          }}>{intl.formatMessage({ id: 'Use Stub', defaultMessage: 'Use Stub' })}</button>
+            : <span className="current"><Check size={16} aria-hidden="true"/>{preferred}</span>}
         </li>
         {pins.map(pin => (
           <li key={pin.uri}>
+            {pin === PAPER ? <Sample paper/> : <Package size={24} aria-hidden="true"/>}
             <bdi>{packageName(pin)}</bdi>
             <div className="actions">
-              {current && samePin(current, pin) && <span>{preferred}</span>}
+              {current && samePin(current, pin) && <span className="current"><Check size={16} aria-hidden="true"/>{preferred}</span>}
               <button data-preview-paper={pin === PAPER || undefined} onClick={() => preview(pin)}>{view}</button>
             </div>
           </li>
         ))}
       </ul>
-      <form className="actions" onSubmit={event => {
+      <form className="actions rows" onSubmit={event => {
         event.preventDefault()
         if (address.trim() && !busy) void pick(address.trim())
       }}>
-        <button type="button" className="secondary" disabled={busy} onClick={() => void pick()}>{picker}</button>
         <input type="text" aria-label={label} placeholder={label} dir="ltr" maxLength={1024} value={address} onInput={event => setAddress(event.currentTarget.value)}/>
         <button type="submit" disabled={busy || !address.trim()}>{intl.formatMessage({ id: 'Install', defaultMessage: 'Install' })}</button>
       </form>

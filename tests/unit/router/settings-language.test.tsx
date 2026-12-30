@@ -45,7 +45,8 @@ const render = () => {
 
 test('Automatic names the browser\'s language, then every language offered, each in its own name and lang', () => {
   const { host, select, options } = render()
-  expect(document.getElementById(select.getAttribute('aria-labelledby')!)?.textContent).toBe('Language')
+  const labels = select.getAttribute('aria-labelledby')!.split(' ')
+  expect(labels.map(id => document.getElementById(id)?.textContent)).toEqual(['Interface', 'Language'])
   expect(options()).toEqual([
     { value: '', text: 'Automatic (Français)', lang: null },
     { value: 'cs', text: 'Čeština', lang: 'cs' },

@@ -31,9 +31,12 @@ vi.mock('@fkn/lib/packages', () => ({
   connect: async () => { throw Object.assign(new Error('not installed'), { code: 'not-installed' }) },
   install: async () => null,
 }))
-// lucide-react is CommonJS and requires react under node; no behaviour here
-vi.mock('lucide-react', () => ({ ChevronDown: () => null, ChevronUp: () => null, GripVertical: () => null }))
 
+// lucide-react is CommonJS and requires react under node; no behaviour here
+vi.mock('lucide-react', () => Object.fromEntries(
+  ['Check', 'ChevronDown', 'ChevronUp', 'CirclePlay', 'Download', 'Eye', 'EyeOff', 'GripVertical', 'Languages', 'Layers', 'ListChecks', 'LoaderCircle', 'Package', 'Palette', 'PanelsTopLeft', 'Search', 'Trash2', 'Upload', 'X']
+    .map(name => [name, () => null]),
+))
 const { default: Settings } = await import('../../../src/router/settings')
 
 const at = { hash: '' }
@@ -148,7 +151,9 @@ test('#language shows Language and its one select, labelled by the heading', asy
   const host = await open('#language')
   expect(shown(host)).toEqual({ panels: ['language'], heading: 'Language', current: ['Language'], accountRows: 0 })
   const selects = [...host.querySelectorAll('[data-section] select')]
-  expect(selects.map(select => document.getElementById(select.getAttribute('aria-labelledby')!)?.textContent)).toEqual(['Language'])
+  expect(selects).toHaveLength(1)
+  const labels = selects[0]!.getAttribute('aria-labelledby')!.split(' ')
+  expect(labels.map(id => document.getElementById(id)?.textContent)).toEqual(['Interface', 'Language'])
   expect(host.querySelector('[data-section] p'), 'labels only').toBeNull()
 })
 

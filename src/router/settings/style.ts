@@ -1,65 +1,48 @@
 import { css } from '@emotion/react'
 
-/** The look every settings category shares: its rows, their buttons and the inline confirmation. */
+/** Related settings share one surface. Each row owns its controls and can wrap independently. */
 export const sectionStyle = css`
   min-width: 0;
-
-  & > h2 {
-    font-size: 2.2rem;
-    font-weight: 700;
-    color: #fff;
-    margin-bottom: 1.6rem;
-  }
+  container: settings / inline-size;
 
   h3 {
-    font-size: 1.6rem;
-    font-weight: 600;
-    color: #fff;
+    font-size: inherit;
+    font-weight: 550;
+    color: #f3f3f4;
   }
 
   .rows {
     display: flex;
     flex-direction: column;
-    gap: 1rem;
+    min-width: 0;
+    border: 1px solid var(--settings-line);
+    border-radius: 1.2rem;
+    background: var(--settings-panel);
   }
 
+  .rows + .rows { margin-block-start: 1.6rem; }
+  .rows > * + * { border-block-start: 1px solid var(--settings-line); }
   .row {
     display: flex;
     flex-direction: column;
-    gap: 0.8rem;
-    padding: 1.4rem 1.6rem;
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 0.8rem;
-    background: rgba(255, 255, 255, 0.02);
+    gap: .6rem;
+    padding: 1.1rem var(--settings-pad);
     min-width: 0;
   }
 
-  .row .head {
-    display: flex;
+  .row:has(> select), .row[data-setting='notifications'] {
+    flex-direction: row;
     flex-wrap: wrap;
-    align-items: baseline;
-    gap: 0.4rem 1.2rem;
+    align-items: center;
+    justify-content: space-between;
+    gap: .6rem 1.4rem;
+    padding-block: .9rem;
   }
 
-  .row .state {
-    font-size: 1.3rem;
-    color: rgba(255, 255, 255, 0.55);
-  }
-
-  .row .state.on { color: #4ade80; }
-
-  .row p {
-    font-size: 1.4rem;
-    line-height: 1.55;
-    color: rgba(255, 255, 255, 0.7);
-    overflow-wrap: anywhere;
-    max-width: 72ch;
-    text-wrap: pretty;
-  }
-
-  .row .note { color: rgba(255, 255, 255, 0.85); }
-
-  /* out of the layout while empty, and still in the accessibility tree, unlike display: none */
+  .row .head { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; }
+  .row p { font-size: 1.3rem; color: var(--settings-muted); text-wrap: pretty; }
+  .note { font-size: 1.3rem; color: #dddde2; }
+  /* Keep empty live regions in the accessibility tree. */
   .note:empty {
     position: absolute;
     width: 1px;
@@ -67,75 +50,107 @@ export const sectionStyle = css`
     overflow: hidden;
     clip-path: inset(50%);
   }
-  .note.error { color: #f87171; }
+  .note.error, [role=alert] { color: #ffa29b; }
 
   .actions {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.8rem;
+    gap: .7rem;
   }
 
-  a.link {
-    color: #f47521;
-    font-size: 1.4rem;
-  }
-
-  a.link:hover { color: #ff8a3d; }
+  a.link { color: var(--settings-accent); font-size: 1.3rem; }
+  a.link:hover { color: #ffb88c; }
 
   button {
-    padding: 0.7rem 1.4rem;
-    border-radius: 0.6rem;
-    border: none;
-    cursor: pointer;
-    background: #fff;
-    color: #000;
-    font-family: inherit;
-    font-size: 1.4rem;
-    font-weight: 600;
-  }
-
-  button.secondary {
-    background: none;
-    border: 1px solid rgba(255, 255, 255, 0.25);
-    color: inherit;
-    font-weight: 500;
-  }
-
-  button.secondary:hover:not(:disabled) { border-color: rgba(255, 255, 255, 0.4); color: #fff; }
-
-  button.danger {
-    background: #f87171;
-    color: #000;
-  }
-
-  button:disabled {
-    opacity: 0.6;
-    cursor: default;
-  }
-
-  select {
-    align-self: flex-start;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .65rem;
     max-width: 100%;
-    height: 3.6rem;
-    padding: 0 0.8rem;
-    border-radius: 0.6rem;
-    border: 1px solid rgba(255, 255, 255, 0.25);
-    background: rgb(30, 30, 30);
-    color: #fff;
+    min-height: 3.2rem;
+    padding: .55rem 1.1rem;
+    border: 1px solid #464648;
+    border-radius: .7rem;
+    cursor: pointer;
+    color: #f4f4f5;
+    background: #303033;
     font: inherit;
-    font-size: 1.4rem;
+    font-size: 1.3rem;
+    font-weight: 550;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
   }
+
+  button svg { flex-shrink: 0; }
+  button.secondary { background: #ffffff05; border-color: #414145; color: #e4e4e7; }
+  button:hover:not(:disabled, [aria-disabled='true']) { background: #3c3c40; border-color: #59595e; color: #fff; }
+  button.danger { background: #f87171; color: #171111; border-color: transparent; }
+  button.danger:hover:not(:disabled) { background: #ff9393; color: #171111; }
+  button:disabled { opacity: .55; cursor: default; }
+
+  select, input[type=text] {
+    min-width: 0;
+    max-width: 100%;
+    border: 1px solid #414145;
+    border-radius: .7rem;
+    background-color: #242426;
+    color: #f2f2f4;
+    font: inherit;
+    font-size: 1.35rem;
+    height: 3.5rem;
+    padding-inline: 1rem;
+  }
+
+  select { width: min(24rem, 100%); cursor: pointer; text-overflow: ellipsis; }
+  select:hover, input[type=text]:hover { border-color: #616166; }
+  input[type=text]::placeholder { color: var(--settings-muted); }
+  input[role=switch] { background-color: #55555a; }
+  input[role=switch]:checked { background-color: #ea692f; }
+  input[role=switch]:disabled { cursor: default; opacity: .55; }
+
+  label.switch {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.6rem;
+    min-height: 4.8rem;
+    padding: 1rem var(--settings-pad);
+    color: #f3f3f4;
+    font-size: 1.4rem;
+    font-weight: 500;
+    cursor: pointer;
+    text-wrap: pretty;
+  }
+  label.switch:has(input:disabled) { cursor: default; color: var(--settings-muted); }
+  label.switch:hover { color: #fff; }
 
   .confirm {
+    flex: 1 0 100%;
+    min-width: 0;
     display: flex;
-    flex-direction: column;
-    gap: 0.8rem;
-    padding: 1.2rem 1.4rem;
-    border-radius: 0.6rem;
-    border: 1px solid rgba(248, 113, 113, 0.4);
-    background: rgba(248, 113, 113, 0.06);
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: .8rem 1.4rem;
+    padding: 1rem 1.2rem;
+    border-radius: .8rem;
+    border: 1px solid #f8717150;
+    background: #f871710d;
+  }
+  .confirm p { color: #f6eeee; font-size: 1.35rem; }
+
+  @container settings (max-width: 44rem) {
+    .row:has(> select) { display: grid; grid-template-columns: minmax(0, 1fr) 57%; }
+    .row:has(> select):where([data-setting='country'], [data-setting='language']) { grid-template-columns: 30% minmax(0, 1fr); }
+    .row:has(> select) select { width: 100%; }
+  }
+  @container settings (max-width: 32rem) {
+    .row:has(> select) { grid-template-columns: minmax(0, 1fr); }
   }
 
-  .confirm p { color: rgba(255, 255, 255, 0.9); }
+  @media (pointer: coarse) {
+    button { min-height: 4rem; }
+    select, input[type=text] { height: 4rem; }
+  }
 `

@@ -1,6 +1,7 @@
 import type { AccountsProps } from './accounts'
 
 import { css } from '@emotion/react'
+import { Download, Upload, Trash2 } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 
@@ -14,19 +15,50 @@ import { useSetting } from '../../utils/use-setting'
 import { ConfirmAction } from './confirm'
 import { ListExport } from './list-export'
 import { PauseReview } from './pause-review'
-import { Switch, switchesStyle } from './playback'
+import { Switch } from './playback'
 
 const layout = css`
-  margin-block-end: 1rem;
   .automatic {
-    padding: 1.4rem 1.6rem;
-    background: rgba(255,255,255,.02);
-    border: 1px solid rgba(255,255,255,.1);
-    border-radius: .8rem;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: .7rem 1.6rem;
+    padding: 1.1rem var(--settings-pad);
   }
-  .automatic label.switch { padding: 0; border: 0; background: none; margin-block-end: 1.2rem; }
-  .automatic button { min-height: 4rem; }
-  .switch small { display: block; margin-block-start: .3rem; font-size: 1.2rem; font-weight: normal; opacity: .8; }
+  .automatic label.switch {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    display: grid;
+    grid-template-columns: subgrid;
+    padding: 0;
+    min-height: 3.4rem;
+  }
+  .automatic input { grid-column: -2; }
+  .automatic > button { grid-column: 2; grid-row: 1; }
+  .automatic small { display: block; margin-top: .2rem; font-size: 1.2rem; font-weight: 400; color: var(--settings-muted); }
+  [data-pause-review] { grid-column: 1 / -1; padding-top: .6rem; }
+  .history-actions {
+    gap: .2rem 1rem;
+    padding: .6rem var(--settings-pad);
+    border-block-start: 1px solid var(--settings-line);
+  }
+  .history-actions > button.secondary {
+    background: none;
+    border: none;
+    padding-inline: .6rem;
+    font-weight: 500;
+  }
+  .history-actions > button:first-child { margin-inline-start: -.6rem; }
+  .history-actions > button:last-child { margin-inline: auto -.6rem; color: #ff9c91; }
+  .history-actions > button.secondary:hover:not(:disabled) { background: #ffffff0e; }
+  & > .note { padding: .5rem var(--settings-pad) 1rem; }
+  @container settings (max-width: 50rem) {
+    .automatic { grid-template-columns: minmax(0, 1fr) auto; }
+    .automatic > button { grid-column: 1 / -1; grid-row: auto; justify-self: start; }
+    .history-actions { gap: 0 .6rem; padding-inline: calc(var(--settings-pad) - .6rem); }
+    .history-actions > button:first-child, .history-actions > button:last-child { margin-inline: 0; }
+    .history-actions > .confirm { margin-inline: .6rem; flex-basis: calc(100% - 1.2rem); }
+  }
 `
 
 type Action = 'clear' | 'import' | 'enable' | 'disable'
@@ -135,7 +167,7 @@ export const ActivitySettings = ({ sites }: Pick<AccountsProps, 'sites'>) => {
   }
 
   return (
-    <div css={[switchesStyle, layout]} data-setting="tracking-activity">
+    <div css={layout} data-setting="tracking-activity">
       <div className="automatic">
         <Switch on={automatic} set={on => { setReview(false); void run(on ? 'enable' : 'disable') }} disabled={!!busy || exporting}>
           <span>{intl.formatMessage({ id: 'Pause inactive titles after one month', defaultMessage: 'Pause inactive titles after one month' })}
@@ -149,14 +181,15 @@ export const ActivitySettings = ({ sites }: Pick<AccountsProps, 'sites'>) => {
           </button>}
       </div>
       {exporting ? <ListExport sites={sites} label={exportLabel} close={() => { returnFocus.current = 'export'; setExporting(false) }}/>
-        : <div className="actions">
+        : <div className="actions history-actions">
           <button type="button" className="secondary" ref={exportButton} disabled={!!busy || review}
-            onClick={() => { setStatus(''); setExporting(true) }}>{exportLabel}</button>
+            onClick={() => { setStatus(''); setExporting(true) }}><Download size={15} aria-hidden="true"/>{exportLabel}</button>
           {canImport && <button type="button" disabled={!!busy} className="secondary" onClick={() => void run('import')}>
+            <Upload size={15} aria-hidden="true"/>
             {intl.formatMessage({ id: 'Import AniList history', defaultMessage: 'Import AniList history' })}
           </button>}
-          {busy && busy !== 'clear' ? <button type="button" className="secondary" disabled>{clear}</button>
-            : <ConfirmAction key={version} label={clear} confirmLabel={clear} busyLabel={saving}
+          {busy && busy !== 'clear' ? <button type="button" className="secondary" disabled><Trash2 size={15} aria-hidden="true"/>{clear}</button>
+            : <ConfirmAction key={version} icon={<Trash2 size={15} aria-hidden="true"/>} label={clear} confirmLabel={clear} busyLabel={saving}
               question={intl.formatMessage({ id: 'Clear Stub’s watch and reading history? Your lists stay unchanged.', defaultMessage: 'Clear Stub’s watch and reading history? Your lists stay unchanged.' })}
               onConfirm={() => run('clear')}/>}
         </div>}

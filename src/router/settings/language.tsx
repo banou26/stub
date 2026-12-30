@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'preact/hooks'
+import { useId, useMemo, useState } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 
 import { automaticLanguage, OFFERED, pickLanguage, readPickedLanguage } from '../../i18n'
@@ -18,6 +18,8 @@ export const languageName = (tag: string, locale = tag) => {
  */
 export const LanguageSection = ({ saved, reload = () => location.reload() }: { saved: () => Promise<unknown>, reload?: () => void }) => {
   const intl = useIntl()
+  const label = useId()
+  const field = useId()
   const [picking, setPicking] = useState(false)
   const byName = useMemo(() => {
     const { compare } = new Intl.Collator(intl.locale)
@@ -25,19 +27,25 @@ export const LanguageSection = ({ saved, reload = () => location.reload() }: { s
   }, [intl])
   const automatic = automaticLanguage()
   return (
-    <div className="row" data-setting="language">
-      <select
-        aria-labelledby="settings-section-title"
-        value={readPickedLanguage() ?? ''}
-        disabled={picking}
-        onChange={event => {
-          setPicking(true)
-          void pickLanguage(event.currentTarget.value || undefined, { saved, reload })
-        }}
-      >
-        <option value="">{intl.formatMessage({ id: 'Automatic ({language})', defaultMessage: 'Automatic ({language})' }, { language: languageName(automatic) })}</option>
-        {byName.map(({ tag, name }) => <option key={tag} value={tag} lang={tag}>{name}</option>)}
-      </select>
+    <div className="rows">
+      <div className="row" data-setting="language">
+        <div className="head">
+          <h3><label id={label} for={field}>{intl.formatMessage({ id: 'Interface', defaultMessage: 'Interface' })}</label></h3>
+        </div>
+        <select
+          id={field}
+          aria-labelledby={`${label} settings-section-title`}
+          value={readPickedLanguage() ?? ''}
+          disabled={picking}
+          onChange={event => {
+            setPicking(true)
+            void pickLanguage(event.currentTarget.value || undefined, { saved, reload })
+          }}
+        >
+          <option value="">{intl.formatMessage({ id: 'Automatic ({language})', defaultMessage: 'Automatic ({language})' }, { language: languageName(automatic) })}</option>
+          {byName.map(({ tag, name }) => <option key={tag} value={tag} lang={tag}>{name}</option>)}
+        </select>
+      </div>
     </div>
   )
 }

@@ -5,7 +5,7 @@ import type { AccountsProps } from './accounts'
 
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { css } from '@emotion/react'
-import { ChevronDown, ChevronUp, GripVertical } from 'lucide-react'
+import { ChevronDown, ChevronUp, Eye, EyeOff, GripVertical, Search, X } from 'lucide-react'
 import { defineMessages, useIntl } from 'react-intl'
 
 import OriginIcon from '../../components/origin-icon'
@@ -29,48 +29,116 @@ import { PluginPanel } from './plugin-panel'
 import { reorder } from './reorder'
 
 const style = css`
+  container: sources / inline-size;
+
+  & [hidden] { display: none !important; }
+
+  .sources-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-block-end: 1.6rem;
+  }
+  .sources-head #settings-section-title { margin: 0; }
+  .source-search {
+    display: flex;
+    align-items: center;
+    gap: .8rem;
+    min-width: 0;
+    width: 24rem;
+    padding-inline: 1rem .2rem;
+    border: 1px solid #39393d;
+    border-radius: .8rem;
+    color: var(--settings-muted);
+    background: var(--settings-panel);
+  }
+  .source-search:focus-within { border-color: var(--settings-accent); }
+  .source-search input {
+    flex: 1;
+    min-width: 0;
+    height: 3.4rem;
+    font: inherit;
+    font-size: 1.35rem;
+    color: white;
+    background: none;
+    border: none;
+    outline: none;
+    appearance: none;
+  }
+  .source-search input::-webkit-search-cancel-button { appearance: none; }
+  .source-search input::placeholder { color: var(--settings-muted); }
+  .source-search svg { flex: none; }
+  .source-search button { width: 3.2rem; padding: 0; background: transparent; border: 0; }
+  @media (max-width: 768px) {
+    .sources-head { margin-block-end: 1rem; }
+    .source-search { width: 100%; }
+  }
+
   h3.part {
-    font-size: 1.3rem;
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: rgba(255, 255, 255, 0.5);
-    margin: 3.2rem 0 0.6rem;
+    margin: 2rem 0 0.8rem;
+    font-size: 1.4rem;
+    font-weight: 600;
+    color: #ededee;
   }
 
   .part-head {
     display: flex;
     flex-wrap: wrap;
-    align-items: baseline;
-    gap: 0.4rem 1.2rem;
-    margin: 2.4rem 0 0.8rem;
+    align-items: center;
+    gap: 0.4rem 1.6rem;
+    color: var(--settings-muted);
+    font-size: 1.3rem;
+    padding: 0.6rem var(--settings-pad);
+    border-block-start: 1px solid var(--settings-line);
   }
 
-  .part-head .count { font-size: 1.3rem; color: rgba(255, 255, 255, 0.5); }
-  .part-head + h3.part { margin-top: 1.6rem; }
   .part-head .link-button { margin-inline-start: auto; }
+
+  @container sources (min-width: 58rem) {
+    .rows.overview { flex-direction: row; align-items: center; }
+    .overview .row { flex: 1; }
+    .part-head {
+      max-width: 46%;
+      padding-block: 0;
+      border-block-start: 0;
+      border-inline-start: 1px solid var(--settings-line);
+    }
+  }
 
   .cards {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 32rem), 1fr));
-    gap: 0.8rem;
+    grid-template-columns: minmax(0, 1fr);
+    background: var(--settings-panel);
+    border: 1px solid var(--settings-line);
+    border-radius: 1.2rem;
   }
 
   .card {
-    display: flex;
-    flex-direction: column;
-    gap: 1.2rem;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-content: center;
+    align-items: center;
+    gap: 0.5rem 0.8rem;
     min-width: 0;
-    padding: 1.2rem 1.4rem;
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 0.8rem;
-    background: rgba(255, 255, 255, 0.02);
+    min-height: 5.6rem;
+    padding: 0.8rem 1.2rem;
+  }
+
+  .card:not([hidden]) ~ .card { border-block-start: 1px solid var(--settings-line); }
+  ol.cards .card { padding-inline-start: 0.6rem; }
+  .card.brief .top { grid-column: 1 / -1; }
+
+  @container sources (min-width: 72rem) {
+    .cards:not(.results) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .cards:not(.results) .card:nth-of-type(2) { border-block-start: 0; }
+    .cards:not(.results) .card:nth-of-type(even) { border-inline-start: 1px solid var(--settings-line); }
   }
 
   .card .top {
     display: flex;
     align-items: center;
-    gap: 1.2rem;
+    gap: 0.6rem;
     min-width: 0;
   }
 
@@ -78,30 +146,31 @@ const style = css`
     flex: none;
     display: grid;
     place-items: center;
-    width: 3.2rem;
-    height: 3.2rem;
-    border-radius: 0.6rem;
-    background: rgba(255, 255, 255, 0.06);
+    width: 2.8rem;
+    height: 2.8rem;
+    border-radius: 0.7rem;
+    background: #ffffff0f;
     overflow: hidden;
     transition: opacity 0.15s;
   }
 
-  .card .icon img { width: 2rem; height: 2rem; object-fit: contain; }
-  .card .icon .letter { font-size: 1.5rem; font-weight: 700; color: rgba(255, 255, 255, 0.7); }
+  .card .icon img { width: 1.9rem; height: 1.9rem; object-fit: contain; }
+  .card .icon .letter { font-size: 1.4rem; font-weight: 600; color: #dedee0; }
 
-  .card .title { display: flex; flex-direction: column; gap: 0.1rem; min-width: 0; margin-inline-end: auto; }
+  .card .title { flex: 1; min-width: 0; }
   /* two digits wide, so the icons of a list past nine line up */
-  .card .place { flex: none; min-width: 2ch; text-align: end; font-size: 1.5rem; font-weight: 600; color: rgba(255, 255, 255, 0.45); font-variant-numeric: tabular-nums; }
-  .card .order { flex: none; display: flex; gap: 0.4rem; }
+  .card .place { flex: none; width: 1.8rem; white-space: nowrap; text-align: end; font-size: 1.25rem; color: var(--settings-muted); font-variant-numeric: tabular-nums; }
+  .card .order { flex: none; display: flex; }
 
   /* touch-action: none, or a touch on the grip scrolls the page and the drag never starts */
   .card .grip {
     flex: none;
     display: grid;
     place-items: center;
-    width: 3.2rem;
-    height: 3.2rem;
-    color: rgba(255, 255, 255, 0.35);
+    width: 2.6rem;
+    height: 3.8rem;
+    margin-inline-end: -0.6rem;
+    color: #8d8d93;
     cursor: grab;
     touch-action: none;
     user-select: none;
@@ -110,63 +179,82 @@ const style = css`
     svg { width: 1.6rem; height: 1.6rem; }
   }
 
-  .card .grip:hover { color: rgba(255, 255, 255, 0.7); }
+  .card .grip:hover { color: #fff; }
 
   /* it takes no pointer, so the card under the pointer can be found */
   .card[data-dragging] {
     position: relative;
     z-index: 1;
     pointer-events: none;
-    background: #181818;
+    background: var(--settings-panel);
+    border-radius: 0.8rem;
     box-shadow: 0 0.8rem 2.4rem rgba(0, 0, 0, 0.6);
   }
 
-  .card[data-over] { outline: 2px solid #f47521; outline-offset: -1px; }
+  .card[data-over] { outline: 2px solid var(--settings-accent); outline-offset: -2px; }
 
   .card .order button {
     display: grid;
     place-items: center;
-    width: 3.2rem;
+    width: 2.8rem;
     height: 3.2rem;
     padding: 0;
+    background: none;
+    border: 0;
+    color: var(--settings-muted);
 
-    svg { width: 1.6rem; height: 1.6rem; }
+    svg { width: 1.7rem; height: 1.7rem; }
   }
 
+  .card .order button:hover:not([aria-disabled='true']) { color: #fff; background: #ffffff12; }
   .card .order button[aria-disabled='true'] { opacity: 0.35; cursor: default; }
-  .card h4 { font-size: 1.5rem; font-weight: 600; overflow-wrap: anywhere; transition: color 0.15s; }
+  .card h4 { font-size: 1.4rem; font-weight: 600; color: #f2f2f3; overflow-wrap: anywhere; transition: color 0.15s; }
   .card h4 a { color: inherit; text-decoration: none; }
-  .card h4 a:hover, .card h4 a:focus-visible { text-decoration: underline; text-underline-offset: 0.2em; }
-  .card h4 a:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
-  .card .from { font-size: 1.2rem; color: rgba(255, 255, 255, 0.45); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .card.off h4 { color: rgba(255, 255, 255, 0.5); }
+  .card h4 a:hover, .card h4 a:focus-visible { color: var(--settings-accent); text-decoration: underline; text-underline-offset: 0.2em; }
+  .card h4:focus-visible, .card h4 a:focus-visible { outline: 2px solid var(--settings-accent); outline-offset: 3px; }
+  .card .from {
+    display: block;
+    margin-top: 0.15rem;
+    font-size: 1.2rem;
+    color: var(--settings-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .card.off h4 { color: var(--settings-muted); }
   .card.off .icon { opacity: 0.5; }
 
   .card .switches {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.8rem 2.4rem;
+    display: grid;
+    grid-template-columns: 3.8rem 3.2rem;
+    gap: .6rem;
   }
-
-  .card .switches label {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.8rem;
-    font-size: 1.3rem;
-    color: rgba(255, 255, 255, 0.6);
+  .switches label {
+    position: relative;
+    display: grid;
+    place-items: center;
+    min-height: 3.6rem;
+    color: var(--settings-muted);
     cursor: pointer;
   }
+  .switches label > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .icon-switch { grid-column: 2; border-radius: .6rem; }
+  .icon-switch:hover { color: white; background: #ffffff0d; }
+  .icon-switch input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+  .icon-switch:has(:focus-visible) { outline: 2px solid var(--settings-accent); outline-offset: 1px; }
 
   .card .account {
+    grid-column: 1 / -1;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.8rem 1.2rem;
-    padding-top: 1.2rem;
-    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    gap: 0.4rem 1rem;
+    color: var(--settings-muted);
+    overflow-wrap: anywhere;
   }
 
-  .card .account .state { margin-inline-end: auto; font-size: 1.3rem; color: rgba(255, 255, 255, 0.55); }
+  ol.cards .account { padding-inline-start: 2.6rem; }
+  .card .account .state { margin-inline-end: auto; font-size: 1.25rem; }
   .card .account .state.on { color: #4ade80; }
   .card .account .actions { margin-inline-start: auto; }
   .card .account .actions button { display: inline-flex; align-items: center; gap: 0.6rem; }
@@ -175,7 +263,28 @@ const style = css`
   @keyframes sources-spin { to { transform: rotate(360deg); } }
   .card .account p { font-size: 1.3rem; }
   .card .account .note { flex-basis: 100%; }
-  .card .account button:not(.small) { padding: 0.5rem 1.2rem; font-size: 1.3rem; }
+  .card .account button:not(.small) { padding: 0.4rem 1rem; font-size: 1.3rem; }
+
+  @container sources (max-width: 35rem) {
+    .card { padding: .5rem .8rem; gap: .4rem; }
+    .card .top { gap: .4rem; }
+    .card .top:has(.grip) {
+      display: grid;
+      grid-template-columns: 2.4rem 2.8rem minmax(0, 1fr) 2.8rem;
+      grid-template-rows: 1fr 1fr;
+      row-gap: 0;
+    }
+    .card .grip { grid-area: 1 / 1 / 3; height: 100%; padding-bottom: 1.6rem; margin: 0; }
+    .card .place { grid-area: 2 / 1; text-align: center; width: auto; pointer-events: none; }
+    .card .top:has(.grip) :is(.icon, .title, .order) { grid-row: 1 / 3; }
+    .card .order { flex-direction: column; }
+    .card .order button { min-height: 2.6rem; height: 2.6rem; }
+    .card .switches { gap: .3rem; }
+  }
+  @container sources (max-width: 27rem) {
+    ol.cards .card:not(.brief) { grid-template-columns: minmax(0, 1fr); }
+    .card .switches { justify-self: end; }
+  }
 
   @media (prefers-reduced-motion: reduce) {
     .card .icon, .card h4 { transition: none; }
@@ -186,24 +295,25 @@ const style = css`
     padding: 0;
     border: none;
     background: none;
-    color: #f47521;
-    font-size: 1.4rem;
-    font-weight: 500;
+    color: var(--settings-accent);
+    font-size: 1.3rem;
+    font-weight: 600;
   }
 
-  button.link-button:hover:not([aria-disabled='true']) { color: #ff8a3d; }
-  button.link-button[aria-disabled='true'] { color: rgba(255, 255, 255, 0.35); cursor: default; }
+  button.link-button:hover:not([aria-disabled='true']) { color: #ffad77; }
+  button.link-button[aria-disabled='true'] { color: var(--settings-muted); cursor: default; }
 
   .row.plugin {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto auto;
     align-items: center;
-    gap: 0.8rem 1.2rem;
+    gap: 0.6rem 1.2rem;
   }
 
+  .row.plugin + .row.plugin { border-block-start: 1px solid var(--settings-line); }
   .plugin-actions { display: flex; flex-wrap: wrap; gap: 0.8rem; justify-content: flex-end; }
   .plugin-actions button { overflow-wrap: anywhere; }
-  @media (max-width: 700px) {
+  @container sources (max-width: 52rem) {
     .row.plugin:has(.plugin-actions) { grid-template-columns: minmax(0, 1fr) auto; }
     .row.plugin .plugin-actions { grid-column: 1 / -1; }
   }
@@ -215,22 +325,18 @@ const style = css`
     min-width: 0;
   }
 
-  .plugin .name { font-size: 1.6rem; font-weight: 600; color: #fff; overflow-wrap: anywhere; }
-  .plugin .meta { font-size: 1.25rem; color: rgba(255, 255, 255, 0.5); overflow-wrap: anywhere; }
+  .plugin .name { font-size: 1.4rem; font-weight: 600; color: #fff; overflow-wrap: anywhere; }
+  .plugin .meta { font-size: 1.25rem; color: var(--settings-muted); overflow-wrap: anywhere; }
   .plugin .uri { font-family: monospace; }
 
   .pill {
     display: inline-flex;
     align-items: center;
     gap: 0.6rem;
-    padding: 0.3rem 1rem;
-    border-radius: 2rem;
-    font-size: 1.25rem;
-    font-weight: 600;
-    white-space: nowrap;
+    font-size: 1.2rem;
+    font-weight: 500;
+    overflow-wrap: anywhere;
     color: var(--tone);
-    background: color-mix(in srgb, var(--tone) 12%, transparent);
-    border: 1px solid color-mix(in srgb, var(--tone) 30%, transparent);
   }
 
   .pill[data-state='connected'] { --tone: #4ade80; }
@@ -238,21 +344,14 @@ const style = css`
   .pill[data-state='error'] { --tone: #f87171; }
 
   .dot {
-    width: 0.7rem;
-    height: 0.7rem;
+    flex: none;
+    width: 0.6rem;
+    height: 0.6rem;
     border-radius: 50%;
     background: var(--tone);
   }
 
-  .pill[data-state='connecting'] .dot { animation: pulse 1.4s ease-in-out infinite; }
-
-  @keyframes pulse { 50% { opacity: 0.3; } }
-
-  @media (prefers-reduced-motion: reduce) {
-    .pill[data-state='connecting'] .dot { animation: none; }
-  }
-
-  button.small { padding: 0.5rem 1.2rem; font-size: 1.3rem; }
+  button.small { padding: 0.4rem 1rem; font-size: 1.3rem; }
 
   .row.plugin p.failure {
     grid-column: 1 / -1;
@@ -274,11 +373,12 @@ const style = css`
     gap: 0.4rem;
     font-size: 1.3rem;
     font-weight: 500;
-    color: rgba(255, 255, 255, 0.6);
+    color: var(--settings-muted);
     overflow-wrap: anywhere;
   }
 
   .plugin form input {
+    min-width: 0;
     height: 3.6rem;
     padding: 0 0.8rem;
     border: 1px solid rgba(255, 255, 255, 0.15);
@@ -295,39 +395,33 @@ const style = css`
   .plugin form button[aria-disabled='true'] { opacity: 0.6; cursor: default; }
 
   /* on a phone the pill goes under the address, so Remove stays at the end of every row */
-  @media (max-width: 480px) {
+  @container sources (max-width: 44rem) {
     .row.plugin { grid-template-columns: minmax(0, 1fr) auto; }
     .row.plugin .pill { grid-column: 1; grid-row: 2; justify-self: start; }
     .row.plugin > button { grid-column: 2; grid-row: 1 / span 2; }
   }
 
   .row.empty {
-    font-size: 1.4rem;
-    color: rgba(255, 255, 255, 0.55);
+    font-size: 1.3rem;
+    color: var(--settings-muted);
   }
 
-  .add {
-    margin-top: 1.6rem;
-    display: flex;
-    flex-direction: column;
-    gap: 1.6rem;
-    padding: 1.6rem;
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 0.8rem;
-    background: rgba(255, 255, 255, 0.02);
+  .row.add {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1.2rem var(--settings-pad);
+    border-block-start: 1px solid var(--settings-line);
   }
 
-  .browse { display: flex; }
-
-  .by-address { display: flex; flex-direction: column; gap: 0.6rem; }
-  .by-address label { font-size: 1.3rem; font-weight: 500; color: rgba(255, 255, 255, 0.6); }
+  .by-address { flex: 1 1 32rem; min-width: 0; display: flex; flex-direction: column; gap: 0.6rem; }
+  .by-address label { font-size: 1.3rem; font-weight: 500; color: var(--settings-muted); }
 
   .group {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 0.4rem;
-    max-width: 52rem;
     padding: 0.4rem;
     border: 1px solid rgba(255, 255, 255, 0.15);
     border-radius: 0.6rem;
@@ -352,7 +446,7 @@ const style = css`
     outline: none;
   }
 
-  .group input::placeholder { color: rgba(255, 255, 255, 0.4); }
+  .group input::placeholder { color: var(--settings-muted); }
 
   /* a minimum width, so Adding... does not widen it under the pointer */
   .group button {
@@ -441,7 +535,7 @@ const PluginForm = ({ uri, name, fields }: { uri: string, name: string, fields: 
   )
 }
 
-const PluginRow = ({ plugin, onRemove }: { plugin: PluginStatus, onRemove: () => void }) => {
+const PluginRow = ({ plugin, onRemove, filtered }: { plugin: PluginStatus, onRemove: () => void, filtered: boolean }) => {
   const intl = useIntl()
   const [retrying, setRetrying] = useState(false)
   const retry = async () => {
@@ -465,7 +559,7 @@ const PluginRow = ({ plugin, onRemove }: { plugin: PluginStatus, onRemove: () =>
     </button>
   )
   return (
-    <li className="row plugin" data-plugin={plugin.uri}>
+    <li className="row plugin" data-plugin={plugin.uri} hidden={filtered}>
       <div className="info">
         <span className="name">{name}</span>
         {/* until it registers, the name above is the address already */}
@@ -533,11 +627,13 @@ const addedCards = (plugins: readonly PluginStatus[], subtitlesOnly: boolean): C
  * A source's card; in a ranked list it has its place, the grip that drags it and the buttons that move it. A `brief`
  * card is a source's second one, its switches and sign-in on its first.
  */
-const SourceCard = ({ card, on, shown, accounts, place, grab, brief, children }: { card: Card, on: boolean, shown: boolean, accounts: AccountsProps, place?: number, grab?: (event: PointerEvent) => void, brief?: boolean, children?: ComponentChildren }) => {
+const SourceCard = ({ card, on, shown, accounts, place, grab, brief, children, filtered }: { filtered: boolean, card: Card, on: boolean, shown: boolean, accounts: AccountsProps, place?: number, grab?: (event: PointerEvent) => void, brief?: boolean, children?: ComponentChildren }) => {
   const intl = useIntl()
   const heading = useRef<HTMLHeadingElement>(null)
+  const sourceLabel = intl.formatMessage({ id: '{name} source', defaultMessage: '{name} source' }, { name: card.name })
+  const iconLabel = intl.formatMessage({ id: '{name} icon', defaultMessage: '{name} icon' }, { name: card.name })
   return (
-    <li className={`card${brief ? ' brief' : ''}${on ? '' : ' off'}`} data-source={card.origin}>
+    <li hidden={filtered} className={`card${brief ? ' brief' : ''}${on ? '' : ' off'}`} data-source={card.origin}>
       <div className="top">
         {grab ? <span className="grip" aria-hidden="true" onPointerDown={grab}><GripVertical/></span> : undefined}
         {place ? <span className="place" aria-hidden="true">{place}</span> : undefined}
@@ -559,17 +655,18 @@ const SourceCard = ({ card, on, shown, accounts, place, grab, brief, children }:
             <div className="switches">
               {card.asked
                 ? (
-                  <label>
-                    {intl.formatMessage({ id: 'Source#switch using a source', defaultMessage: 'Source', description: 'switch using a source' })}
-                    <input type="checkbox" role="switch" css={switchStyle} aria-label={intl.formatMessage({ id: '{name} source', defaultMessage: '{name} source' }, { name: card.name })} checked={on} onChange={event => setSourceEnabled(card.origin, (event.target as HTMLInputElement).checked)}/>
+                  <label title={sourceLabel}>
+                    <span>{intl.formatMessage({ id: 'Source#switch using a source', defaultMessage: 'Source', description: 'switch using a source' })}</span>
+                    <input type="checkbox" role="switch" css={switchStyle} aria-label={sourceLabel} checked={on} onChange={event => setSourceEnabled(card.origin, (event.target as HTMLInputElement).checked)}/>
                   </label>
                 )
                 : undefined}
               {card.drawn
                 ? (
-                  <label>
-                    {intl.formatMessage({ id: 'Icon#switch showing a source icon', defaultMessage: 'Icon', description: 'switch showing a source icon' })}
-                    <input type="checkbox" role="switch" css={switchStyle} aria-label={intl.formatMessage({ id: '{name} icon', defaultMessage: '{name} icon' }, { name: card.name })} checked={shown} onChange={event => setIconShown(card.drawn!, (event.target as HTMLInputElement).checked)}/>
+                  <label className="icon-switch" title={iconLabel}>
+                    <span>{intl.formatMessage({ id: 'Icon#switch showing a source icon', defaultMessage: 'Icon', description: 'switch showing a source icon' })}</span>
+                    {shown ? <Eye size={17} aria-hidden="true"/> : <EyeOff size={17} aria-hidden="true"/>}
+                    <input type="checkbox" role="switch" aria-label={iconLabel} checked={shown} onChange={event => setIconShown(card.drawn!, (event.target as HTMLInputElement).checked)}/>
                   </label>
                 )
                 : undefined}
@@ -592,9 +689,12 @@ let brought = false
  * tracker's sign-in), it brings that source's card into view with the focus on its name, once a page load;
  * an origin with no card changes nothing, and the address stays as it is.
  */
-export const SourcesSection = (accounts: AccountsProps) => {
+export const SourcesSection = ({ children, ...accounts }: AccountsProps & { children?: ComponentChildren }) => {
   const intl = useIntl()
   const [plugins, setPlugins] = useState<PluginStatus[]>(pluginStatuses)
+  const [query, setQuery] = useState('')
+  const search = useRef<HTMLInputElement>(null)
+  const searchLabel = intl.formatMessage({ id: 'Search sources', defaultMessage: 'Search sources' })
   const [disabled, setDisabled] = useState(() => new Set(readDisabledSources()))
   const [kept, setKept] = useState(readPlayOrder)
   const [keptMerge, setKeptMerge] = useState(readMergeOrder)
@@ -635,6 +735,11 @@ export const SourcesSection = (accounts: AccountsProps) => {
   const others = BUILT_IN.filter(card => !players.includes(card) && !merged.includes(card))
   const switched = [...ranked, ...merged.filter(card => !players.includes(card)), ...others, ...subtitleCards].filter(card => card.asked)
   const off = switched.filter(card => disabled.has(card.origin)).length
+  const term = query.trim().toLowerCase()
+  const matches = (card: Card) => !term || [card.name, card.from, card.origin].some(value => value.toLowerCase().includes(term))
+  const matchesPlugin = (plugin: PluginStatus) => !term || plugin.uri.toLowerCase().includes(term)
+    || pluginName(intl, plugin).toLowerCase().includes(term) || plugin.sources?.some(source => source.name.toLowerCase().includes(term))
+  const hasPlugins = !term || plugins.some(matchesPlugin)
 
   // a keyed card moved in the DOM loses the focus, so the pressed button takes it back; the end buttons stay
   // focusable for it
@@ -669,11 +774,27 @@ export const SourcesSection = (accounts: AccountsProps) => {
   // the grip is for a pointer only: the buttons are how a keyboard or a screen reader moves a card
   const drag = (card: Card, at: number, ranking: Ranking) =>
     reorder(onto => ranking.write(moved(ranking.order, card.origin, onto - at, ranking.cards.map(other => other.origin))))
-  const cardOf = (card: Card, ranking?: Ranking, at = 0) => (
-    <SourceCard key={card.origin} card={card} on={!card.asked || !disabled.has(card.origin)} shown={!card.drawn || !hidden.has(card.drawn)} accounts={accounts} place={ranking ? at + 1 : undefined} grab={ranking ? drag(card, at, ranking) : undefined} brief={ranking === merge && players.includes(card)}>
-      {ranking ? <>{move(card, -1, at, ranking)}{move(card, 1, at, ranking)}</> : undefined}
-    </SourceCard>
-  )
+  // Keep account and plugin forms mounted while searching. A filtered list has no drag indices.
+  const group = (title: string, cards: Card[], className = '', ranking?: Ranking) => {
+    const List = ranking ? 'ol' : 'ul'
+    const brief = (card: Card) => ranking === merge && players.includes(card)
+    const visible = (card: Card) => !term || (!brief(card) && matches(card))
+    const rank = term ? undefined : ranking
+    return (
+      <div hidden={!!term && !cards.some(visible)}>
+        <h3 className="part">{title}</h3>
+        <List className={`cards ${className}${term ? ' results' : ''}`}>
+          {cards.map((card, at) => (
+            <SourceCard key={card.origin} card={card} filtered={!visible(card)} accounts={accounts}
+              on={!card.asked || !disabled.has(card.origin)} shown={!card.drawn || !hidden.has(card.drawn)}
+              place={rank ? at + 1 : undefined} grab={rank ? drag(card, at, rank) : undefined} brief={brief(card)}>
+              {rank ? <>{move(card, -1, at, rank)}{move(card, 1, at, rank)}</> : undefined}
+            </SourceCard>
+          ))}
+        </List>
+      </div>
+    )
+  }
 
   const onAdd = (event: Event) => {
     event.preventDefault()
@@ -697,66 +818,70 @@ export const SourcesSection = (accounts: AccountsProps) => {
   // Turn all on stays mounted when nothing is off, so no line comes or goes under the pointer and focus stays put
   return (
     <div css={style} ref={section}>
-      <div className="rows">
-        <CountryRow/>
-      </div>
-      <div className="part-head">
-        <span className="count">
-          {off
-            ? intl.formatMessage({ id: '{on, plural, one {{on} of {count} on} other {{on} of {count} on}}', defaultMessage: '{on, plural, one {{on} of {count} on} other {{on} of {count} on}}' }, { on: switched.length - off, count: switched.length })
-            : intl.formatMessage({ id: '{count, plural, one {All {count} on} other {All {count} on}}', defaultMessage: '{count, plural, one {All {count} on} other {All {count} on}}' }, { count: switched.length })}
-        </span>
-        <button type="button" className="link-button" aria-disabled={off ? undefined : true} onClick={() => { if (off) turnSourcesOn(switched.map(card => card.origin)) }}>
-          {intl.formatMessage({ id: 'Turn all on', defaultMessage: 'Turn all on' })}
-        </button>
-      </div>
-      <h3 className="part">{intl.formatMessage({ id: 'Play order', defaultMessage: 'Play order' })}</h3>
-      <ol className="cards play-order">{ranked.map((card, at) => cardOf(card, play, at))}</ol>
-      <h3 className="part">{intl.formatMessage({ id: 'Merge order', defaultMessage: 'Merge order' })}</h3>
-      <ol className="cards merge-order">{merged.map((card, at) => cardOf(card, merge, at))}</ol>
-      <h3 className="part">{intl.formatMessage({ id: 'Other sources', defaultMessage: 'Other sources' })}</h3>
-      <ul className="cards">{others.map(card => cardOf(card))}</ul>
-      {subtitleCards.length
-        ? (
-          <>
-            <h3 className="part">{intl.formatMessage({ id: 'Subtitles', defaultMessage: 'Subtitles' })}</h3>
-            <ul className="cards subtitle-sources">{subtitleCards.map(card => cardOf(card))}</ul>
-          </>
-        )
-        : undefined}
-      <h3 className="part">{intl.formatMessage({ id: 'Added#sources the viewer added', defaultMessage: 'Added', description: 'sources the viewer added' })}</h3>
-      {plugins.length
-        ? (
-          <ul className="rows">
-            {plugins.map(plugin => <PluginRow key={plugin.uri} plugin={plugin} onRemove={() => { void disablePlugin(plugin.uri).then(refresh) }}/>)}
-          </ul>
-        )
-        : <p className="row empty">{intl.formatMessage({ id: 'No sources added yet.', defaultMessage: 'No sources added yet.' })}</p>}
-      <div className="add">
-        <div className="browse">
-          <button type="button" onClick={() => { void addPlugins().finally(refresh) }}>{intl.formatMessage({ id: 'Browse sources', defaultMessage: 'Browse sources' })}</button>
+      <div className="sources-head">
+        {children}
+        <div className="source-search">
+          <Search size={16} aria-hidden="true"/>
+          <input ref={search} type="search" placeholder={searchLabel} aria-label={searchLabel} autoComplete="off"
+            value={query} onInput={event => setQuery(event.currentTarget.value)} onKeyDown={event => {
+              if (event.key === 'Escape') setQuery('')
+            }}/>
+          {query && <button type="button" aria-label={intl.formatMessage({ id: 'Clear search', defaultMessage: 'Clear search' })}
+            onClick={() => { setQuery(''); search.current?.focus() }}><X size={16} aria-hidden="true"/></button>}
         </div>
-        <form className="by-address" onSubmit={onAdd}>
-          <label for={`${id}-address`}>{intl.formatMessage({ id: 'Or add one by its address', defaultMessage: 'Or add one by its address' })}</label>
-          <div className={`group${addError ? ' invalid' : ''}`}>
-            <input
-              id={`${id}-address`}
-              type="text"
-              autoComplete="off"
-              spellcheck={false}
-              placeholder={ADDRESS_EXAMPLE}
-              aria-invalid={addError ? true : undefined}
-              aria-describedby={`${id}-error`}
-              value={uri}
-              onInput={event => setUri((event.target as HTMLInputElement).value)}
-            />
-            <button type="submit" disabled={adding}>
-              {adding ? intl.formatMessage({ id: 'Adding...', defaultMessage: 'Adding...' }) : intl.formatMessage({ id: 'Add', defaultMessage: 'Add' })}
-            </button>
-          </div>
-          {/* always mounted, empty until there is an error: an alert inserted with its text is not announced by every screen reader */}
-          <p className="note error" id={`${id}-error`} role="alert">{addError}</p>
-        </form>
+      </div>
+      <div className="rows overview" hidden={!!term}>
+        <CountryRow/>
+        <div className="part-head">
+          <span className="count">
+            {off
+              ? intl.formatMessage({ id: '{on, plural, one {{on} of {count} on} other {{on} of {count} on}}', defaultMessage: '{on, plural, one {{on} of {count} on} other {{on} of {count} on}}' }, { on: switched.length - off, count: switched.length })
+              : intl.formatMessage({ id: '{count, plural, one {All {count} on} other {All {count} on}}', defaultMessage: '{count, plural, one {All {count} on} other {All {count} on}}' }, { count: switched.length })}
+          </span>
+          <button type="button" className="link-button" aria-disabled={off ? undefined : true} onClick={() => { if (off) turnSourcesOn(switched.map(card => card.origin)) }}>
+            {intl.formatMessage({ id: 'Turn all on', defaultMessage: 'Turn all on' })}
+          </button>
+        </div>
+      </div>
+      {group(intl.formatMessage({ id: 'Play order', defaultMessage: 'Play order' }), ranked, 'play-order', play)}
+      {group(intl.formatMessage({ id: 'Merge order', defaultMessage: 'Merge order' }), merged, 'merge-order', merge)}
+      {group(intl.formatMessage({ id: 'Other sources', defaultMessage: 'Other sources' }), others)}
+      {!!subtitleCards.length && group(intl.formatMessage({ id: 'Subtitles', defaultMessage: 'Subtitles' }), subtitleCards, 'subtitle-sources')}
+      {!hasPlugins && ![...BUILT_IN, ...added, ...subtitleCards].some(matches) &&
+        <p className="row empty" role="status">{intl.formatMessage({ id: 'No results found.', defaultMessage: 'No results found.' })}</p>}
+      <h3 className="part" hidden={!hasPlugins}>{intl.formatMessage({ id: 'Added#sources the viewer added', defaultMessage: 'Added', description: 'sources the viewer added' })}</h3>
+      <div className="rows" hidden={!hasPlugins}>
+        {plugins.length
+          ? (
+            <ul>
+              {plugins.map(plugin => <PluginRow key={plugin.uri} plugin={plugin} filtered={!matchesPlugin(plugin)} onRemove={() => { void disablePlugin(plugin.uri).then(refresh) }}/>)}
+            </ul>
+          )
+          : <p className="row empty">{intl.formatMessage({ id: 'No sources added yet.', defaultMessage: 'No sources added yet.' })}</p>}
+        <div className="row add" hidden={!!term}>
+          <button type="button" onClick={() => { void addPlugins().finally(refresh) }}>{intl.formatMessage({ id: 'Browse sources', defaultMessage: 'Browse sources' })}</button>
+          <form className="by-address" onSubmit={onAdd}>
+            <label for={`${id}-address`}>{intl.formatMessage({ id: 'Or add one by its address', defaultMessage: 'Or add one by its address' })}</label>
+            <div className={`group${addError ? ' invalid' : ''}`}>
+              <input
+                id={`${id}-address`}
+                type="text"
+                autoComplete="off"
+                spellcheck={false}
+                placeholder={ADDRESS_EXAMPLE}
+                aria-invalid={addError ? true : undefined}
+                aria-describedby={`${id}-error`}
+                value={uri}
+                onInput={event => setUri((event.target as HTMLInputElement).value)}
+              />
+              <button type="submit" disabled={adding}>
+                {adding ? intl.formatMessage({ id: 'Adding...', defaultMessage: 'Adding...' }) : intl.formatMessage({ id: 'Add', defaultMessage: 'Add' })}
+              </button>
+            </div>
+            {/* always mounted, empty until there is an error: an alert inserted with its text is not announced by every screen reader */}
+            <p className="note error" id={`${id}-error`} role="alert">{addError}</p>
+          </form>
+        </div>
       </div>
     </div>
   )

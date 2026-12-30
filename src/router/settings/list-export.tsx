@@ -14,11 +14,10 @@ import { downloadFile } from '../../utils/download-file'
 const style = css`
   min-width: 0;
   margin: 0;
-  padding: 1.2rem 1.6rem;
-  border: 1px solid #ffffff30;
-  border-radius: .8rem;
-  legend { padding-inline: .4rem; font-size: 1.6rem; font-weight: 600; color: #fff; }
-  label { display: flex; align-items: center; gap: .9rem; min-height: 4rem; font-size: 1.5rem; cursor: pointer; }
+  padding: .6rem var(--settings-pad) 1.2rem;
+  border: 0;
+  legend { font-size: 1.4rem; font-weight: 600; color: #fff; }
+  label { display: flex; align-items: center; gap: .9rem; min-height: 3.6rem; font-size: 1.35rem; cursor: pointer; }
   input { width: 1.8rem; height: 1.8rem; accent-color: #f47521; }
   .history { margin-inline-start: 2.7rem; }
   .actions { margin-block-start: 1rem; }
@@ -34,7 +33,7 @@ const style = css`
     resize: vertical;
     user-select: text;
   }
-  button { min-height: 4rem; overflow-wrap: anywhere; }
+  @media (pointer: coarse) { label { min-height: 4rem; } }
   .note { margin-block-start: .8rem; font-size: 1.4rem; }
 `
 

@@ -15,6 +15,11 @@ const testData = vi.hoisted(() => ({
   download: vi.fn((_name: string, _file: Blob) => {}),
   exportList: vi.fn(async (_choice: ExportSelection, _signal: AbortSignal): Promise<ExportResult> => ({ state: 'ready', json: '{"version":1}' })),
 }))
+// lucide-react is CommonJS and requires react under node; no behaviour here
+vi.mock('lucide-react', () => Object.fromEntries(
+  ['Download', 'Trash2', 'Upload']
+    .map(name => [name, () => null]),
+))
 vi.mock('urql', () => ({ useClient: () => testData }))
 vi.mock('../../../src/worker', () => ({
   exportList: testData.exportList,
