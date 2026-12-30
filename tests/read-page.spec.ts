@@ -1033,11 +1033,18 @@ test('by keyboard: the page keys scroll the strip, each control is reached in or
   await page.keyboard.press('Tab')
   await expect(topBar(page).getByRole('link', { name: 'Omniscient Reader' })).toBeFocused()
   expect(await page.evaluate(() => [getComputedStyle(document.activeElement!).outlineStyle, getComputedStyle(document.activeElement!).outlineWidth]), 'its ring').toEqual(['solid', '2px'])
-  // Two immediate key presses can reach Chromium before the first scroll frame.
+  // Chromium can report the final offset before it finishes the keyboard scroll.
+  // A second PageDown in that gap can leave the strip at the first offset.
   for (let step = 0; step < 2; step++) {
-    const from = await page.evaluate(() => scrollY)
+    const movement = await page.evaluateHandle(() => {
+      const from = scrollY
+      const result = { distance: 0 }
+      document.addEventListener('scrollend', () => { result.distance = scrollY - from }, { once: true })
+      return result
+    })
     await page.keyboard.press('PageDown')
-    await expect.poll(() => page.evaluate(() => scrollY), `PageDown ${step + 1} scrolls the strip`).toBeGreaterThan(from + 500)
+    await expect.poll(() => movement.evaluate(result => result.distance), `PageDown ${step + 1} scrolls the strip`).toBeGreaterThan(500)
+    await movement.dispose()
   }
   await expect.poll(() => shown(bottomBar(page)), 'the bars go').toBe(false)
   for (const control of ['input[type="text"]', '.picture', '.list-link', '.calendar-link', 'a[href="/settings"]']) {
