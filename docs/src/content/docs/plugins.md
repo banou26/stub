@@ -7,13 +7,15 @@ A source plugin answers catalogue requests from Stub. This example adds a film c
 
 ## Install the SDK
 
-Use Node.js 24 or later. In an existing plugin, install the [standalone SDK](https://stub.fkn.app/sdk/stub-plugin-sdk-3.tgz) as a development dependency.
+Use Node.js 24 or later. Install [`@banou/stub`](https://www.npmjs.com/package/@banou/stub) as a development dependency.
 
 ```sh
-npm install -D https://stub.fkn.app/sdk/stub-plugin-sdk-3.tgz
+npm install -D @banou/stub
 ```
 
-The archive provides `@banou/stub/plugin` for the connection contract and `@banou/stub/plugin-utils` for title matching. It has no dependencies or install scripts. Commit `package-lock.json` so `npm ci` verifies the same bytes. Each new SDK gets a new URL.
+Starting with version 0.0.147, the package includes `@banou/stub/plugin` for the connection contract and `@banou/stub/plugin-utils` for title matching. Both modules include TypeScript declarations and have no runtime dependencies. Import these subpaths directly. The package root starts the app.
+
+Commit `package-lock.json` so `npm ci` installs the same version. Existing projects can keep their pinned SDK downloads.
 
 For a new project, start with this `package.json` in an empty directory. Replace the package name with one you control before publishing.
 
@@ -36,7 +38,7 @@ For a new project, start with this `package.json` in an empty directory. Replace
 Install the SDK and the tools that compile and bundle the browser entry.
 
 ```sh
-npm install -D https://stub.fkn.app/sdk/stub-plugin-sdk-3.tgz @fkn/lib@^0.9.119 typescript esbuild
+npm install -D @banou/stub @fkn/lib@^0.9.119 typescript esbuild
 ```
 
 ## Match and return a title
