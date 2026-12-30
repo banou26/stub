@@ -259,22 +259,23 @@ describe('createTraktAuthAdapter', () => {
 
   test('delegates to fkn-3p-auth Google assist to hide /v3/signin/rejected and auto-retry on accounts.google.com', async () => {
     const adapter = createTraktAuthAdapter()
+    const { marker, retry, hideCss } = GOOGLE_REJECTED_BROWSER_SELECTORS
     const click = vi.fn(async () => {})
     const addStyleTag = vi.fn(async () => {})
     const { ctx } = makeCtx({
       origin: 'https://accounts.google.com',
       frame: {
         addStyleTag,
-        locator: vi.fn(() => ({
-          count: vi.fn(async () => 1),
-          first: () => ({ isVisible: vi.fn(async () => true), click }),
+        locator: vi.fn((selector: string) => ({
+          count: async () => selector === marker || selector === retry ? 1 : 0,
+          first: () => selector === retry ? { click } : {},
         })) as unknown as WindowFrame['locator'],
       },
     })
 
     await adapter.onDocument!(ctx, 'https://accounts.google.com')
     expect(addStyleTag).toHaveBeenCalledWith({
-      content: expect.stringContaining('a[href*="accounts/answer/7675428"]'),
+      content: expect.stringContaining(hideCss),
     })
 
     await adapter.onTick!(ctx)
