@@ -121,10 +121,10 @@ for (const language of ['ar', 'he']) {
         await drawn('/media/ag:(anilist:1,mal:1)', 'h1, .stack')
         await drawn(WATCH, '.player-container.fix button')
         await drawn('/search?genre=Action&format=TV', '.filters button.control')
-        for (const section of ['sources', 'playback', 'language']) await drawn(`/settings#${section}`, `[data-section="${section}"]`)
+        for (const section of ['sources', 'plugins', 'playback', 'language']) await drawn(`/settings#${section}`, `[data-section="${section}"]`)
         await drawn('/privacy', 'h1')
         expect(overflow).toEqual(Object.fromEntries(Object.keys(overflow).map(path => [path, 0])))
-        expect(Object.keys(overflow), 'the control: every page was drawn').toHaveLength(9)
+        expect(Object.keys(overflow), 'the control: every page was drawn').toHaveLength(10)
         // the control: the same reading sees a page wider than the window, which right to left grows to the left
         await page.evaluate(() => document.body.append(Object.assign(document.createElement('div'), { style: 'width: 3000px; height: 1px' })))
         expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeGreaterThan(0)

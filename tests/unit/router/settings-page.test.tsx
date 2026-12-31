@@ -34,7 +34,7 @@ vi.mock('@fkn/lib/packages', () => ({
 
 // lucide-react is CommonJS and requires react under node; no behaviour here
 vi.mock('lucide-react', () => Object.fromEntries(
-  ['Check', 'ChevronDown', 'ChevronUp', 'CirclePlay', 'Download', 'Eye', 'EyeOff', 'GripVertical', 'Languages', 'Layers', 'ListChecks', 'LoaderCircle', 'Package', 'Palette', 'PanelsTopLeft', 'Search', 'Trash2', 'Upload', 'X']
+  ['Check', 'ChevronDown', 'ChevronUp', 'CirclePlay', 'Download', 'Eye', 'EyeOff', 'GripVertical', 'Languages', 'Layers', 'ListChecks', 'LoaderCircle', 'Package', 'Palette', 'PanelsTopLeft', 'Plug', 'Search', 'Trash2', 'Upload', 'X']
     .map(name => [name, () => null]),
 ))
 const { default: Settings } = await import('../../../src/router/settings')
@@ -95,7 +95,7 @@ const shown = (host: HTMLElement) => ({
 test('lists every category as a link whose fragment picks it', async () => {
   const host = await open()
   expect([...host.querySelectorAll('nav a')].map(link => [link.textContent, link.getAttribute('href')])).toEqual([
-    ['Sources', '#sources'], ['Tracking', '#tracking'], ['Playback', '#playback'], ['Appearance', '#appearance'], ['Language', '#language'],
+    ['Sources', '#sources'], ['Plugins', '#plugins'], ['Tracking', '#tracking'], ['Playback', '#playback'], ['Appearance', '#appearance'], ['Language', '#language'],
   ])
 })
 
@@ -111,6 +111,21 @@ test('with no fragment, shows Sources and only Sources, its cards holding the si
 
 test('#sources shows Sources and only Sources', async () => {
   expect(shown(await open('#sources'))).toEqual({ panels: ['sources'], heading: 'Sources', current: ['Sources'], accountRows: SIGN_INS })
+})
+
+test('#plugins shows Plugins and only Plugins', async () => {
+  const empty = await open('#plugins')
+  expect(shown(empty)).toEqual({ panels: ['plugins'], heading: 'Plugins', current: ['Plugins'], accountRows: 0 })
+  expect(empty.querySelector('.empty')?.textContent).toBe('No sources added yet.')
+  expect(empty.textContent).toContain('Browse sources')
+  expect(empty.querySelector('.by-address')).not.toBeNull()
+  expect(empty.querySelector('[data-source]')).toBeNull()
+
+  unmount(hosts.pop()!)
+  plugins.statuses = [{ uri: 'https:source.test', state: 'connected', sources: [{ origin: 'extsrc', name: 'ExtSource' }] }]
+  const populated = await open('#plugins')
+  expect(populated.querySelectorAll('[data-plugin="https:source.test"]')).toHaveLength(1)
+  expect(populated.querySelector('.empty')).toBeNull()
 })
 
 test('#playback shows Playback, autoplay on until turned off, and the audio and subtitles a player starts in', async () => {
@@ -181,7 +196,8 @@ test('Sources ranks the cards of stub\'s players and every added source first, i
     { uri: 'npm:@spec/slow-source', state: 'connecting' },
   ]
   const host = await open('#sources')
-  expect([...host.querySelectorAll('h3.part')].map(heading => heading.textContent)).toEqual(['Play order', 'Merge order', 'Other sources', 'Added'])
+  expect([...host.querySelectorAll('h3.part')].map(heading => heading.textContent)).toEqual(['Play order', 'Merge order', 'Other sources'])
+  expect(host.querySelectorAll('[data-plugin]'), 'added packages live in Plugins').toHaveLength(0)
   const cardHeadings = [...host.querySelectorAll('[data-source] h2, [data-source] h3, [data-source] h4')]
   expect(new Set(cardHeadings.map(heading => heading.tagName)), 'a card\'s name is a level under its group\'s').toEqual(new Set(['H4']))
   expect(playOrder(host)).toEqual(['Crunchyroll', 'Prime Video', 'Netflix', ...editions, 'ExtSource'])
@@ -306,8 +322,8 @@ test('a pushState that drops the fragment, as the header\'s Settings link sends,
 
 // a panel with that id would be a fragment target, which the browser scrolls to on a reload
 test('no element carries an id a category link names, so following one scrolls nothing', async () => {
-  for (const hash of ['', '#sources', '#playback']) {
+  for (const hash of ['', '#sources', '#plugins', '#playback']) {
     const host = await open(hash)
-    expect(host.querySelector('#accounts, #sources, #playback'), hash || 'no fragment').toBeNull()
+    expect(host.querySelector('#accounts, #sources, #plugins, #playback'), hash || 'no fragment').toBeNull()
   }
 })

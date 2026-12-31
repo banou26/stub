@@ -143,7 +143,7 @@ test('Tracking waits until an export uses a connected list before asking for acc
   expect(questions[0]).toContain('Read and update your lists')
 })
 
-const CATEGORIES = ['Sources', 'Tracking', 'Playback', 'Appearance', 'Language']
+const CATEGORIES = ['Sources', 'Plugins', 'Tracking', 'Playback', 'Appearance', 'Language']
 const HOUR = 3_600_000
 
 // what stub keeps in this browser, the API keys an older stub kept, and one key that belongs to nobody
@@ -189,7 +189,7 @@ test('the page lists every category and shows Sources alone, its cards holding t
   // Simkl also has its own account control.
   await expect(page.locator('[data-source] [data-account]'), 'the header shows the FKN account, so this page does not').toHaveCount(8)
   await expect(page.locator('[data-account="fkn"]')).toHaveCount(0)
-  await expect(page.getByRole('heading', { name: /^(Accounts|Data|Tracking|Playback|Appearance|Language)$/ })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: /^(Accounts|Data|Plugins|Tracking|Playback|Appearance|Language)$/ })).toHaveCount(0)
 })
 
 /** Clicks a category, and checks it alone is shown, marked, below the header, with the page still at the top. */
@@ -211,13 +211,16 @@ test('clicking Playback shows Playback and hides Sources, and back, from the top
   expect(await scrollY(page), 'Sources is taller than the window').toBeGreaterThan(0)
   await picks(page, 'Playback')
   await expect(page.locator('[data-source]'), 'Sources is hidden').toHaveCount(0)
-  await picks(page, 'Sources')
+  await picks(page, 'Plugins')
   await expect(page.locator('[data-plugin]'), 'the seeded source is listed').toHaveCount(1)
+  await expect(page.locator('[data-source]'), 'Sources is hidden').toHaveCount(0)
+  await picks(page, 'Sources')
+  await expect(page.locator('[data-plugin]'), 'added packages live in Plugins').toHaveCount(0)
   await expect(sourceSwitches(page), 'every source stub ships with, each with a switch').toHaveCount(ALL)
   await expect(page.locator('[data-account="anilist"]')).toBeVisible()
   await expect(panel(page).locator('input[type="password"]'), 'no key form').toHaveCount(0)
   await page.goBack()
-  await expect(panel(page), 'back returns to the category before').toHaveAttribute('data-section', 'playback')
+  await expect(panel(page), 'back returns to the category before').toHaveAttribute('data-section', 'plugins')
 })
 
 // the owner, 2026-10-10: "display all of the native sources and make the user able to disable/enable
@@ -261,18 +264,16 @@ test('every source stub ships with is on by default, and one turned off stays of
   expect(await page.evaluate(() => localStorage.getItem('stub.sources.disabled'))).toBeNull()
 })
 
-test('searching sources preserves an unsaved package form and keeps reorder actions out of partial lists', async ({ page }) => {
+test('searching sources keeps switches usable, hides reorder actions in partial lists and keeps plugin rows in Plugins', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await withSources(page, [CONFIGURED_SOURCE])
-  const address = page.locator(`[data-plugin="${CONFIGURED_SOURCE}"]`).getByLabel('Address')
-  await address.fill('https://example.org/')
+  await expect(panel(page).locator('[data-plugin]')).toHaveCount(0)
   const search = panel(page).getByRole('searchbox', { name: 'Search sources' })
   await search.fill('crunchyroll.com')
   const result = panel(page).locator('[data-source]:visible')
   await expect(result).toHaveCount(1)
   await expect(result.getByRole('heading')).toHaveText('Crunchyroll')
   await expect(result.locator('.order, .grip')).toHaveCount(0)
-  await expect(address).toBeHidden()
   const icon = result.getByRole('switch', { name: 'Crunchyroll icon' })
   await icon.click()
   await expect(icon).not.toBeChecked()
@@ -281,7 +282,6 @@ test('searching sources preserves an unsaved package form and keeps reorder acti
   await expect(panel(page).getByText('No results found.')).toBeVisible()
   await panel(page).getByRole('button', { name: 'Clear search' }).click()
   await expect(search).toBeFocused()
-  await expect(address).toHaveValue('https://example.org/')
   await expect(page.locator('ol.play-order .grip').first()).toBeVisible()
   await expect(page.getByRole('switch', { name: 'Crunchyroll icon' })).not.toBeChecked()
 })
@@ -290,11 +290,13 @@ test('a keyboard reaches the categories and switches between them', async ({ pag
   await page.goto(`${origin}/settings`)
   await categories(page).getByRole('link', { name: 'Sources' }).focus()
   await page.keyboard.press('Tab')
-  await expect(categories(page).getByRole('link', { name: 'Tracking' })).toBeFocused()
-  await expect(categories(page).getByRole('link', { name: 'Tracking' })).toHaveCSS('outline-style', 'solid')
+  await expect(categories(page).getByRole('link', { name: 'Plugins' })).toBeFocused()
+  await expect(categories(page).getByRole('link', { name: 'Plugins' })).toHaveCSS('outline-style', 'solid')
   await page.keyboard.press('Enter')
-  await expect(panel(page)).toHaveAttribute('data-section', 'tracking')
-  await expect(categories(page).getByRole('link', { name: 'Tracking' })).toHaveAttribute('aria-current', 'true')
+  await expect(panel(page)).toHaveAttribute('data-section', 'plugins')
+  await expect(categories(page).getByRole('link', { name: 'Plugins' })).toHaveAttribute('aria-current', 'true')
+  await page.keyboard.press('Tab')
+  await expect(categories(page).getByRole('link', { name: 'Tracking' })).toBeFocused()
 })
 
 test('a link or a reload on #playback lands on Playback, and the header link or a category that is gone lands on Sources', async ({ page }) => {
@@ -366,6 +368,48 @@ test('on a wide screen each Playback selector sits beside its label', async ({ p
     return heading.right <= box.left && heading.bottom > box.top && box.bottom > heading.top ? [] : [label.textContent]
   }))
   expect(misplaced).toEqual([])
+})
+
+test('every Settings select draws its own inset chevron and all six categories fit without overflow', async ({ page }) => {
+  await page.goto(`${origin}/legal`)
+  for (const [dir, hash, count] of [
+    ['ltr', '#sources', 1],
+    ['ltr', '#playback', 3],
+    ['ltr', '#language', 1],
+    ['rtl', '#playback', 3],
+  ] as const) {
+    await page.evaluate(value => localStorage.setItem('stub.language', value), dir === 'rtl' ? 'ar' : 'en')
+    await page.goto(`${origin}/settings${hash}`)
+    await expect(panel(page).locator('select')).toHaveCount(count)
+    const checks = await panel(page).locator('select').evaluateAll(selects => selects.map(select => {
+      const style = getComputedStyle(select)
+      const isRtl = style.direction === 'rtl'
+      return {
+        appearance: style.appearance,
+        bgImage: style.backgroundImage,
+        bgPosX: style.backgroundPositionX,
+        endPad: parseFloat(isRtl ? style.paddingLeft : style.paddingRight),
+        isRtl,
+      }
+    }))
+    for (const check of checks) {
+      expect(check.appearance).toBe('none')
+      expect(check.bgImage).toContain('data:image/svg+xml')
+      expect(check.endPad).toBeGreaterThanOrEqual(30)
+      expect(check.bgPosX).toBe(check.isRtl ? '10px' : 'calc(100% - 10px)')
+    }
+  }
+  await page.evaluate(() => localStorage.setItem('stub.language', 'en'))
+  for (const width of [320, 390, 1440]) {
+    await page.setViewportSize({ width, height: 844 })
+    await page.goto(`${origin}/settings#sources`)
+    for (const title of CATEGORIES.slice(1)) {
+      await picks(page, title)
+      expect(await overflowX(page), `${width}px ${title}`).toBeLessThanOrEqual(0)
+    }
+    await picks(page, 'Sources')
+    expect(await overflowX(page), `${width}px Sources`).toBeLessThanOrEqual(0)
+  }
 })
 
 test('Playback has four switches, autoplay and blur episode ratings on by default, open episodes in a new tab off by default, and changes stay across a reload', async ({ page }) => {
@@ -502,8 +546,16 @@ const withSources = async (page: Page, uris: readonly string[]) => {
   await expect(panel(page)).toHaveAttribute('data-section', 'sources')
 }
 
+/** Opens Plugins with these addresses added, each in the state tests/fake-plugins.ts gives it. */
+const withPlugins = async (page: Page, uris: readonly string[]) => {
+  await page.goto(`${origin}/legal`)
+  await page.evaluate(list => localStorage.setItem('stub-enabled-plugins', JSON.stringify(list)), uris)
+  await page.goto(`${origin}/settings#plugins`)
+  await expect(panel(page)).toHaveAttribute('data-section', 'plugins')
+}
+
 test('a package opens its own settings only on a press and keeps the connection after Close, Escape or Done', async ({ page }) => {
-  await withSources(page, [PANEL_SOURCE, SPEC_SOURCES[0]])
+  await withPlugins(page, [PANEL_SOURCE, SPEC_SOURCES[0]])
   const row = page.locator(`[data-plugin="${PANEL_SOURCE}"]`)
   const open = row.getByRole('button', { name: 'Settings · Spec Panel' })
   await expect(open).toBeVisible()
@@ -545,8 +597,8 @@ test('a package opens its own settings only on a press and keeps the connection 
   expect(await readLocal(page)).not.toHaveProperty(PLUGIN_VALUES_KEY)
 })
 
-test('Sources lists each added source with its state, and says so once none is left', async ({ page }) => {
-  await withSources(page, SPEC_SOURCES)
+test('Plugins lists each added source with its state, and says so once none is left', async ({ page }) => {
+  await withPlugins(page, SPEC_SOURCES)
   const row = (uri: string) => page.locator(`[data-plugin="${uri}"]`)
   const [connected, family, connecting, failed] = SPEC_SOURCES
   await expect(row(connected).locator('.pill')).toHaveText('Connected')
@@ -564,7 +616,7 @@ test('Sources lists each added source with its state, and says so once none is l
 
 // the owner, 2026-10-30 (HOR-1164): "If I were to install a plugin that would require the user to set some configuration values, there's no way for plugins to define that and users to set them up."
 test('a source that lists settings shows them on its row, gets them when saved and on each connection, and they go when it goes', async ({ page }) => {
-  await withSources(page, [CONFIGURED_SOURCE, SPEC_SOURCES[0]])
+  await withPlugins(page, [CONFIGURED_SOURCE, SPEC_SOURCES[0]])
   const row = page.locator(`[data-plugin="${CONFIGURED_SOURCE}"]`)
   const told = () => page.evaluate(key => JSON.parse(sessionStorage.getItem(key) ?? '[]') as object[], SPEC_CONFIGURED_KEY)
   const address = row.getByLabel('Address')
@@ -599,7 +651,7 @@ test('a source that lists settings shows them on its row, gets them when saved a
 for (const [width, height] of [[1280, 800], [390, 844]] as const) {
   test(`at ${width}x${height} a source's settings stay inside its row, and the page never scrolls sideways`, async ({ page }) => {
     await page.setViewportSize({ width, height })
-    await withSources(page, [CONFIGURED_SOURCE])
+    await withPlugins(page, [CONFIGURED_SOURCE])
     const row = page.locator(`[data-plugin="${CONFIGURED_SOURCE}"]`)
     await expect(row.getByRole('button', { name: 'Save Spec Configured settings' })).toBeVisible()
     expect(await row.evaluate(element => {
@@ -632,6 +684,7 @@ test('every source an added package registered has a card, and one turned off st
   await page.reload()
   await expect(spec, 'kept in this browser').not.toBeChecked()
   await expect(card('spec-anime')).toHaveClass(/\boff\b/)
+  await picks(page, 'Plugins')
   await expect(page.locator('[data-plugin="npm:@spec/anime-source"] .pill'), 'its package stays').toHaveText('Connected')
 })
 
@@ -846,7 +899,7 @@ test.describe('on a touch screen', () => {
 
 test('adding by address shows a refused address\'s error under the group, and a good one is added', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  await withSources(page, [])
+  await withPlugins(page, [])
   await expect(panel(page).locator('.empty')).toHaveText('No sources added yet.')
   const group = panel(page).locator('.group')
   const input = panel(page).getByLabel('Or add one by its address')
@@ -878,7 +931,7 @@ test('adding by address shows a refused address\'s error under the group, and a 
 
 test('too narrow for one row, the Add button drops under the input at its full width', async ({ page }) => {
   await page.setViewportSize({ width: 280, height: 700 })
-  await withSources(page, [])
+  await withPlugins(page, [])
   const group = panel(page).locator('.group')
   const [groupBox, inputBox, addBox] = [await group.boundingBox(), await group.locator('input').boundingBox(), await group.getByRole('button').boundingBox()]
   expect(addBox!.y).toBeGreaterThanOrEqual(inputBox!.y + inputBox!.height - 1)
@@ -889,7 +942,7 @@ test('too narrow for one row, the Add button drops under the input at its full w
 
 /** The notice a link carrying this address raises. */
 const linkedNotice = async (page: Page, uri: string) => {
-  await page.goto(`${origin}/settings?plugins=${uri}`)
+  await page.goto(`${origin}/settings?plugins=${uri}#plugins`)
   return page.getByRole('status').filter({ has: page.getByRole('button', { name: 'OK', exact: true }) })
 }
 
@@ -943,7 +996,7 @@ for (const [width, height] of [[1280, 800], [390, 844]] as const) {
     expect(await pastNotice(notice), 'nothing runs past it').toEqual([])
     await expect(notice.getByRole('button', { name: `Remove ${DEAD}` })).toHaveCount(0)
     await expect(panel(page).locator(`[data-plugin="${DEAD}"]`)).toHaveCount(0)
-    expect(page.url(), 'and no site link carries it on').toBe(`${origin}/settings`)
+    expect(page.url(), 'and no site link carries it on').toBe(`${origin}/settings#plugins`)
 
     await notice.getByRole('button', { name: 'OK', exact: true }).click()
     await expect(notice).toHaveCount(0)
@@ -972,7 +1025,7 @@ test('Make temporary keeps a link\'s source on this tab\'s address alone, and a 
   const meta = panel(page).locator(`[data-plugin="${ANIME}"] .meta`)
   await expect(meta).toHaveText(`${ANIME} · Temporary`)
   expect(await page.evaluate(() => localStorage.getItem('stub-enabled-plugins'))).toBe('[]')
-  await expect(page).toHaveURL(`${origin}/settings?plugins=${ANIME}`)
+  await expect(page).toHaveURL(`${origin}/settings?plugins=${ANIME}#plugins`)
 
   await page.reload()
   await expect(meta).toHaveText(`${ANIME} · Temporary`)
@@ -1001,7 +1054,7 @@ test('it stays until answered, and a source Remove took stays off the url, throu
   await expect(page).toHaveURL(`${origin}/legal`)
 
   await page.goBack()
-  await expect(page).toHaveURL(`${origin}/settings`)
+  await expect(page).toHaveURL(`${origin}/settings#plugins`)
   await expect(panel(page)).toBeVisible()
   await page.waitForTimeout(800)
   await expect(panel(page).locator(`[data-plugin="${ANIME}"]`)).toHaveCount(0)
@@ -1015,8 +1068,8 @@ test('it stays until answered, and a source Remove took stays off the url, throu
 })
 
 test('a source already on the list shows nothing', async ({ page }) => {
-  await withSources(page, [ANIME])
-  await page.goto(`${origin}/settings?plugins=${ANIME}`)
+  await withPlugins(page, [ANIME])
+  await page.goto(`${origin}/settings?plugins=${ANIME}#plugins`)
   await expect(panel(page).locator(`[data-plugin="${ANIME}"] .pill`)).toHaveText('Connected')
   await page.waitForTimeout(800)
   await expect(page.getByRole('button', { name: 'OK', exact: true })).toHaveCount(0)
@@ -1114,7 +1167,7 @@ const broker = (appTab: boolean) => `<script>
  * Each fkn.app page answers `appTab` to whether stub is its own app.
  */
 const openedIn = async (page: Page, pages: string[], { at = STUB_SITE, appTab = false } = {}): Promise<Frame> => {
-  const chain = [...pages, `${at}/settings?plugins=${ANIME}`]
+  const chain = [...pages, `${at}/settings?plugins=${ANIME}#plugins`]
   await page.route(`${at}/**`, route => {
     const served = servedFile(route.request().url())
     return route.fulfill({ path: served, contentType: TYPES[extname(served)] ?? 'application/octet-stream' })
@@ -1166,7 +1219,7 @@ for (const [where, pages, at, answered] of [
 ] as const) {
   test(`a link adds nothing when ${where}`, async ({ page }) => {
     const stub = await openedIn(page, [...pages], { at })
-    if (answered) await expect.poll(() => stub.url(), { message: 'the link leaves the address once fkn.app has answered' }).toBe(`${at}/settings`)
+    if (answered) await expect.poll(() => stub.url(), { message: 'the link leaves the address once fkn.app has answered' }).toBe(`${at}/settings#plugins`)
     else await page.waitForTimeout(1_500)
     await expect(stub.getByRole('status').filter({ has: stub.getByRole('button', { name: 'OK', exact: true }) })).toHaveCount(0)
     await expect(panel(stub).locator(`[data-plugin="${ANIME}"]`)).toHaveCount(0)
@@ -1389,6 +1442,11 @@ test('the privacy page says what stub keeps, and its link to Sources opens that 
   await page.getByRole('link', { name: 'Settings, under Sources' }).first().click()
   await expect(page).toHaveURL(/\/settings#sources$/)
   await expect(panel(page)).toHaveAttribute('data-section', 'sources')
+  expect(await scrollY(page)).toBe(0)
+  await page.goto(`${origin}/privacy`)
+  await page.getByRole('link', { name: 'Settings, under Plugins' }).first().click()
+  await expect(page).toHaveURL(/\/settings#plugins$/)
+  await expect(panel(page)).toHaveAttribute('data-section', 'plugins')
   expect(await scrollY(page)).toBe(0)
 })
 
@@ -1981,13 +2039,18 @@ const drawnWords = async (page: Page, width: number) => {
   }, SPEC_SOURCES)
   await page.goto(`${origin}/settings#sources`)
   await expect(page.locator('[data-account="mal"] .actions button')).toBeVisible({ timeout: 30_000 })
-  await expect(page.locator(`[data-plugin="${SPEC_SOURCES[0]}"] .pill[data-state="connected"]`)).toBeVisible()
   await page.locator('[data-account="mal"] .actions button').click()
   await expect(page.locator('[data-account="mal"] .confirm')).toBeVisible()
   await settled()
   // This publisher's name contains the separator in the English date-range message.
   // Keep the translated words on either side under test.
   const words = (await wordsIn(page, SETTINGS)).map(word => word.replaceAll('Hana to Yume+', '花とゆめ＋'))
+
+  await page.goto(`${origin}/settings#plugins`)
+  await expect(page.locator('[data-section="plugins"]')).toBeVisible()
+  await expect(page.locator(`[data-plugin="${SPEC_SOURCES[0]}"] .pill[data-state="connected"]`)).toBeVisible()
+  await settled()
+  words.push(...await wordsIn(page, SETTINGS))
   await page.locator('.group input').fill('not a package')
   await page.locator('.group button').click()
   await expect(page.locator('[role="alert"]')).not.toHaveText('')
@@ -2022,7 +2085,7 @@ test.describe('in German, Japanese and the pseudo-language', () => {
       for (const width of [1440, 390]) {
         const { words, past, overflow } = await drawnWords(page, width)
         await expect(page.locator('html')).toHaveAttribute('lang', language)
-        expect(overflow, `${width} px`).toEqual([0, 0, 0, 0])
+        expect(overflow, `${width} px`).toEqual([0, 0, 0, 0, 0])
         expect(past, `${width} px`).toEqual([])
         expect(words.length, `${width} px: the control, the page's words were read`).toBeGreaterThan(400)
         expect(englishIn(words, code, translated), `${width} px`).toEqual([])

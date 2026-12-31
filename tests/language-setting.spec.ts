@@ -167,7 +167,7 @@ const pagesOverflow = async (page: Page, width: number) => {
   await at('/title/ag:(anilist:1,mal:1)', '[data-themes] li')
   await at(`/title/${LATE}`, '.heading > .second')
   await at(WATCH, '.player-container.fix button')
-  for (const section of ['sources', 'playback', 'appearance', 'language']) await at(`/settings#${section}`, `[data-section="${section}"]`)
+  for (const section of ['sources', 'plugins', 'playback', 'appearance', 'language']) await at(`/settings#${section}`, `[data-section="${section}"]`)
   return overflow
 }
 
@@ -179,7 +179,7 @@ for (const language of ['de', 'ja', 'vi', 'hu', 'el', 'hi']) {
     const overflow = await pagesOverflow(page, 390)
     await expect(page.locator('html')).toHaveAttribute('lang', language)
     expect(overflow).toEqual(Object.fromEntries(Object.keys(overflow).map(path => [path, 0])))
-    expect(Object.keys(overflow), 'the control: every page was drawn').toHaveLength(8)
+    expect(Object.keys(overflow), 'the control: every page was drawn').toHaveLength(9)
     // the control: the same reading sees a page wider than the window
     await page.evaluate(() => document.body.append(Object.assign(document.createElement('div'), { style: 'width: 2000px; height: 1px' })))
     expect(await overflowX(page)).toBeGreaterThan(0)

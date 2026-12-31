@@ -51,8 +51,9 @@ const Privacy = () => (
     <h2>What stub keeps</h2>
     <p>
       stub sets no advertising or tracking cookies and runs no analytics or telemetry. This is everything
-      it keeps, where, and for how long. You sign out of a site and remove a source you added in{' '}
-      <Link to="/settings#sources">Settings, under Sources</Link>. Clearing this site's data in your
+      it keeps, where, and for how long. You sign out of a site in{' '}
+      <Link to="/settings#sources">Settings, under Sources</Link>, and remove a source you added in{' '}
+      <Link to="/settings#plugins">Settings, under Plugins</Link>. Clearing this site's data in your
       browser removes everything stub keeps in this browser.
     </p>
     <ul css={keptStyle}>
@@ -323,7 +324,7 @@ const Privacy = () => (
       which can sync to your FKN account. Stub keeps the result only for the current playback.
     </p>
     <p>
-      Sources you add in <Link to="/settings#sources">Settings</Link>, or that a link adds, are told the language you
+      Sources you add in <Link to="/settings#plugins">Settings</Link>, or that a link adds, are told the language you
       picked there, or else your browser's, and the audio and subtitle languages you picked there or last picked in a player, so they can offer releases in
       them. A source also receives what you enter for it there, such as an access key, and its own code decides where
       that goes. A subtitle source you enable can receive the title, catalogue IDs, episode and release name,
@@ -331,7 +332,7 @@ const Privacy = () => (
       subtitle text or a link for Stub to fetch through FKN.
     </p>
     <p>
-      Sources you add in <Link to="/settings#sources">Settings</Link> run their own code in an isolated frame.
+      Sources you add in <Link to="/settings#plugins">Settings</Link> run their own code in an isolated frame.
       A source can use the FKN extension to load its site and show a verification page in your browser session.
       The site then sees your IP address. If the extension is unavailable, FKN can load the page through its proxy. When a
       stream plays through an added source or third-party embed, that player or host sees your IP address and handles

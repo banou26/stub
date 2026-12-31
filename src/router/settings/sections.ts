@@ -2,6 +2,7 @@ import { defineMessages } from 'react-intl'
 
 const TITLES = defineMessages({
   sources: { id: 'Sources', defaultMessage: 'Sources' },
+  plugins: { id: 'Plugins', defaultMessage: 'Plugins' },
   tracking: { id: 'Tracking', defaultMessage: 'Tracking' },
   playback: { id: 'Playback', defaultMessage: 'Playback' },
   appearance: { id: 'Appearance', defaultMessage: 'Appearance' },
@@ -11,6 +12,7 @@ const TITLES = defineMessages({
 /** The settings page's categories, in the order its list shows them, each titled by its message. */
 export const SETTINGS_SECTIONS = [
   { id: 'sources', title: TITLES.sources },
+  { id: 'plugins', title: TITLES.plugins },
   { id: 'tracking', title: TITLES.tracking },
   { id: 'playback', title: TITLES.playback },
   { id: 'appearance', title: TITLES.appearance },

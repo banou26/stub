@@ -1,7 +1,7 @@
 import type { FknBackend } from '../../utils/fkn-backend'
 
 import { css } from '@emotion/react'
-import { CirclePlay, Languages, Layers, ListChecks, Palette } from 'lucide-react'
+import { CirclePlay, Languages, Layers, ListChecks, Palette, Plug } from 'lucide-react'
 import { useEffect, useState } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 import { useLocationProperty } from 'wouter/use-browser-location'
@@ -13,6 +13,7 @@ import { DiscoverySwitch } from '../home/discovery-switch'
 import { Appearance } from './appearance'
 import { LanguageSection } from './language'
 import { PlaybackSection } from './playback'
+import { PluginsSection } from './plugins'
 import { SETTINGS_SECTIONS, sectionFromHash } from './sections'
 import { SourcesSection } from './sources'
 import { ActivitySettings } from './activity'
@@ -20,7 +21,7 @@ import { TrackingSection } from './tracking'
 import { sectionStyle } from './style'
 import { crunchyroll, prime, settingsSaved, sites, status } from './wiring'
 
-const icons = { sources: Layers, tracking: ListChecks, playback: CirclePlay, appearance: Palette, language: Languages }
+const icons = { sources: Layers, plugins: Plug, tracking: ListChecks, playback: CirclePlay, appearance: Palette, language: Languages }
 
 const style = css`
   --settings-panel: #181819;
@@ -165,6 +166,7 @@ const Settings = () => {
       <section css={sectionStyle} data-section={current.id} aria-labelledby="settings-section-title">
         {current.id !== 'sources' && title}
         {current.id === 'sources' ? <SourcesSection backend={backend} crunchyroll={crunchyroll} prime={prime} sites={sites} status={status}>{title}</SourcesSection>
+          : current.id === 'plugins' ? <PluginsSection/>
           : current.id === 'tracking' ? (
             <>
               <div className="rows">

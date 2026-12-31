@@ -157,8 +157,8 @@ To try the build before publishing, put `index.html` and the `dist/` directory s
 <script type="module" src="./dist/index.js"></script>
 ```
 
-1. In [Stub](https://stub.fkn.app/), open **Settings > Sources**. Under **Or add one by its address**, enter your [site root](https://docs.fkn.dev/guides/packages/#sources-over-https), such as `https://voyage.example.org/`. Use a lowercase hostname and omit any port, file path, query or fragment.
-2. Choose **Add** and confirm. Look for **Voyage Catalogue** under **Added**. Search for **Star Voyage** and open the result. This example supplies metadata only.
+1. In [Stub](https://stub.fkn.app/), open **Settings > Plugins**. Under **Or add one by its address**, enter your [site root](https://docs.fkn.dev/guides/packages/#sources-over-https), such as `https://voyage.example.org/`. Use a lowercase hostname and omit any port, file path, query or fragment.
+2. Choose **Add** and confirm. Look for **Voyage Catalogue** in the list. Search for **Star Voyage** and open the result. This example supplies metadata only.
 3. To make the plugin discoverable, [publish the built package](https://docs.fkn.dev/recipes/build-a-package/) publicly on npm with all three keywords from the manifest. Stub asks FKN for plugins with ID `stub` when someone chooses **Browse sources**. Registry indexing can take time. You can add a published package immediately by its address, such as `npm:@your-scope/voyage`.
 
 If the package appears but fails to connect, check that `main` exists in the archive, the module registers `onConnect`, and the protocol matches. If Stub rejects a source, check for an invalid origin or a collision with an installed source. A package can return `{ sources: [...] }` to serve several distinct origins on one connection.

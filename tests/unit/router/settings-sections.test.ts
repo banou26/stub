@@ -4,12 +4,13 @@ import { intl } from '../../../src/i18n'
 import { SETTINGS_SECTIONS, sectionFromHash } from '../../../src/router/settings/sections'
 
 test('each category has a name and a stable fragment in navigation order', () => {
-  expect(SETTINGS_SECTIONS.map(section => intl.formatMessage(section.title))).toEqual(['Sources', 'Tracking', 'Playback', 'Appearance', 'Language'])
-  expect(SETTINGS_SECTIONS.map(section => section.id)).toEqual(['sources', 'tracking', 'playback', 'appearance', 'language'])
+  expect(SETTINGS_SECTIONS.map(section => intl.formatMessage(section.title))).toEqual(['Sources', 'Plugins', 'Tracking', 'Playback', 'Appearance', 'Language'])
+  expect(SETTINGS_SECTIONS.map(section => section.id)).toEqual(['sources', 'plugins', 'tracking', 'playback', 'appearance', 'language'])
 })
 
 test('a fragment picks its category, spelled as location.hash spells it', () => {
   expect(sectionFromHash('#sources')).toBe('sources')
+  expect(sectionFromHash('#plugins')).toBe('plugins')
   expect(sectionFromHash('#tracking')).toBe('tracking')
   expect(sectionFromHash('#playback')).toBe('playback')
   expect(sectionFromHash('#appearance')).toBe('appearance')
