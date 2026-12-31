@@ -102,7 +102,20 @@ export const sectionStyle = css`
     padding-inline: 1rem;
   }
 
-  select { width: min(24rem, 100%); cursor: pointer; text-overflow: ellipsis; }
+  select {
+    appearance: none;
+    -webkit-appearance: none;
+    width: min(24rem, 100%);
+    padding-inline: 1rem 3.2rem;
+    cursor: pointer;
+    text-overflow: ellipsis;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23b9b9bf' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 1rem center;
+    background-size: 1.5rem;
+  }
+  select:dir(rtl) { background-position: left 1rem center; }
+  select:disabled { cursor: default; opacity: .55; }
   select:hover, input[type=text]:hover { border-color: #616166; }
   input[type=text]::placeholder { color: var(--settings-muted); }
   input[role=switch] { background-color: #55555a; }
