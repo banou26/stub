@@ -47,7 +47,7 @@ vi.mock('urql', async () => {
   }
 })
 vi.mock('lucide-react', () => Object.fromEntries(
-  ['BookOpen', 'Check', 'ChevronLeft', 'ChevronRight', 'ChevronsLeftRight', 'ChevronsRightLeft', 'Clapperboard', 'Frown', 'LayoutList', 'List', 'LoaderCircle', 'Lock', 'LucidePause', 'LucidePlay', 'LucideStar', 'Meh', 'Minus', 'Network', 'Plus', 'Search', 'Share2', 'Smile', 'Square', 'Star', 'User', 'Volume', 'Volume1', 'Volume2', 'VolumeX', 'X']
+  ['BookOpen', 'Check', 'ChevronLeft', 'ChevronRight', 'ChevronsLeftRight', 'ChevronsRightLeft', 'Clapperboard', 'Frown', 'LayoutList', 'List', 'LoaderCircle', 'Lock', 'LucidePause', 'LucidePlay', 'LucideStar', 'Maximize', 'Meh', 'Minimize', 'Minus', 'Network', 'Plus', 'Search', 'Share2', 'Smile', 'Square', 'Star', 'User', 'Volume', 'Volume1', 'Volume2', 'VolumeX', 'X']
     .map(name => [name, () => null])))
 vi.mock('../../../src/worker', () => ({
   trackerCheck: async () => {},
@@ -524,6 +524,152 @@ describe('the preview', () => {
     await loads()
     expect(requested, 'the control: loaded once no trailer plays').toContain('https://img.test/frieren-trailer-banner.jpg')
     expect(header()).toContain('https://img.test/frieren-trailer-banner.jpg')
+  })
+
+  describe('trailer fullscreen', () => {
+    let savedEnabled: PropertyDescriptor | undefined
+    let savedElement: PropertyDescriptor | undefined
+    let savedExit: PropertyDescriptor | undefined
+    let savedRequest: PropertyDescriptor | undefined
+    let active: Element | null
+    let requestSpy: ReturnType<typeof vi.fn>
+    let exitSpy: ReturnType<typeof vi.fn>
+
+    const setFullscreen = (element: Element | null) => {
+      active = element
+      act(() => { document.dispatchEvent(new Event('fullscreenchange')) })
+    }
+
+    const stubFullscreen = (enabled: boolean) => {
+      active = null
+      requestSpy = vi.fn(async function (this: Element) { setFullscreen(this) })
+      exitSpy = vi.fn(async () => { setFullscreen(null) })
+      Object.defineProperty(document, 'fullscreenEnabled', { configurable: true, get: () => enabled })
+      Object.defineProperty(document, 'fullscreenElement', { configurable: true, get: () => active })
+      Object.defineProperty(document, 'exitFullscreen', { configurable: true, writable: true, value: exitSpy })
+      Object.defineProperty(Element.prototype, 'requestFullscreen', { configurable: true, writable: true, value: requestSpy })
+    }
+
+    beforeEach(() => {
+      savedEnabled = Object.getOwnPropertyDescriptor(document, 'fullscreenEnabled')
+      savedElement = Object.getOwnPropertyDescriptor(document, 'fullscreenElement')
+      savedExit = Object.getOwnPropertyDescriptor(document, 'exitFullscreen')
+      savedRequest = Object.getOwnPropertyDescriptor(Element.prototype, 'requestFullscreen')
+    })
+
+    afterEach(() => {
+      const restore = (target: object, key: string, descriptor: PropertyDescriptor | undefined) => {
+        if (descriptor) Object.defineProperty(target, key, descriptor)
+        else delete (target as Record<string, unknown>)[key]
+      }
+      restore(document, 'fullscreenEnabled', savedEnabled)
+      restore(document, 'fullscreenElement', savedElement)
+      restore(document, 'exitFullscreen', savedExit)
+      restore(Element.prototype, 'requestFullscreen', savedRequest)
+    })
+
+    test('toggles trailer fullscreen and updates button label', async () => {
+      stubFullscreen(true)
+      const { answer } = preview(posterOnly.uri)
+      answer(withBanner('https://img.test/frieren-fs-banner.jpg', [trailer]))
+
+      const button = modal().querySelector('.trailer .player-controls button.fullscreen')!
+      expect(button).not.toBeNull()
+      expect(button.getAttribute('aria-label')).toBe('Enter fullscreen')
+
+      click(button)
+      await loads()
+      const trailerBox = modal().querySelector('.trailer')!
+      expect(requestSpy).toHaveBeenCalledTimes(1)
+      expect(requestSpy.mock.instances[0]).toBe(trailerBox)
+      expect(button.getAttribute('aria-label')).toBe('Exit fullscreen')
+
+      click(button)
+      await loads()
+      expect(exitSpy).toHaveBeenCalledTimes(1)
+      expect(button.getAttribute('aria-label')).toBe('Enter fullscreen')
+    })
+
+    test('ignores Escape in the modal while trailer is fullscreen and closes after exit', async () => {
+      stubFullscreen(true)
+      const { answer, history } = preview(posterOnly.uri)
+      answer(withBanner('https://img.test/frieren-fs-esc.jpg', [trailer]))
+
+      const button = modal().querySelector('.trailer .player-controls button.fullscreen')!
+      click(button)
+      await loads()
+      expect(active).toBe(modal().querySelector('.trailer'))
+
+      act(() => {
+        modal().dispatchEvent(Object.assign(new Event('keydown', { bubbles: true, cancelable: true }), { key: 'Escape' }))
+      })
+      expect(document.body.querySelector('.modal'), 'Escape while fullscreen keeps modal open').not.toBeNull()
+
+      setFullscreen(null)
+      act(() => {
+        modal().dispatchEvent(Object.assign(new Event('keydown', { bubbles: true, cancelable: true }), { key: 'Escape' }))
+      })
+      expect(document.body.querySelector('.modal'), 'Escape after exit closes modal').toBeNull()
+      expect(history.at(-1)).toBe('/')
+    })
+
+    test('hides fullscreen button when document fullscreen is disabled', () => {
+      stubFullscreen(false)
+      const { answer } = preview(posterOnly.uri)
+      answer(withBanner('https://img.test/frieren-fs-off.jpg', [trailer]))
+
+      expect(modal().querySelector('.trailer .player-controls button.playback')).not.toBeNull()
+      expect(modal().querySelector('.trailer .player-controls button.fullscreen')).toBeNull()
+    })
+
+    test('exits fullscreen if the trailer disappears while fullscreen', async () => {
+      stubFullscreen(true)
+      const { answer } = preview(posterOnly.uri)
+      answer(withBanner('https://img.test/frieren-fs-drop.jpg', [trailer]))
+
+      const button = modal().querySelector('.trailer .player-controls button.fullscreen')!
+      click(button)
+      await loads()
+      expect(active).toBe(modal().querySelector('.trailer'))
+
+      answer(withBanner('https://img.test/frieren-fs-drop.jpg', []))
+      await loads()
+      expect(exitSpy).toHaveBeenCalledTimes(1)
+      expect(active).toBeNull()
+    })
+
+    test('restores modal focus on fullscreen exit only when focus fell to body', async () => {
+      stubFullscreen(true)
+      const { answer } = preview(posterOnly.uri)
+      answer(withBanner('https://img.test/frieren-fs-focus.jpg', [trailer]))
+
+      const dialog = modal() as HTMLElement
+      const button = dialog.querySelector('.trailer .player-controls button.fullscreen') as HTMLButtonElement
+      const savedActive = Object.getOwnPropertyDescriptor(document, 'activeElement')
+      const focusSpy = vi.spyOn(dialog, 'focus')
+      let focused: Element = document.body
+      Object.defineProperty(document, 'activeElement', { configurable: true, get: () => focused })
+      try {
+        click(button)
+        await loads()
+        expect(active).toBe(dialog.querySelector('.trailer'))
+        focusSpy.mockClear()
+
+        focused = button
+        setFullscreen(null)
+        expect(focusSpy).not.toHaveBeenCalled()
+
+        click(button)
+        await loads()
+        focused = document.body
+        setFullscreen(null)
+        expect(focusSpy).toHaveBeenCalledWith({ preventScroll: true })
+      } finally {
+        focusSpy.mockRestore()
+        if (savedActive) Object.defineProperty(document, 'activeElement', savedActive)
+        else delete (document as unknown as Record<string, unknown>).activeElement
+      }
+    })
   })
 })
 

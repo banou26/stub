@@ -1,5 +1,6 @@
 import type { HTMLAttributes } from 'react'
 
+import { fullscreenElement } from '@banou/ponyfill/fullscreen'
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks'
 import { FloatingFocusManager, FloatingOverlay, FloatingPortal, useClick, useFloating, useInteractions } from '@floating-ui/react'
 
@@ -36,15 +37,32 @@ const ModalBackdrop = (
   useEffect(() => {
     const el = elements.floating
     if (!el) return
+    const doc = el.ownerDocument
+    let heldFullscreen = false
+    const onFullscreenChange = () => {
+      const current = fullscreenElement(doc)
+      if (current && el.contains(current)) {
+        heldFullscreen = true
+      } else if (heldFullscreen && !current) {
+        heldFullscreen = false
+        if (doc.activeElement === doc.body) el.focus({ preventScroll: true })
+      }
+    }
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !event.defaultPrevented) {
+      if (event.key === 'Escape' && !event.defaultPrevented && !fullscreenElement(doc)) {
         event.preventDefault()
         event.stopPropagation()
         onCloseRef.current()
       }
     }
     el.addEventListener('keydown', onKeyDown)
-    return () => el.removeEventListener('keydown', onKeyDown)
+    doc.addEventListener('fullscreenchange', onFullscreenChange)
+    doc.addEventListener('webkitfullscreenchange', onFullscreenChange)
+    return () => {
+      el.removeEventListener('keydown', onKeyDown)
+      doc.removeEventListener('fullscreenchange', onFullscreenChange)
+      doc.removeEventListener('webkitfullscreenchange', onFullscreenChange)
+    }
   }, [elements.floating])
   // useClick's key handlers would take Space from every control inside that is not a button
   const { getReferenceProps, getFloatingProps } = useInteractions([useClick(context, { keyboardHandlers: false })])

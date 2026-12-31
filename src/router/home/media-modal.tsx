@@ -2,6 +2,7 @@ import type { GetReleasingMediaPageSubscription } from '../../generated/graphql'
 import type { MediaParams } from '../path'
 import type { DetailsMedia } from './media-details'
 
+import { exitFullscreen, fullscreenElement, fullscreenEnabled, requestFullscreen } from '@banou/ponyfill/fullscreen'
 import { css } from '@emotion/react'
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'preact/hooks'
 import { useIntl } from 'react-intl'
@@ -11,7 +12,7 @@ import { Link, Redirect, useLocation, useParams } from 'wouter'
 import { MediaDescriptionContentType } from '../../generated/graphql'
 import YoutubeMinimalPlayer from '../../components/yt-minimal-player'
 import { MediaFriends } from '../../components/media-friends'
-import { LucidePause, LucidePlay, X } from 'lucide-react'
+import { LucidePause, LucidePlay, Maximize, Minimize, X } from 'lucide-react'
 import VolumeControl from '../../components/volume-control'
 import Collapsible from '../../components/collapsible'
 import MediaCategories, { categoriesStyle } from '../../components/media-categories'
@@ -140,7 +141,7 @@ scrollbar-gutter: stable;
       align-items: center;
       gap: 1rem;
 
-      & > .playback {
+      & > .playback, & > .fullscreen {
         position: relative;
         width: 3rem;
         height: 3rem;
@@ -168,6 +169,34 @@ scrollbar-gutter: stable;
           left: 50%;
           transform: translate(-50%, -50%);
         }
+      }
+    }
+
+    &:fullscreen {
+      aspect-ratio: auto;
+      width: 100%;
+      height: 100%;
+      background: #000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      container-type: size;
+
+      &::after {
+        display: none;
+      }
+
+      .player {
+        position: relative;
+        top: auto;
+        inset-inline-start: auto;
+        width: min(100cqw, calc(100cqh * 16 / 9));
+        height: min(100cqh, calc(100cqw * 9 / 16));
+        border-radius: 0;
+      }
+
+      .player-controls {
+        inset-inline-end: 1.8rem;
       }
     }
   }
@@ -977,6 +1006,41 @@ const MediaModal = ({ mediaNodes, closeTo = '/' }: { mediaNodes: GetReleasingMed
   const [playerPaused, setPlayerPaused] = useState(false)
   const [playerMuted, setPlayerMuted] = useState(true)
   const [playerVolume, setPlayerVolume] = useState(0.25)
+  const trailerRef = useRef<HTMLDivElement>(null)
+  const canFullscreen = typeof document !== 'undefined' && fullscreenEnabled(document)
+  const [trailerFullscreen, setTrailerFullscreen] = useState(false)
+
+  useEffect(() => {
+    const sync = () => {
+      setTrailerFullscreen(Boolean(trailerRef.current && fullscreenElement(document) === trailerRef.current))
+    }
+    sync()
+    document.addEventListener('fullscreenchange', sync)
+    document.addEventListener('webkitfullscreenchange', sync)
+    return () => {
+      document.removeEventListener('fullscreenchange', sync)
+      document.removeEventListener('webkitfullscreenchange', sync)
+      if (trailerRef.current && fullscreenElement(document) === trailerRef.current) {
+        void exitFullscreen(document).catch(() => {})
+      }
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!selectedTrailer?.url && trailerRef.current && fullscreenElement(document) === trailerRef.current) {
+      void exitFullscreen(document).catch(() => {})
+    }
+  }, [selectedTrailer?.url])
+
+  const toggleTrailerFullscreen = useCallback(() => {
+    const container = trailerRef.current
+    if (!container) return
+    if (fullscreenElement(document) === container) {
+      void exitFullscreen(document).catch(() => {})
+    } else {
+      void requestFullscreen(container).catch(() => {})
+    }
+  }, [])
 
   // The address grows as the store folds more sources into the cluster, so a page opened knowing one
   // source ends up at the uri naming all of them; an address the page wrote also follows a split down.
@@ -1051,7 +1115,7 @@ const MediaModal = ({ mediaNodes, closeTo = '/' }: { mediaNodes: GetReleasingMed
       {closeButton}
       {/* until the details say it is a film, the preview draws a series' */}
       <div className={movie || reader ? 'hero film' : 'hero'}>
-        <div className="trailer" style={!selectedTrailer?.url && headerUrl ? { backgroundImage: `url(${headerUrl})` } : {}}>
+        <div ref={trailerRef} className="trailer" style={!selectedTrailer?.url && headerUrl ? { backgroundImage: `url(${headerUrl})` } : {}}>
           {
             selectedTrailer?.url
               ? (
@@ -1092,6 +1156,27 @@ const MediaModal = ({ mediaNodes, closeTo = '/' }: { mediaNodes: GetReleasingMed
               defaultVolume={playerVolume}
               onVolumeUpdate={volume => setPlayerVolume(volume)}
             />
+            {canFullscreen && (
+              <button
+                type="button"
+                className="fullscreen"
+                aria-label={trailerFullscreen
+                  ? intl.formatMessage({ id: 'Exit fullscreen', defaultMessage: 'Exit fullscreen' })
+                  : intl.formatMessage({ id: 'Enter fullscreen', defaultMessage: 'Enter fullscreen' })}
+                onClick={toggleTrailerFullscreen}
+              >
+                {
+                  trailerFullscreen
+                    ? <Minimize className="icon-outline" size={26} strokeWidth={3} stroke="black" aria-hidden="true"/>
+                    : <Maximize className="icon-outline" size={26} strokeWidth={3} stroke="black" aria-hidden="true"/>
+                }
+                {
+                  trailerFullscreen
+                    ? <Minimize className="icon-body" size={26} aria-hidden="true"/>
+                    : <Maximize className="icon-body" size={26} aria-hidden="true"/>
+                }
+              </button>
+            )}
           </div>
         </div>
         <div className="over">
