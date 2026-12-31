@@ -312,16 +312,74 @@ const SAVED: Record<string, string> = {
 }
 
 const DUNE_SEARCH = [{ type: 'movie', movie: { title: 'Dune', year: 2021, ids: { trakt: 486228, slug: 'dune-2021', imdb: 'tt1160419', tmdb: 438631 } } }]
+const BLADE_RUNNER_SEARCH = [{ type: 'show', show: { title: 'Blade Runner 2099', year: 2026, ids: { trakt: 193839, slug: 'blade-runner-2099', imdb: 'tt18224594', tmdb: 171802, tvdb: 424855 } } }]
+const BLADE_RUNNER_SEASONS = [{ number: 1, episodes: Array.from({ length: 8 }, (_, idx) => ({ number: idx + 1 })) }]
+const FROM_SEARCH = [{ type: 'show', show: { title: 'FROM', year: 2022, ids: { trakt: 188205, slug: 'from', imdb: 'tt9813792', tmdb: 124364, tvdb: 401003 } } }]
+const FROM_SEASONS = [1, 2].map(number => ({ number, episodes: Array.from({ length: 10 }, (_, idx) => ({ number: idx + 1 })) }))
 
-/** The worker's public fetch over the saved answers, ani.zip's by AniList id, and synthetic movie search. */
+const TVMAZE_SHOWS: Record<string, unknown> = {
+  '60458': { id: 60458, externals: { imdb: 'tt18224594', thetvdb: 424855 } },
+}
+
+const JW_SHOWS: Record<string, unknown> = {
+  ts330947: {
+    data: {
+      node: {
+        objectId: 330947,
+        content: { externalIds: { imdbId: 'tt18224594', tmdbId: '171802' } },
+        seasons: [{ objectId: 376680, content: { seasonNumber: 1 } }],
+      },
+    },
+  },
+  ts287292: {
+    data: {
+      node: {
+        objectId: 287292,
+        content: { externalIds: { imdbId: 'tt9813792', tmdbId: '124364' } },
+        seasons: [
+          { objectId: 297253, content: { seasonNumber: 1 } },
+          { objectId: 395239, content: { seasonNumber: 2 } },
+        ],
+      },
+    },
+  },
+}
+
+/** The worker's public fetch over the saved answers, ani.zip's by AniList id, and synthetic movie/TV lookups. */
 export const publicReads = () => {
   const asked: string[] = []
   let failing = false
-  const fetch = vi.fn(async (url: string) => {
+  const fetch = vi.fn(async (url: string, init?: RequestInit) => {
     asked.push(url)
     if (failing) return new Response('<html>not here</html>', { status: 502 })
     if (url === 'https://apiz.trakt.tv/search/tmdb/438631?type=movie' || url === 'https://apiz.trakt.tv/search/imdb/tt1160419?type=movie,show') {
       return new Response(JSON.stringify(DUNE_SEARCH), { status: 200 })
+    }
+    if (url === 'https://apiz.trakt.tv/search/imdb/tt18224594?type=show' || url === 'https://apiz.trakt.tv/search/tmdb/171802?type=show' || url === 'https://apiz.trakt.tv/search/tvdb/424855?type=show') {
+      return new Response(JSON.stringify(BLADE_RUNNER_SEARCH), { status: 200 })
+    }
+    if (url === 'https://apiz.trakt.tv/shows/193839/seasons?extended=episodes') {
+      return new Response(JSON.stringify(BLADE_RUNNER_SEASONS), { status: 200 })
+    }
+    if (url === 'https://apiz.trakt.tv/search/tmdb/124364?type=show' || url === 'https://apiz.trakt.tv/search/imdb/tt9813792?type=show') {
+      return new Response(JSON.stringify(FROM_SEARCH), { status: 200 })
+    }
+    if (url === 'https://apiz.trakt.tv/shows/188205/seasons?extended=episodes') {
+      return new Response(JSON.stringify(FROM_SEASONS), { status: 200 })
+    }
+    const tvmazeId = /^https:\/\/api\.tvmaze\.com\/shows\/(\d+)$/.exec(url)?.[1]
+    if (tvmazeId) {
+      return tvmazeId in TVMAZE_SHOWS
+        ? new Response(JSON.stringify(TVMAZE_SHOWS[tvmazeId]), { status: 200 })
+        : new Response(JSON.stringify({ name: 'Not Found', status: 404 }), { status: 404 })
+    }
+    if (url === 'https://apis.justwatch.com/graphql') {
+      const nodeId = (JSON.parse(String(init?.body ?? '{}')) as { variables?: { nodeId?: string } }).variables?.nodeId
+      if (nodeId && nodeId in JW_SHOWS) return new Response(JSON.stringify(JW_SHOWS[nodeId]), { status: 200 })
+      return new Response(JSON.stringify({
+        errors: [{ message: `resolver.findMergedTitle: no merge target found for ${nodeId ?? ''}` }],
+        data: { node: null },
+      }), { status: 200 })
     }
     const run = /^https:\/\/api\.ani\.zip\/mappings\?anilist_id=(\d+)&specials=1$/.exec(url)?.[1]
     const file = run ? `anizip-${run}.json` : SAVED[url]

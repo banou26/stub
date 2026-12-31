@@ -2,7 +2,7 @@ import type { FetchLike } from '../worker/backoff'
 import type { Edition } from './feed'
 
 import { fetchAnizipJsonMappings } from '../sources/anizip/extractor'
-import { TRAKT_API, TRAKT_HEADERS, traktApi, type TraktSearchResult, type TraktSeason } from '../sources/trakt/api'
+import { fetchTvmazeExternals, TRAKT_API, TRAKT_HEADERS, traktApi, type TraktSearchResult, type TraktSeason } from '../sources/trakt/api'
 import { keyId, targetOfKey, type TraktKey } from '../sources/trakt/identity'
 import { avatarOf, countOf, malformed, type CommentSource, type ReaderComment } from './model'
 
@@ -31,6 +31,15 @@ const pathOf = async (key: TraktKey, episode: number | undefined, fetch: FetchLi
       if (episode) tvdb = run?.episodes?.[String(episode)]?.tvdbId
       return run
     },
+    tvmaze: id => fetchTvmazeExternals(id, {
+      fetch: async (url, init) => {
+        const response = await publicRead(url, init)
+        if (!response.ok) return response
+        const data = await response.clone().json() as { id?: unknown } | null
+        if (!data || typeof data !== 'object' || data.id !== Number(id)) return malformed()
+        return response
+      },
+    }),
     trakt: async <T>(path: string) => {
       const answer = await traktApi<T>(path, { fetch: publicRead })
       const lookup = /^\/search\/(imdb|tmdb|tvdb)\/([^?]+)\?/.exec(path)

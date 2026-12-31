@@ -2,7 +2,7 @@ import type { FetchLike } from '../worker/backoff'
 import type { Edition } from './feed'
 
 import { loadCatalog } from '../sources/offline/catalog'
-import { traktKeyOf } from '../sources/trakt/identity'
+import { traktKeysOf } from '../sources/trakt/identity'
 import { catalogueTargetOf, identify } from '../tracking/identity'
 import { aniListDiscussion } from './anilist'
 import { commentFeed } from './feed'
@@ -39,15 +39,18 @@ export const watchComments = ({ uri, film, episode }: WatchTarget, fetch: FetchL
   if (!film && episode && ani.kind === 'id' && !disabled.includes('anilist')) {
     editions.push(aniListDiscussion(ani.id, episode, direct))
   }
-  const result = traktKeyOf(uri)
-  if (!disabled.includes('trakt') && result.kind === 'key') {
-    const { key } = result
-    const available = key.kind === 'run' ? !disabled.includes('anizip')
-      : key.kind === 'season' ? !film && key.season > 0
-      : key.kind === 'movie' ? film
-      : key.by === 'imdb' ? /^tt\d+$/.test(key.id)
-      : !film && /^[a-z0-9][a-z0-9-]*$/i.test(key.id)
-    if (available) editions.push(traktDiscussion(key, film ? undefined : episode!, direct))
+  const result = traktKeysOf(uri)
+  if (!disabled.includes('trakt') && result.kind === 'keys') {
+    const key = result.keys.find(candidate =>
+      candidate.kind === 'run' ? !disabled.includes('anizip')
+      : candidate.kind === 'season' ? !film && candidate.season > 0
+      // api.tvmaze.com allows direct browser fetches; apis.justwatch.com blocks CORS and must never be fetched here.
+      : candidate.kind === 'tvmaze-season' ? !film && candidate.season > 0 && !disabled.includes('tvmaze')
+      : candidate.kind === 'jw-season' ? false
+      : candidate.kind === 'movie' ? film
+      : candidate.by === 'imdb' ? /^tt\d+$/.test(candidate.id)
+      : !film && /^[a-z0-9][a-z0-9-]*$/i.test(candidate.id))
+    if (key) editions.push(traktDiscussion(key, film ? undefined : episode!, direct))
   }
   return commentFeed(editions.map(({ source, read }) => ({
     source, read: async (cursor, signal) => await matches() ? read(cursor, signal) : { comments: [] },

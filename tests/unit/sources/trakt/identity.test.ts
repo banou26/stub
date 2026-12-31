@@ -5,7 +5,11 @@ import { describe, expect, test } from 'vite-plus/test'
 import type { AnimeSeries } from '../../../../src/sources/anizip/extractor'
 import type { CatalogLookup } from '../../../../src/tracking/identity'
 
-import { targetOfKey, traktKeyOf, type IdentityReads, type TraktKey } from '../../../../src/sources/trakt/identity'
+import { forPage } from '../../../../src/i18n/said'
+import {
+  resolveTraktTarget, targetOfKey, traktKeyOf, traktKeysOf,
+  type IdentityReads, type JustWatchSeasonInfo, type TraktKey, type TraktTargetResult, type TvmazeExternals,
+} from '../../../../src/sources/trakt/identity'
 import { inEnglish } from '../../in-english'
 
 const DIR = `${__dirname}/__fixtures__/tracker`
@@ -33,7 +37,17 @@ const ROUTES: Record<string, unknown> = {
 }
 
 /** The saved answers by path, `runs` in place of ani.zip's own, and every read recorded. */
-const fake = ({ runs = RUNS, routes = ROUTES }: { runs?: AnimeSeries[], routes?: Record<string, unknown> } = {}) => {
+const fake = ({
+  runs = RUNS,
+  routes = ROUTES,
+  tvmaze = {},
+  justwatch = {},
+}: {
+  runs?: AnimeSeries[]
+  routes?: Record<string, unknown>
+  tvmaze?: Record<string, TvmazeExternals | undefined | Error>
+  justwatch?: Record<string, JustWatchSeasonInfo | undefined | Error>
+} = {}) => {
   const asked: string[] = []
   const reads: IdentityReads = {
     trakt: async <T>(path: string) => {
@@ -44,6 +58,18 @@ const fake = ({ runs = RUNS, routes = ROUTES }: { runs?: AnimeSeries[], routes?:
     anizip: async (by, id) => {
       asked.push(`ani.zip ${by} ${id}`)
       return runs.find(run => String(run.mappings[`${by}_id`]) === id) ?? 'Not Found' as never
+    },
+    tvmaze: async id => {
+      asked.push(`tvmaze ${id}`)
+      const entry = tvmaze[id]
+      if (entry instanceof Error) throw entry
+      return entry
+    },
+    justwatch: async (showId, seasonObjectId) => {
+      asked.push(`jw ${showId}-${seasonObjectId}`)
+      const entry = justwatch[`${showId}-${seasonObjectId}`]
+      if (entry instanceof Error) throw entry
+      return entry
     },
   }
   return { reads, asked }
@@ -84,9 +110,64 @@ describe('what a media is asked by', () => {
     expect(traktKeyOf('omdb:tt1160419')).toEqual({ kind: 'key', key: { kind: 'show', by: 'imdb', id: 'tt1160419' } })
   })
 
-  test('nothing to ask by: a bare TMDB id, or no id Trakt knows', () => {
+  test('nothing to ask by: a bare TMDB/TVmaze/JustWatch id, season 0, or no id Trakt knows', () => {
     expect(traktKeyOf('ag:(tmdb:209867)')).toEqual({ kind: 'none' })
+    expect(traktKeyOf('ag:(tvmaze:60458)')).toEqual({ kind: 'none' })
+    expect(traktKeyOf('ag:(tvmaze:60458-s0)')).toEqual({ kind: 'none' })
+    expect(traktKeyOf('ag:(jw:330947)')).toEqual({ kind: 'none' })
+    expect(traktKeyOf('ag:(jw:0-1)')).toEqual({ kind: 'none' })
+    expect(traktKeyOf('ag:(jw:1-0)')).toEqual({ kind: 'none' })
     expect(traktKeyOf('ag:(cr:GG5H5XQX4)')).toEqual({ kind: 'none' })
+  })
+
+  test('recognizes TVmaze and JustWatch season keys in priority order without falling through to whole-show keys', () => {
+    expect(traktKeysOf('ag:(jw:330947-376680,tvmaze:60458-s1)')).toEqual({
+      kind: 'keys',
+      keys: [
+        { kind: 'tvmaze-season', tvmaze: '60458', season: 1 },
+        { kind: 'jw-season', show: '330947', seasonObjectId: 376680 },
+      ],
+    })
+    expect(traktKeyOf('ag:(jw:330947-376680,tvmaze:60458-s1)')).toEqual({
+      kind: 'key',
+      key: { kind: 'tvmaze-season', tvmaze: '60458', season: 1 },
+    })
+    expect(traktKeyOf('ag:(jw:287292-297253,nf:81446288-1)')).toEqual({
+      kind: 'key',
+      key: { kind: 'jw-season', show: '287292', seasonObjectId: 297253 },
+    })
+    expect(traktKeyOf('ag:(jw:287292-395239)')).toEqual({
+      kind: 'key',
+      key: { kind: 'jw-season', show: '287292', seasonObjectId: 395239 },
+    })
+    expect(traktKeyOf('ag:(tvmaze:60458-s1)')).toEqual({
+      kind: 'key',
+      key: { kind: 'tvmaze-season', tvmaze: '60458', season: 1 },
+    })
+    expect(traktKeysOf('ag:(tmdb:171802-s1,tvmaze:60458-s1,jw:330947-376680,imdb:tt18224594,trakt:blade-runner-2099)')).toEqual({
+      kind: 'keys',
+      keys: [
+        { kind: 'season', tmdb: '171802', season: 1 },
+        { kind: 'tvmaze-season', tvmaze: '60458', season: 1 },
+        { kind: 'jw-season', show: '330947', seasonObjectId: 376680 },
+      ],
+    })
+    expect(traktKeysOf('ag:(anilist:154587,tvmaze:52279-s1,jw:222366-230388)', catalog)).toEqual({
+      kind: 'keys',
+      keys: [run('154587')],
+    })
+    expect(traktKeysOf('ag:(tmdb:movie-438631,jw:12345-67890)')).toEqual({
+      kind: 'keys',
+      keys: [{ kind: 'movie', by: 'tmdb', id: '438631' }],
+    })
+    expect(traktKeyOf('ag:(tvmaze:60458-s1,tvmaze:60458-s2)')).toEqual({
+      kind: 'ambiguous',
+      candidates: ['tvmaze:60458-s1', 'tvmaze:60458-s2'],
+    })
+    expect(traktKeyOf('ag:(jw:287292-297253,jw:287292-395239)')).toEqual({
+      kind: 'ambiguous',
+      candidates: ['jw:287292-297253', 'jw:287292-395239'],
+    })
   })
 })
 
@@ -168,5 +249,84 @@ describe('a season or whole show', () => {
   test('no show for the id has none, and a read that failed rejects so it is asked again', async () => {
     expect(await targetOfKey({ kind: 'season', tmdb: '120089', season: 1 }, fake({ routes: { '/search/tmdb/120089?type=show': [] } }).reads)).toMatchObject({ kind: 'none', why: inEnglish('Trakt has no show for this media') })
     await expect(targetOfKey({ kind: 'season', tmdb: '120089', season: 1 }, fake({ routes: {} }).reads)).rejects.toThrow('Trakt did not answer /search/tmdb/120089')
+  })
+
+  test('resolves TVmaze seasons via IMDb first, then TVDB, and handles missing data and failures', async () => {
+    const BLADE_RUNNER = { trakt: 193839, slug: 'blade-runner-2099', title: 'Blade Runner 2099' }
+    const brSeasons = [{ number: 1, episodes: Array.from({ length: 8 }, (_, idx) => ({ number: idx + 1 })) }]
+    const routes = {
+      '/search/imdb/tt18224594?type=show': [{ type: 'show', show: { title: 'Blade Runner 2099', ids: { trakt: 193839, slug: 'blade-runner-2099' } } }],
+      '/search/tvdb/424855?type=show': [{ type: 'show', show: { title: 'Blade Runner 2099', ids: { trakt: 193839, slug: 'blade-runner-2099' } } }],
+      '/shows/193839/seasons?extended=episodes': brSeasons,
+    }
+    const byImdb = fake({ routes, tvmaze: { '60458': { imdb: 'tt18224594', thetvdb: 424855 } } })
+    expect(await targetOfKey({ kind: 'tvmaze-season', tvmaze: '60458', season: 1 }, byImdb.reads)).toEqual({
+      kind: 'target',
+      target: { kind: 'show', range: { show: BLADE_RUNNER, season: 1, from: 1, to: 8 } },
+    })
+    expect(byImdb.asked).toEqual(['tvmaze 60458', '/search/imdb/tt18224594?type=show', '/shows/193839/seasons?extended=episodes'])
+
+    const byTvdb = fake({ routes: { ...routes, '/search/imdb/tt18224594?type=show': [] }, tvmaze: { '60458': { imdb: 'tt18224594', thetvdb: 424855 } } })
+    expect(await targetOfKey({ kind: 'tvmaze-season', tvmaze: '60458', season: 1 }, byTvdb.reads)).toEqual({
+      kind: 'target',
+      target: { kind: 'show', range: { show: BLADE_RUNNER, season: 1, from: 1, to: 8 } },
+    })
+    expect(byTvdb.asked).toEqual(['tvmaze 60458', '/search/imdb/tt18224594?type=show', '/search/tvdb/424855?type=show', '/shows/193839/seasons?extended=episodes'])
+
+    expect(await targetOfKey({ kind: 'tvmaze-season', tvmaze: '60458', season: 2 }, byImdb.reads)).toMatchObject({ kind: 'none', why: inEnglish('Trakt has no season 2 of this show') })
+    expect(await targetOfKey({ kind: 'tvmaze-season', tvmaze: '60458', season: 1 }, fake({ routes, tvmaze: { '60458': { imdb: null, thetvdb: null } } }).reads)).toMatchObject({ kind: 'none', why: inEnglish('Trakt has no show for this media') })
+    expect(await targetOfKey({ kind: 'tvmaze-season', tvmaze: '60458', season: 1 }, fake({ routes, tvmaze: {} }).reads)).toMatchObject({ kind: 'none', why: inEnglish('Trakt has no show for this media') })
+    await expect(targetOfKey({ kind: 'tvmaze-season', tvmaze: '60458', season: 1 }, fake({ routes, tvmaze: { '60458': new Error('TVmaze answered 503') } }).reads)).rejects.toThrow('TVmaze answered 503')
+  })
+
+  test('resolves JustWatch seasons via TMDB first, then IMDb, and handles missing data and failures', async () => {
+    const FROM = { trakt: 188205, slug: 'from', title: 'FROM' }
+    const fromSeasons = [1, 2].map(number => ({ number, episodes: Array.from({ length: 10 }, (_, idx) => ({ number: idx + 1 })) }))
+    const routes = {
+      '/search/tmdb/124364?type=show': [{ type: 'show', show: { title: 'FROM', ids: { trakt: 188205, slug: 'from' } } }],
+      '/search/imdb/tt9813792?type=show': [{ type: 'show', show: { title: 'FROM', ids: { trakt: 188205, slug: 'from' } } }],
+      '/shows/188205/seasons?extended=episodes': fromSeasons,
+    }
+    const byTmdb = fake({ routes, justwatch: { '287292-395239': { tmdb: '124364', imdb: 'tt9813792', seasonNumber: 2 } } })
+    expect(await targetOfKey({ kind: 'jw-season', show: '287292', seasonObjectId: 395239 }, byTmdb.reads)).toEqual({
+      kind: 'target',
+      target: { kind: 'show', range: { show: FROM, season: 2, from: 1, to: 10 } },
+    })
+    expect(byTmdb.asked).toEqual(['jw 287292-395239', '/search/tmdb/124364?type=show', '/shows/188205/seasons?extended=episodes'])
+
+    const byImdb = fake({ routes: { ...routes, '/search/tmdb/124364?type=show': [] }, justwatch: { '287292-297253': { tmdb: '124364', imdb: 'tt9813792', seasonNumber: 1 } } })
+    expect(await targetOfKey({ kind: 'jw-season', show: '287292', seasonObjectId: 297253 }, byImdb.reads)).toEqual({
+      kind: 'target',
+      target: { kind: 'show', range: { show: FROM, season: 1, from: 1, to: 10 } },
+    })
+
+    expect(await targetOfKey({ kind: 'jw-season', show: '287292', seasonObjectId: 999 }, fake({ routes, justwatch: {} }).reads)).toMatchObject({ kind: 'none', why: inEnglish('Trakt has no show for this media') })
+    expect(await targetOfKey({ kind: 'jw-season', show: '287292', seasonObjectId: 999 }, fake({ routes, justwatch: { '287292-999': { tmdb: '124364', imdb: 'tt9813792', seasonNumber: null } } }).reads)).toMatchObject({ kind: 'none', why: inEnglish('Trakt has no show for this media') })
+    await expect(targetOfKey({ kind: 'jw-season', show: '287292', seasonObjectId: 297253 }, fake({ routes, justwatch: { '287292-297253': new Error('JustWatch answered 502') } }).reads)).rejects.toThrow('JustWatch answered 502')
+  })
+
+  test('resolveTraktTarget falls back across season keys and rethrows the first error when none resolves', async () => {
+    const BLADE_RUNNER = { trakt: 193839, slug: 'blade-runner-2099', title: 'Blade Runner 2099' }
+    const keys: TraktKey[] = [
+      { kind: 'season', tmdb: '171802', season: 1 },
+      { kind: 'tvmaze-season', tvmaze: '60458', season: 1 },
+      { kind: 'jw-season', show: '330947', seasonObjectId: 376680 },
+    ]
+    const target = { kind: 'target' as const, target: { kind: 'show' as const, range: { show: BLADE_RUNNER, season: 1, from: 1, to: 8 } } }
+    const none: TraktTargetResult = {
+      kind: 'none',
+      why: forPage.formatMessage({ id: 'Trakt has no show for this media', defaultMessage: 'Trakt has no show for this media' }),
+    }
+
+    expect(await resolveTraktTarget(keys.slice(1), async key => key.kind === 'jw-season' ? target : none)).toEqual(target)
+    expect(await resolveTraktTarget(keys.slice(0, 2), async key => key.kind === 'tvmaze-season' ? target : none)).toEqual(target)
+    expect(await resolveTraktTarget(keys.slice(1), async key => {
+      if (key.kind === 'tvmaze-season') throw new Error('TVmaze down')
+      return target
+    })).toEqual(target)
+    await expect(resolveTraktTarget(keys.slice(1), async key => {
+      if (key.kind === 'tvmaze-season') throw new Error('TVmaze down')
+      return none
+    })).rejects.toThrow('TVmaze down')
   })
 })

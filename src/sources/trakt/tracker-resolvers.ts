@@ -7,7 +7,7 @@ import type { Said } from '../../i18n/said'
 import type { CatalogLookup } from '../../tracking/identity'
 import type { PageApi, SiteSession, SiteSessionResult } from '../../tracking/site-session'
 import type { SaveTurn } from '../mal/pacing'
-import type { TraktKey, TraktKeyResult, TraktTarget, TraktTargetResult } from './identity'
+import type { TraktKey, TraktKeysResult, TraktTarget, TraktTargetResult, TvmazeExternals } from './identity'
 import type { TraktPageAnswer, TraktPageApi } from './session-page'
 
 import { forPage, saidOf } from '../../i18n/said'
@@ -19,8 +19,8 @@ import { LIST_FRESH_MS, observeList } from '../../tracking/observe-list'
 import { trackerEdit } from '../../tracking/tracker-edit'
 import { fetchAnizipJsonMappings } from '../anizip/extractor'
 import { createMalPacer, createSaveQueue } from '../mal/pacing'
-import { traktApi } from './api'
-import { keyId, targetOfKey, traktKeyOf } from './identity'
+import { fetchJustWatchShow, fetchTvmazeExternals, traktApi, type JustWatchShowSeasons } from './api'
+import { keyId, resolveTraktTarget, targetOfKey, traktKeysOf } from './identity'
 import {
   TRAKT_TRACKER_ID, activitiesOf, buildLists, droppedOf, listEntryOf, listEntryOfMovie, listItemsOf,
   planMovieRemove, planMovieWrite, planShowRemove, planShowWrite, readAnswer, readList, seasonKey, traktTracker,
@@ -83,6 +83,8 @@ export const traktTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?: 
   let watching = false
   const written = new Set<() => void>()
   const targets = new Map<string, Promise<TraktTargetResult>>()
+  const tvmazeShows = new Map<string, Promise<TvmazeExternals | undefined>>()
+  const jwShows = new Map<string, Promise<JustWatchShowSeasons | undefined>>()
   const showSeasonCounts = new Map<number, Promise<Map<number, number>>>()
 
   const session = (ctx: TraktTrackerContext) => ctx.session<TraktPageApi>(TRAKT_TRACKER_ID)
@@ -228,6 +230,28 @@ export const traktTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?: 
     }
   }
 
+  const tvmazeFor = (ctx: TraktTrackerContext, id: string) => {
+    let asked = tvmazeShows.get(id)
+    if (!asked) {
+      asked = fetchTvmazeExternals(id, ctx)
+      tvmazeShows.set(id, asked)
+      const failed = asked
+      failed.catch(() => { if (tvmazeShows.get(id) === failed) tvmazeShows.delete(id) })
+    }
+    return asked
+  }
+
+  const jwFor = (ctx: TraktTrackerContext, showId: string) => {
+    let asked = jwShows.get(showId)
+    if (!asked) {
+      asked = fetchJustWatchShow(showId, ctx)
+      jwShows.set(showId, asked)
+      const failed = asked
+      failed.catch(() => { if (jwShows.get(showId) === failed) jwShows.delete(showId) })
+    }
+    return asked
+  }
+
   const targetForKey = (ctx: TraktTrackerContext, key: TraktKey) => {
     const id = keyId(key)
     let asked = targets.get(id)
@@ -235,6 +259,13 @@ export const traktTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?: 
       asked = targetOfKey(key, {
         trakt: path => traktApi(path, ctx),
         anizip: (by, run) => fetchAnizipJsonMappings(by, run, ctx),
+        tvmaze: showId => tvmazeFor(ctx, showId),
+        justwatch: async (showId, seasonObjectId) => {
+          const show = await jwFor(ctx, showId)
+          if (!show) return undefined
+          const seasonNumber = show.seasons.get(seasonObjectId)
+          return seasonNumber == null ? undefined : { imdb: show.imdb, tmdb: show.tmdb, seasonNumber }
+        },
       })
       targets.set(id, asked)
       const failed = asked
@@ -243,15 +274,18 @@ export const traktTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?: 
     return asked
   }
 
+  const resolveTargets = (ctx: TraktTrackerContext, keys: readonly TraktKey[]) =>
+    resolveTraktTarget(keys, key => targetForKey(ctx, key))
+
   const resolveUri = async (ctx: TraktTrackerContext, uri: string): Promise<
     | { kind: 'target', target: TraktTarget }
     | { kind: 'none', why?: Said }
     | { kind: 'ambiguous', candidates: string[] }
   > => {
-    const keyResult = traktKeyOf(uri, await catalogFor(uri, ctx.catalog))
+    const keyResult = traktKeysOf(uri, await catalogFor(uri, ctx.catalog))
     if (keyResult.kind === 'none') return { kind: 'none' }
     if (keyResult.kind === 'ambiguous') return { kind: 'ambiguous', candidates: keyResult.candidates }
-    const placed = await targetForKey(ctx, keyResult.key)
+    const placed = await resolveTargets(ctx, keyResult.keys)
     if (placed.kind === 'none') return { kind: 'none', why: placed.why }
     return { kind: 'target', target: placed.target }
   }
@@ -265,7 +299,7 @@ export const traktTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?: 
         )
     : undefined
 
-  const read = async (ctx: TraktTrackerContext, uri: string, key: TraktKey): Promise<TrackerAnswer> => {
+  const read = async (ctx: TraktTrackerContext, uri: string, keys: readonly TraktKey[]): Promise<TrackerAnswer> => {
     let resolved: TraktTarget
     let found: ListIndex
     try {
@@ -274,7 +308,7 @@ export const traktTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?: 
       if (result.kind === 'blocked') return answer(uri, 'PAUSED', { error: waitMessage(pacer.pausedUntil()) })
       if (result.kind === 'error') return errorAnswer(uri, traktTracker(userOf()), result.message)
       found = result.data
-      const placed = await targetForKey(ctx, key)
+      const placed = await resolveTargets(ctx, keys)
       if (placed.kind === 'none') return answer(uri, 'NO_ID', { error: placed.why }, found.user)
       resolved = placed.target
     } catch (error) {
@@ -535,9 +569,9 @@ export const traktTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?: 
       tracking: {
         subscribe: async function* (_parent: unknown, { input }: { input: { uri: string } }, ctx: TraktTrackerContext) {
           const { uri } = input
-          let keyResult: TraktKeyResult
+          let keyResult: TraktKeysResult
           try {
-            keyResult = traktKeyOf(uri, await catalogFor(uri, ctx.catalog))
+            keyResult = traktKeysOf(uri, await catalogFor(uri, ctx.catalog))
           } catch (error) {
             yield trackingOf(uri, errorAnswer(uri, traktTracker(userOf()), messageOf(error)))
             return
@@ -566,7 +600,7 @@ export const traktTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?: 
                 last = answer(uri, 'PAUSED', { error: waitMessage(pausedUntil) })
                 yield trackingOf(uri, last)
               }
-              last = await read(ctx, uri, keyResult.key)
+              last = await read(ctx, uri, keyResult.keys)
               const retry = last.state === 'PAUSED' && pacer.pausedUntil() !== undefined
               yield trackingOf(uri, last)
               if (retry) continue

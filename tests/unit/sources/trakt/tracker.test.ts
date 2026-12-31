@@ -134,6 +134,80 @@ describe('what the Trakt tracker answers', () => {
     const { target } = setup()
     expect(await first(target, 'ag:(imdb:tt13706018)')).toMatchObject({ state: 'NO_ID', error: inEnglish('Trakt keeps this show in seasons: open one of them'), tracker: { account: 'viewer' } })
   })
+
+  test('reads, saves and removes Blade Runner 2099 via TVmaze season and falls back to JustWatch on TVmaze 404', async () => {
+    const BR_URI = 'ag:(jw:330947-376680,tvmaze:60458-s1)'
+    const { target, reads } = setup({ plays: { 193839: progress({ 1: { watched: [1, 2], aired: 8 } }) } })
+    expect(await first(target, BR_URI)).toMatchObject({
+      state: 'LISTED',
+      episodeCount: 8,
+      entry: { _id: 'trakt:viewer:193839-s1e1-8', status: 'WATCHING', progress: 2, episodeCount: 8 },
+    })
+    expect(reads.asked).toEqual([
+      'https://api.tvmaze.com/shows/60458',
+      'https://apiz.trakt.tv/search/imdb/tt18224594?type=show',
+      'https://apiz.trakt.tv/shows/193839/seasons?extended=episodes',
+    ])
+    expect(await save(target, BR_URI, { progress: 3, score: 80 })).toMatchObject({
+      outcome: 'SAVED',
+      entry: { status: 'WATCHING', progress: 3, score: 80, episodeCount: 8 },
+    })
+    expect(await remove(target, BR_URI)).toEqual({ tracker: 'trakt', outcome: 'SAVED', error: null, entry: null })
+
+    const fallback = setup()
+    const baseFetch = fallback.reads.fetch.getMockImplementation()!
+    fallback.reads.fetch.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url === 'https://api.tvmaze.com/shows/60458') return new Response(JSON.stringify({ name: 'Not Found', status: 404 }), { status: 404 })
+      return baseFetch(url, init)
+    })
+    expect(await first(fallback.target, BR_URI)).toMatchObject({ state: 'NOT_LISTED', episodeCount: 8 })
+    expect(fallback.reads.asked).toContain('https://apis.justwatch.com/graphql')
+  })
+
+  test('resolves JustWatch-only seasons, caches the show across seasons, and distinguishes missing from transient errors', async () => {
+    const FROM_S1 = 'ag:(jw:287292-297253,nf:81446288-1)'
+    const FROM_S2 = 'ag:(jw:287292-395239)'
+    const { target, reads } = setup({ plays: { 188205: progress({ 1: { watched: [1], aired: 10 }, 2: { watched: [1, 2, 3], aired: 10 } }) } })
+    expect(await first(target, FROM_S1)).toMatchObject({
+      state: 'LISTED',
+      episodeCount: 10,
+      entry: { _id: 'trakt:viewer:188205-s1e1-10', status: 'WATCHING', progress: 1 },
+    })
+    expect(await first(target, FROM_S2)).toMatchObject({
+      state: 'LISTED',
+      episodeCount: 10,
+      entry: { _id: 'trakt:viewer:188205-s2e1-10', status: 'WATCHING', progress: 3 },
+    })
+    expect(reads.asked.filter(url => url === 'https://apis.justwatch.com/graphql')).toHaveLength(1)
+
+    // Missing JustWatch node returns HTTP 200 with "no merge target found" -> cached NO_ID
+    const missing = await first(target, 'ag:(jw:999999999-1)')
+    expect(missing).toMatchObject({ state: 'NO_ID', error: inEnglish('Trakt has no show for this media') })
+    const askedBefore = reads.asked.length
+    expect((await first(target, 'ag:(jw:999999999-1)')).state).toBe('NO_ID')
+    expect(reads.asked).toHaveLength(askedBefore)
+
+    // Unknown GraphQL error retries instead of caching NO_ID
+    const flaky = setup()
+    const baseFetch = flaky.reads.fetch.getMockImplementation()!
+    let failGraphql = true
+    flaky.reads.fetch.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url === 'https://apis.justwatch.com/graphql' && failGraphql) {
+        return new Response(JSON.stringify({ errors: [{ message: 'upstream timeout' }], data: { node: null } }), { status: 200 })
+      }
+      return baseFetch(url, init)
+    })
+    expect((await first(flaky.target, FROM_S1)).state).toBe('ERROR')
+    failGraphql = false
+    expect((await first(flaky.target, FROM_S1)).state).toBe('NOT_LISTED')
+
+    // HTTP 502 retries instead of caching NO_ID
+    const down = setup()
+    down.reads.fail(true)
+    expect((await first(down.target, FROM_S1)).state).toBe('ERROR')
+    down.reads.fail(false)
+    expect((await first(down.target, FROM_S1)).state).toBe('NOT_LISTED')
+  })
 })
 
 describe('writes, removals and viewerLists', () => {

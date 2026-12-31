@@ -13,52 +13,80 @@ import { identify } from '../../tracking/identity'
 
 /**
  * What a media names that Trakt can be asked about, most precise first: a catalogue id of the run, a
- * TMDB movie (`tmdb:movie-<id>`) or season (`tmdb:<id>-s<n>`), or a whole show/title by Trakt slug or IMDb id.
+ * TMDB movie (`tmdb:movie-<id>`), a season (`tmdb:<id>-s<n>`, `tvmaze:<id>-s<n>`, or
+ * `jw:<show>-<seasonObjectId>`), or a whole show/title by Trakt slug or IMDb id.
  */
 export type TraktKey =
   | { kind: 'run', by: 'anilist' | 'mal' | 'anidb', id: string }
   | { kind: 'season', tmdb: string, season: number }
+  | { kind: 'tvmaze-season', tvmaze: string, season: number }
+  | { kind: 'jw-season', show: string, seasonObjectId: number }
   | { kind: 'movie', by: 'tmdb', id: string }
   | { kind: 'show', by: 'trakt' | 'imdb', id: string }
 
 export type TraktKeyResult = { kind: 'key', key: TraktKey } | { kind: 'ambiguous', candidates: string[] } | { kind: 'none' }
+export type TraktKeysResult = { kind: 'keys', keys: [TraktKey, ...TraktKey[]] } | { kind: 'ambiguous', candidates: string[] } | { kind: 'none' }
+
+export type TvmazeExternals = { imdb?: string | null, thetvdb?: number | null }
+export type JustWatchSeasonInfo = { imdb?: string | null, tmdb?: string | null, seasonNumber?: number | null }
 
 const RUN_ORIGINS = ['anilist', 'mal', 'anidb'] as const
 
 const TMDB_SEASON = /^tmdb:(\d+)-s(\d+)$/
+const TVMAZE_SEASON = /^tvmaze:([1-9]\d*)-s([1-9]\d*)$/
+const JW_SEASON = /^jw:([1-9]\d*)-([1-9]\d*)$/
 const TMDB_MOVIE = /^tmdb:movie-(\d+)$/
 const OMDB_IMDB = /^omdb:(tt\d+)$/
 
 /**
- * The key a media is asked by, read off `identify`, so it is AMBIGUOUS exactly where stub's own
- * tracker is, a cluster that welded two runs included. Asks nothing.
+ * Every key a media can be asked by in priority order, read off `identify`, so it is AMBIGUOUS
+ * exactly where stub's own tracker is, a cluster that welded two runs included. Season keys are all
+ * kept together for fallback across season sources; anime runs, movies and whole-show keys never
+ * fall through to a less specific group. Asks nothing.
  */
-export const traktKeyOf = (uri: string, catalog?: CatalogLookup): TraktKeyResult => {
+export const traktKeysOf = (uri: string, catalog?: CatalogLookup): TraktKeysResult => {
   const identity = identify(uri, catalog)
   if (identity.kind === 'ambiguous') return identity
   if (identity.kind === 'none') return { kind: 'none' }
   if (identity.kind === 'catalogue') {
     for (const by of RUN_ORIGINS) {
       const id = identity.ids.find(candidate => candidate.startsWith(`${by}:`))
-      if (id) return { kind: 'key', key: { kind: 'run', by, id: id.slice(by.length + 1) } }
+      if (id) return { kind: 'keys', keys: [{ kind: 'run', by, id: id.slice(by.length + 1) }] }
     }
   }
   const movie = identity.keys.map(key => TMDB_MOVIE.exec(key)).find(Boolean)
-  if (movie) return { kind: 'key', key: { kind: 'movie', by: 'tmdb', id: movie[1]! } }
+  if (movie) return { kind: 'keys', keys: [{ kind: 'movie', by: 'tmdb', id: movie[1]! }] }
+  const seasonKeys: TraktKey[] = []
   const season = identity.keys.map(key => TMDB_SEASON.exec(key)).find(Boolean)
-  if (season) return { kind: 'key', key: { kind: 'season', tmdb: season[1]!, season: Number(season[2]) } }
+  if (season) seasonKeys.push({ kind: 'season', tmdb: season[1]!, season: Number(season[2]) })
+  const tvmazeSeason = identity.keys.map(key => TVMAZE_SEASON.exec(key)).find(Boolean)
+  if (tvmazeSeason) seasonKeys.push({ kind: 'tvmaze-season', tvmaze: tvmazeSeason[1]!, season: Number(tvmazeSeason[2]) })
+  const jwSeason = identity.keys.map(key => JW_SEASON.exec(key)).find(Boolean)
+  if (jwSeason) seasonKeys.push({ kind: 'jw-season', show: jwSeason[1]!, seasonObjectId: Number(jwSeason[2]) })
+  if (seasonKeys.length > 0) return { kind: 'keys', keys: seasonKeys as [TraktKey, ...TraktKey[]] }
   for (const by of ['trakt', 'imdb'] as const) {
     const key = identity.keys.find(candidate => candidate.startsWith(`${by}:`))
-    if (key) return { kind: 'key', key: { kind: 'show', by, id: key.slice(by.length + 1) } }
+    if (key) return { kind: 'keys', keys: [{ kind: 'show', by, id: key.slice(by.length + 1) }] }
   }
   const omdb = identity.keys.map(key => OMDB_IMDB.exec(key)).find(Boolean)
-  if (omdb) return { kind: 'key', key: { kind: 'show', by: 'imdb', id: omdb[1]! } }
+  if (omdb) return { kind: 'keys', keys: [{ kind: 'show', by: 'imdb', id: omdb[1]! }] }
   return { kind: 'none' }
+}
+
+/**
+ * The key a media is asked by, read off `traktKeysOf`, so it is AMBIGUOUS exactly where stub's own
+ * tracker is, a cluster that welded two runs included. Asks nothing.
+ */
+export const traktKeyOf = (uri: string, catalog?: CatalogLookup): TraktKeyResult => {
+  const result = traktKeysOf(uri, catalog)
+  return result.kind === 'keys' ? { kind: 'key', key: result.keys[0] } : result
 }
 
 /** The key as one string, the same for every media that names it. */
 export const keyId = (key: TraktKey) =>
   key.kind === 'season' ? `tmdb:${key.tmdb}-s${key.season}`
+  : key.kind === 'tvmaze-season' ? `tvmaze:${key.tvmaze}-s${key.season}`
+  : key.kind === 'jw-season' ? `jw:${key.show}-${key.seasonObjectId}`
   : key.kind === 'movie' ? `tmdb:movie-${key.id}`
   : `${key.by}:${key.id}`
 
@@ -80,6 +108,10 @@ export type IdentityReads = {
   trakt: <T>(path: string) => Promise<T | undefined>
   /** ani.zip's answer for a run; rejects when it failed. */
   anizip: (by: 'anilist' | 'mal' | 'anidb', id: string) => Promise<AnimeSeries>
+  /** TVmaze's external ids for a show; undefined when absent, rejects when the read failed. */
+  tvmaze?: (id: string) => Promise<TvmazeExternals | undefined>
+  /** JustWatch's external ids and season number for a show season; undefined when absent, rejects when the read failed. */
+  justwatch?: (showId: string, seasonObjectId: number) => Promise<JustWatchSeasonInfo | undefined>
 }
 
 const NO_MOVIE = forPage.formatMessage({ id: 'Trakt has no movie for this media', defaultMessage: 'Trakt has no movie for this media' })
@@ -142,6 +174,7 @@ export const targetOfKey = async (key: TraktKey, reads: IdentityReads): Promise<
 
   let run: AnimeSeries | undefined
   let show: TraktShowRef | undefined
+  let seasonNumber: number | undefined
 
   if (key.kind === 'run') {
     run = await reads.anizip(key.by, key.id)
@@ -152,7 +185,22 @@ export const targetOfKey = async (key: TraktKey, reads: IdentityReads): Promise<
     if (!run?.mappings?.thetvdb_id) return { kind: 'none', why: NO_TVDB }
     show = await foundShow(reads, `/search/tvdb/${run.mappings.thetvdb_id}?type=show`)
   } else if (key.kind === 'season') {
+    seasonNumber = key.season
     show = await foundShow(reads, `/search/tmdb/${key.tmdb}?type=show`)
+  } else if (key.kind === 'tvmaze-season') {
+    if (!reads.tvmaze) return { kind: 'none', why: NO_SHOW }
+    const ext = await reads.tvmaze(key.tvmaze)
+    if (!ext) return { kind: 'none', why: NO_SHOW }
+    if (ext.imdb) show = await foundShow(reads, `/search/imdb/${encodeURIComponent(ext.imdb)}?type=show`)
+    if (!show && ext.thetvdb) show = await foundShow(reads, `/search/tvdb/${ext.thetvdb}?type=show`)
+    seasonNumber = key.season
+  } else if (key.kind === 'jw-season') {
+    if (!reads.justwatch) return { kind: 'none', why: NO_SHOW }
+    const info = await reads.justwatch(key.show, key.seasonObjectId)
+    if (!info?.seasonNumber) return { kind: 'none', why: NO_SHOW }
+    if (info.tmdb) show = await foundShow(reads, `/search/tmdb/${encodeURIComponent(info.tmdb)}?type=show`)
+    if (!show && info.imdb) show = await foundShow(reads, `/search/imdb/${encodeURIComponent(info.imdb)}?type=show`)
+    seasonNumber = info.seasonNumber
   } else if (key.by === 'imdb') {
     const results = await needed<TraktSearchResult[]>(reads, `/search/imdb/${encodeURIComponent(key.id)}?type=movie,show`)
     const firstMovie = results.find(result => result.type === 'movie' && result.movie?.ids?.trakt !== undefined)?.movie
@@ -192,18 +240,45 @@ export const targetOfKey = async (key: TraktKey, reads: IdentityReads): Promise<
     }
     return span(show, placed[0]!.season, placed.map(place => place.number))
   }
-  if (key.kind === 'season') {
-    const season = seasons.find(candidate => candidate.number === key.season)
+  if (seasonNumber !== undefined) {
+    const season = seasons.find(candidate => candidate.number === seasonNumber)
     return season
-      ? span(show, key.season, numbersOf(season))
+      ? span(show, seasonNumber, numbersOf(season))
       : {
           kind: 'none',
           why: forPage.formatMessage(
             { id: 'Trakt has no season {season} of this show', defaultMessage: 'Trakt has no season {season} of this show' },
-            { season: key.season },
+            { season: seasonNumber },
           ),
         }
   }
   if (seasons.length !== 1) return { kind: 'none', why: MANY_SEASONS }
   return span(show, seasons[0]!.number!, numbersOf(seasons[0]!))
+}
+
+/**
+ * Resolves the first matching target across candidate keys. Keeps searching past misses and errors,
+ * rethrowing the first error if no key resolves so transient failures retry instead of caching NO_ID.
+ */
+export const resolveTraktTarget = async (
+  keys: readonly TraktKey[],
+  resolve: (key: TraktKey) => Promise<TraktTargetResult>,
+): Promise<TraktTargetResult> => {
+  let firstNone: TraktTargetResult | undefined
+  let hasError = false
+  let firstError: unknown
+  for (const key of keys) {
+    try {
+      const placed = await resolve(key)
+      if (placed.kind === 'target') return placed
+      firstNone ??= placed
+    } catch (error) {
+      if (!hasError) {
+        hasError = true
+        firstError = error
+      }
+    }
+  }
+  if (hasError) throw firstError
+  return firstNone ?? { kind: 'none', why: NO_SHOW }
 }

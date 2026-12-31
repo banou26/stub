@@ -234,3 +234,35 @@ test('a search result that contradicts its requested provider id cannot supply t
   expect(result).toEqual({ comments: [], failed: [], more: false })
   expect(fetch).toHaveBeenCalledTimes(1)
 })
+
+test('a TVmaze season fetches Trakt episode comments directly, honours disabled TVmaze, rejects mismatched IDs, and never fetches JustWatch', async () => {
+  const brSearch = '/search/imdb/tt18224594?type=show'
+  const brSeasons = '/shows/193839/seasons?extended=episodes'
+  const brComments = '/shows/193839/seasons/1/episodes/1/comments/newest?page=1&limit=10'
+  const tvmazeUrl = 'https://api.tvmaze.com/shows/60458'
+  const brTarget: WatchTarget = { uri: 'ag:(jw:330947-376680,tvmaze:60458-s1)', episode: 1, film: false }
+
+  const fetch = fake({
+    [tvmazeUrl]: { id: 60458, externals: { imdb: 'tt18224594', thetvdb: 424855 } },
+    [brSearch]: [{ type: 'show', show: { ids: { trakt: 193839, imdb: 'tt18224594' } } }],
+    [brSeasons]: [{ number: 1, episodes: [{ number: 1, season: 1 }] }],
+    [brComments]: [trakt(12)],
+  })
+  const ok = await watchComments(brTarget, fetch).more(signal())
+  expect(ok.comments[0]?.text).toBe('Post 12')
+  expect(ok.failed).toEqual([])
+  expect(fetch.mock.calls.map(([url]) => url)).toEqual([tvmazeUrl, TRAKT_API + brSearch, TRAKT_API + brSeasons, TRAKT_API + brComments])
+
+  const disabled = vi.fn<FetchLike>()
+  expect(await watchComments(brTarget, disabled, ['tvmaze']).more(signal())).toEqual({ comments: [], failed: [], more: false })
+  expect(await watchComments({ uri: 'ag:(jw:287292-297253)', episode: 1, film: false }, disabled).more(signal())).toEqual({ comments: [], failed: [], more: false })
+  expect(disabled).not.toHaveBeenCalled()
+
+  const mismatched = fake({
+    [tvmazeUrl]: { id: 99999, externals: { imdb: 'tt18224594', thetvdb: 424855 } },
+  })
+  const bad = await watchComments(brTarget, mismatched).more(signal())
+  expect(bad.comments).toEqual([])
+  expect(bad.failed.map(s => s.origin)).toEqual(['trakt'])
+  expect(mismatched).toHaveBeenCalledTimes(1)
+})
