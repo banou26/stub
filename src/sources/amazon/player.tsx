@@ -27,7 +27,16 @@ const PAGE: PrimePageSelectors = {
 
 // The deep link can commit its redirect before the storefront. A plain existence check
 // needs no grant, while evaluating on that intermediate page can ask for a second host.
-const STOREFRONT = [PAGE.play, PAGE.signIn, PAGE.rent, 'form[name="signIn"]', '#authportal-main-section'].join(', ')
+// Keep this list to whole-value attributes, tags, ids and classes so extension 0.1.80+
+// never requires read permission before evaluation runs; PAGE.rent stays in readPrimePage.
+const STOREFRONT = [
+  PAGE.play,
+  PAGE.signIn,
+  '.tvod-button',
+  '#dv-web-player',
+  'form[name="signIn"]',
+  '#authportal-main-section',
+].join(', ')
 
 // the player's video only: the detail page's muted hero video plays outside it, in `.draper-player-container`
 const VIDEOS = '#dv-web-player video'

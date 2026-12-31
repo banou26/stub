@@ -282,6 +282,51 @@ describe('playing an episode', () => {
     expect(page.frame.requestPermissions).toHaveBeenCalledOnce()
   })
 
+  // FKN extension 0.1.80 requires read permission for partial attribute selectors and text queries;
+  // grants from before 0.1.80 cover evaluation alone (APP-2917).
+  test('never passes partial attribute or text selectors to frame.locator when checking the storefront', async () => {
+    const partialOrText = /[~|^$*]=|:(?:has-text|text)\b/i
+    const guard = (html: string) => {
+      const page = amazon(html)
+      const seen: string[] = []
+      const baseLocator = page.frame.locator
+      page.frame.locator = (selector: string) => {
+        seen.push(selector)
+        const handle = baseLocator(selector)
+        return {
+          ...handle,
+          exists: async () => {
+            if (partialOrText.test(selector)) {
+              throw Object.assign(new Error(`storage permission required for selector ${selector}`), { name: 'PermissionDeniedError' })
+            }
+            return handle.exists()
+          },
+        }
+      }
+      return { page, seen }
+    }
+
+    const signedIn = guard(SIGNED_IN_PAGE)
+    await playing(signedIn.page)
+    expect(signedIn.seen.length).toBeGreaterThan(0)
+    for (const sel of signedIn.seen) expect(sel).not.toMatch(partialOrText)
+    unmount(hosts.pop()!)
+
+    const out = guard(SIGNED_OUT_PAGE)
+    lib.attachFrame.mockResolvedValue(out.page.frame)
+    await signedOut(render())
+    expect(out.seen.length).toBeGreaterThan(0)
+    for (const sel of out.seen) expect(sel).not.toMatch(partialOrText)
+    unmount(hosts.pop()!)
+
+    const rent = guard(RENT_ONLY_PAGES.English)
+    lib.attachFrame.mockResolvedValue(rent.page.frame)
+    const rentHost = render()
+    await vi.waitFor(() => expect(rentHost.textContent).toContain(RENT_NOTE), { timeout: 5_000 })
+    expect(rent.seen.length).toBeGreaterThan(0)
+    for (const sel of rent.seen) expect(sel).not.toMatch(partialOrText)
+  })
+
   test('opens the episode\'s detail page, presses Play and hands over the player\'s video, never the hero', async () => {
     const page = amazon(SIGNED_IN_PAGE)
     const host = await playing(page)
