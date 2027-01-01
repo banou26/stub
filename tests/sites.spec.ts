@@ -386,6 +386,57 @@ test('home layouts: an instant preview grows from the poster and reverses to the
   expect(await left()).toBe(0)
 })
 
+test('home layouts: instant hover accepts the first pointer sample before CSS hover is updated', async ({ page }) => {
+  const { poster, x, y } = await seasonPoster(page, 'motion=lift&delay=0')
+  // Reproduce the first pointermove arriving before the hover state changes.
+  await page.mouse.move(2, 2)
+  expect(await poster.evaluate(card => card.matches(':hover'))).toBe(false)
+  await poster.dispatchEvent('pointermove', { isPrimary: true, pointerType: 'mouse', clientX: x, clientY: y })
+  await expect(poster).toHaveAttribute('data-expanded', 'lift', { timeout: 2500 })
+})
+
+test('home layouts: Lift contracts into the moving row faster than it opens', async ({ page }) => {
+  await page.clock.install()
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  const { poster, bounds, x, y, left, address } = await seasonPoster(page, 'motion=lift&delay=80')
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1200))
+  const node = (await poster.elementHandle())!
+  const box = async () => (await node.boundingBox())!
+  await page.mouse.move(x, y)
+  await page.clock.runFor(80 + 120)
+  const opening = await box()
+  expect(opening.width).toBeGreaterThan(bounds.width)
+  await page.clock.runFor(150)
+  const full = await box()
+  expect(full.width).toBeGreaterThan(opening.width)
+  await page.mouse.down()
+  await page.mouse.move(x - 60, y)
+  expect(await left(), 'scroll starts on the first move').toBe(60)
+  await page.clock.runFor(48)
+  const shrinking = await box()
+  expect(shrinking.width).toBeGreaterThan(bounds.width)
+  expect(shrinking.width).toBeLessThan(full.width)
+  expect(Math.abs(shrinking.x + shrinking.width / 2 - (x - 60))).toBeLessThan(2)
+  await page.mouse.move(x - 130, y)
+  await page.clock.runFor(72)
+  expect(await left()).toBe(130)
+  expect((await box()).width).toBe(bounds.width)
+  expect(Math.abs((await box()).x - (bounds.x - 130))).toBeLessThan(2)
+  await page.mouse.up()
+  await page.clock.runFor(500)
+  await expect(page.locator('[data-expanded]')).toHaveCount(0)
+  await expect(page).toHaveURL(address)
+})
+
+test('home layouts: Scroll demonstrates the Lift exit without requiring a mouse', async ({ page }) => {
+  const { left } = await seasonPoster(page, 'delay=80')
+  const scroll = page.locator('[data-drag-motion]')
+  await scroll.press('Enter')
+  await expect(page.locator('.category-item[data-expanded=lift]')).toBeVisible()
+  await expect.poll(left).toBeGreaterThan(100)
+  await expect(page.locator('.category-item[data-expanded]')).toHaveCount(0)
+})
+
 test('home layouts: reduced motion skips the animation and Escape dismisses the open preview', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const { poster, bounds, x, y } = await seasonPoster(page, 'motion=expand&delay=0&slow=1')

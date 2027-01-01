@@ -2,7 +2,7 @@ import type { ComponentChildren } from 'preact'
 import type { HomeLayoutProps } from './layout'
 import type { Face, Timing } from './card-motion'
 
-import { Gauge, Play, Timer } from 'lucide-react'
+import { Gauge, MoveHorizontal, Play, Timer } from 'lucide-react'
 import { useRef, useLayoutEffect, useMemo } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 import { attachMotion, motions } from './card-motion'
@@ -36,6 +36,7 @@ export function Cards({ timing, personal, reading, tabs, shelves }: StudyProps) 
   const intl = useIntl()
   const preview = intl.formatMessage({ id: 'Preview', defaultMessage: 'Preview' })
   const speed = intl.formatMessage({ id: 'Speed', defaultMessage: 'Speed' })
+  const scroll = intl.formatMessage({ id: 'Scroll', defaultMessage: 'Scroll' })
   const rate = timing.slow ? '⅓×' : '1×'
   return (
     <div css={toolbarStyle}>
@@ -59,6 +60,9 @@ export function Cards({ timing, personal, reading, tabs, shelves }: StudyProps) 
           </button>
           <button className="preview" type="button" data-show-motion>
             <Play size={15} fill="currentColor" aria-hidden="true"/>{preview}
+          </button>
+          <button type="button" data-drag-motion aria-label={scroll} title={scroll}>
+            <MoveHorizontal size={18} aria-hidden="true"/><span>{scroll}</span>
           </button>
         </div>
       </div>

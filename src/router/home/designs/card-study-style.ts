@@ -112,18 +112,18 @@ export const surfaceStyle = css`
     .motion-face .share:hover { background: #29292c; }
 
     &[data-expanded='split'] {
-      .motion-spine { display: block; width: var(--mc-spine); background-color: #18181a; }
+      .motion-spine { display: block; width: var(--mc-spine); inset-inline-end: auto; background-color: #18181a; }
       .motion-face {
         width: var(--mc-panel);
-        left: var(--mc-spine);
+        inset-inline: var(--mc-spine) auto;
         background-color: #1e1e20;
         opacity: 1;
       }
       .motion-copy { padding-block: 1.2rem; }
       .motion-copy bdi { -webkit-line-clamp: 2; font-size: 1.7rem; line-height: 1.15; }
       .motion-copy .synopsis { -webkit-line-clamp: 1; }
-      &[data-edge='left'] .motion-spine { left: auto; }
-      &[data-edge='left'] .motion-face { left: auto; right: var(--mc-spine); }
+      &[data-edge='start'] .motion-spine { inset-inline: auto 0; }
+      &[data-edge='start'] .motion-face { inset-inline: auto var(--mc-spine); }
     }
 
     &[data-expanded='lift'] {
@@ -203,6 +203,10 @@ export const toolbarStyle = css`
   .timing select { padding-inline: .25rem; color: #fff; background: #19191a; }
   .timing .preview { background: #ff733d; color: #15100d; border: none; }
   .timing .preview:hover { background: #ff9067; color: #15100d; }
+  @media (max-width: 560px) {
+    .timing button[data-drag-motion] { flex: none; width: 3.8rem; }
+    .timing [data-drag-motion] span { display: none; }
+  }
   .category-bar { padding: 1.6rem var(--edge) 0; }
   .home-row { margin-block-start: 3rem; }
 
