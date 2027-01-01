@@ -141,6 +141,8 @@ height: 70vh;
     cursor: default;
     overflow-wrap: anywhere;
   }
+  .title > a { color: inherit; text-decoration: none; cursor: pointer; }
+  .title > a:focus-visible { outline: 2px solid currentColor; outline-offset: -.1em; }
 
   .short-description {
     font-size: 2rem;
@@ -280,8 +282,9 @@ const tabLists = (tab: HomeTab, categories: readonly string[]) =>
  * The home's banner, drawn from `listings`, the rows `tab` shows: on stub.fkn.app mixed by `mixedCandidates`, and on
  * the other sites from their one row as `theaterCandidates` selects, where `final` changes nothing.
  */
-const HomeHeader = ({ listings, tab = null, readingHome = false }: {
+const HomeHeader = ({ listings, tab = null, readingHome = false, featured }: {
   listings: readonly TheaterListing<GetReleasingMediaPageSubscription['mediaPage']['nodes'][number]>[]
+  featured?: GetReleasingMediaPageSubscription['mediaPage']['nodes'][number]
   tab?: HomeTab
   readingHome?: boolean
 }) => {
@@ -302,7 +305,7 @@ const HomeHeader = ({ listings, tab = null, readingHome = false }: {
   const held = useRef<typeof candidates[number] | undefined>(undefined)
   held.current = holdTheaterPick(candidates, held.current, undefined, listing)
   // a pick held while a tab's listings fill is shown only where the tab lists its kind, so an empty Reads tab shows none
-  const media = held.current && tabLists(tab, held.current.categories) ? held.current : undefined
+  const media = featured ?? (held.current && tabLists(tab, held.current.categories) ? held.current : undefined)
 
   const title = media?.titles?.at(0)?.title
   const shortDescription = media?.shortDescriptions?.at(0)?.shortDescription
@@ -339,10 +342,12 @@ const HomeHeader = ({ listings, tab = null, readingHome = false }: {
   // already have requested the video before the viewer pressed Play trailer.
   const reduced = useMediaQuery('(prefers-reduced-motion: reduce)')
   const [requested, setRequested] = useState<string>()
-  const manual = reduced && trailer?.uri !== requested
+  // Browsing the alternative layouts should not start a new video with every selection.
+  const clickToPlay = reduced || !!featured
+  const manual = clickToPlay && trailer?.uri !== requested
   useEffect(() => {
-    if (!reduced || requested !== trailer?.uri) setRequested(undefined)
-  }, [reduced, requested, trailer?.uri])
+    if (!clickToPlay || requested !== trailer?.uri) setRequested(undefined)
+  }, [clickToPlay, requested, trailer?.uri])
   // with no trailer left to play, the show's banner (or cover) stands in, as in the media modal. Read off
   // the listing rather than the pick as held: over the ten picks with the trailer held, the pick as held
   // ended on a 425x600 poster in 3 and never on AniZip's 1920x1080 fanart, which the listing's node drew
@@ -424,7 +429,9 @@ const HomeHeader = ({ listings, tab = null, readingHome = false }: {
           </div>
         )}
         {/* held while the hero waits for a show, and no longer, so a row that never fills does not keep it loading */}
-        <h1 className="title">{title ?? (media || !waiting ? undefined : <Placeholder className="pending"/>)}</h1>
+        <h1 className="title">{featured && title
+          ? <Link to={getRoutePath(Route.MEDIA, { uri: featured.uri, name: title })}>{title}</Link>
+          : title ?? (media || !waiting ? undefined : <Placeholder className="pending"/>)}</h1>
         {
           media || !waiting
             ? (

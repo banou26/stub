@@ -3,7 +3,8 @@ import type { GridProps } from 'react-window'
 
 import { css } from '@emotion/react'
 import { Grid, useGridCallbackRef } from 'react-window'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/compat'
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/compat'
+import { MotionCards } from './designs/motion-context'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useIntl } from 'react-intl'
 
@@ -103,6 +104,7 @@ export const CardRow = <P extends object>(
 ) => {
   const intl = useIntl()
   const card = useRowCard()
+  const study = useContext(MotionCards)
   const [visibleStartIndex, setVisibleStartIndex] = useState(0)
   const [visibleEndIndex, setVisibleEndIndex] = useState(0)
   const [isDragging, setIsDragging] = useState(false)
@@ -134,7 +136,7 @@ export const CardRow = <P extends object>(
 
   return (
     <div className='list-container' css={style}>
-      <Draggable isDragging={isDragging} setIsDragging={setIsDragging}>
+      <Draggable managed={!!study} isDragging={isDragging} setIsDragging={setIsDragging}>
         <Grid<P & { card: RowCard }>
           gridRef={setGrid}
           className='virtual-list'

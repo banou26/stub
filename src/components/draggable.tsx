@@ -14,9 +14,10 @@ export const style = css`
 `
 
 const Draggable = (
-  { children, isDragging, setIsDragging }:
-  { children: ReactNode, isDragging: boolean, setIsDragging: (val: boolean) => void }
+  { children, isDragging, setIsDragging, managed }:
+  { children: ReactNode, isDragging: boolean, setIsDragging: (val: boolean) => void, managed?: boolean }
 ) => {
+  if (managed) return <div className="draggable">{children}</div>
   if ('ontouchstart' in document.documentElement) return <>{children}</>
   const [ourRef, setOurRef] = useState<HTMLDivElement | null>(null)
   const [isMouseDown, setIsMouseDown] = useState(false)

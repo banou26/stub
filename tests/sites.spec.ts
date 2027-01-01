@@ -289,6 +289,140 @@ const results = (page: Page) => page.locator('.grid a.title-text').allTextConten
 const BOOK_SITES_ROW = { 'anime.localhost': 'Current season', 'movies.localhost': 'Popular movies', 'series.localhost': 'Popular shows' }
 const scrolled = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
 
+const seasonPoster = async (page: Page, controls: string) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const address = at('stub.localhost', '/?home=cards&' + controls)
+  await page.goto(address)
+  const season = row(page, 'Current season').locator('xpath=..')
+  const list = season.locator('.list-container .virtual-list').first()
+  const poster = list.locator('.category-item').nth(2)
+  await expect.poll(() => list.evaluate(el => el.scrollWidth - el.clientWidth)).toBeGreaterThan(500)
+  await poster.evaluate(el => el.scrollIntoView({ block: 'center', inline: 'nearest' }))
+  const bounds = (await poster.boundingBox())!
+  const left = () => list.evaluate(el => Math.round(el.scrollLeft))
+  expect(await left()).toBe(0)
+  return { address, poster, bounds, left, x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height * 0.4 }
+}
+
+test('home layouts: Gallery keeps its desktop shelves inside the viewport, even with hundreds of season cards', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(at('stub.localhost', '/?home=gallery'))
+  const rowStart = row(page, 'Current season').locator('xpath=..').locator('.category-item').first()
+  await expect(rowStart).toBeVisible()
+  const cover = page.locator('.poster-card').first()
+  await expect(cover).toBeInViewport()
+  await expect.poll(async () => {
+    const left = (await rowStart.boundingBox())!.x
+    return Math.abs(left - (await cover.boundingBox())!.x)
+  }, { timeout: 3500 }).toBeLessThan(2)
+})
+
+for (const motion of ['expand', 'split', 'lift']) {
+  test(`home layouts: drag an open ${motion} preview from outside its poster and keep scrolling`, async ({ page }) => {
+    const { address, poster, bounds, left, x, y } = await seasonPoster(page, `motion=${motion}&delay=80`)
+    const original = (await poster.elementHandle())!
+    await page.mouse.move(x, y)
+    // A pointer over the expanded part must reach the same card, not its neighbour or the scroller.
+    const wing = () => original.evaluate((card, { bounds, y }) => {
+      const box = card.getBoundingClientRect()
+      const edge = box.right > bounds.x + bounds.width + 24 ? bounds.x + bounds.width + 20 : bounds.x - 20
+      return card.matches('.category-item[data-expanded]') && card.contains(document.elementFromPoint(edge, y)) ? edge : null
+    }, { bounds, y })
+    await expect.poll(wing).not.toBeNull()
+    const start = (await wing())!
+    await page.mouse.move(start, y)
+    await page.mouse.down()
+    await page.mouse.move(start - 100, y, { steps: 6 })
+    await expect.poll(left, 'the first pull moves the row').toBeGreaterThan(75)
+    const first = await left()
+    await page.mouse.move(start - 300, y, { steps: 10 })
+    await expect.poll(left, 'the same press keeps moving the row').toBeGreaterThan(first + 150)
+    await page.mouse.up()
+    await expect(page.locator('.category-item[data-expanded]')).toHaveCount(0)
+    // Keep the pointer still for longer than the hover delay after the drag ends.
+    await page.waitForTimeout(320)
+    await expect(page.locator('.category-item[data-expanded]')).toHaveCount(0)
+    await expect(page).toHaveURL(address)
+    const offset = await left()
+    await expect.poll(() => original.evaluate((card, { bounds, offset }) => {
+      const box = card.getBoundingClientRect()
+      return Math.max(Math.abs(box.x + offset - bounds.x), Math.abs(box.width - bounds.width))
+    }, { bounds, offset }), 'the poster returns to its own cell').toBeLessThan(2)
+    await page.mouse.click(x - offset, y)
+    await expect(page).toHaveURL(/\/media\//)
+    await expect(page.locator('.modal')).toBeVisible()
+  })
+}
+
+test('home layouts: a held pointer does not preview, and dragging against the start edge suppresses only the drag click', async ({ page }) => {
+  const { address, left, x, y } = await seasonPoster(page, 'motion=lift&delay=160&slow=1')
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.waitForTimeout(350)
+  await expect(page.locator('.category-item[data-expanded]')).toHaveCount(0)
+  await page.mouse.move(x + 40, y, { steps: 5 })
+  await page.mouse.up()
+  expect(await left()).toBe(0)
+  await expect(page).toHaveURL(address)
+  await page.mouse.click(x + 40, y)
+  await expect(page).toHaveURL(/\/media\//)
+})
+
+test('home layouts: an instant preview grows from the poster and reverses to the same cell', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  const { poster, bounds, x, y, left } = await seasonPoster(page, 'motion=expand&delay=0&slow=1')
+  const card = (await poster.elementHandle())!
+  const width = () => card.evaluate(node => Math.round(node.getBoundingClientRect().width))
+  await page.mouse.move(x, y)
+  await expect(poster.locator('.motion-face')).toBeVisible()
+  await expect.poll(width).toBeGreaterThan(bounds.width + 100)
+  await expect.poll(width).toBe(700)
+  await page.mouse.move(4, 8)
+  await expect(poster).toHaveAttribute('data-folding', '')
+  await expect.poll(width, { intervals: [16, 30, 50] }).toBeLessThan(680)
+  expect(await width()).toBeGreaterThan(bounds.width)
+  await expect(page.locator('[data-expanded]')).toHaveCount(0)
+  expect(await width()).toBe(bounds.width)
+  expect(await left()).toBe(0)
+})
+
+test('home layouts: reduced motion skips the animation and Escape dismisses the open preview', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const { poster, bounds, x, y } = await seasonPoster(page, 'motion=expand&delay=0&slow=1')
+  await page.mouse.move(x, y)
+  await expect(poster.locator('.motion-face')).toBeVisible()
+  expect((await poster.boundingBox())!.width).toBe(700)
+  await expect(poster.getByRole('button', { name: 'Share' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(poster.locator('.motion-face')).toHaveCount(0)
+  expect((await poster.boundingBox())!.width).toBe(bounds.width)
+  await page.mouse.move(x + 8, y)
+  await expect(poster.locator('.motion-face')).toBeVisible()
+  await page.mouse.click(x, y)
+  await expect(page.locator('.modal')).toBeVisible()
+  await expect(page.locator('[data-expanded]')).toHaveCount(0)
+})
+
+test('home layouts: a phone can keep Reads selected across designs and return from a title preview', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 740 })
+  await page.goto(at('stub.localhost', '/?home=original'))
+  const chooser = page.getByRole('combobox', { name: 'Interface' })
+  await tab(page, 'Reads').press('Enter')
+  for (const design of ['focus', 'gallery', 'today']) {
+    await chooser.selectOption(design)
+    await expect(page).toHaveURL(at('stub.localhost', '/?home=' + design))
+    await expect(tab(page, 'Reads')).toHaveAttribute('aria-pressed', 'true')
+    await expect(cards(page, 'Popular reads').first()).toBeVisible()
+    await expect(row(page, 'Popular shows')).toHaveCount(0)
+    expect(await scrolled(page), design).toBe(0)
+  }
+  await page.locator('[data-today-pick]').filter({ hasText: 'Chainsaw Man' }).press('Enter')
+  await expect(page.locator('.modal h2.title')).toHaveText('Chainsaw Man')
+  await page.keyboard.press('Escape')
+  await expect(page).toHaveURL(at('stub.localhost', '/?home=today'))
+  await expect(tab(page, 'Reads')).toHaveAttribute('aria-pressed', 'true')
+})
+
 test('stub.fkn.app\'s search finds the manga once Manga is picked in place of TV Show, in publishing words and with no Season, at 1440 and 390 px', async ({ page }) => {
   for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     await page.setViewportSize({ width, height })

@@ -2,7 +2,10 @@ import type { GetReleasingMediaPageSubscription } from '../../generated/graphql'
 import type { RowCard, RowCellProps } from './card-row'
 
 import { css } from '@emotion/react'
-import { useEffect, useState } from 'preact/compat'
+import { useCallback, useContext, useEffect, useState } from 'preact/compat'
+import { MotionCards } from './designs/motion-context'
+import type { Face } from './designs/card-motion'
+import { MotionFace } from './designs/motion-face'
 import { useIntl } from 'react-intl'
 import {
   autoUpdate, offset, useFloating, shift,
@@ -86,6 +89,11 @@ export const HomeMediaCard = ({ media, style, card, detail, episodeUri, progress
   const destination = episodeUri ? getRoutePath(Route.WATCH, { mediaUri: media.uri, episodeUri })
     : getRoutePath(Route.MEDIA, { uri: media.uri, name: media.titles?.at(0)?.title })
   const [open, onOpenChange] = useState(false)
+  const study = useContext(MotionCards)
+  const [face, showFace] = useState<Face | null>(null)
+  const register = useCallback((element: HTMLDivElement | null) => {
+    if (element && study) study.set(element, showFace)
+  }, [study])
   const { x, y, strategy, refs, context } = useFloating({
     open,
     onOpenChange,
@@ -96,7 +104,7 @@ export const HomeMediaCard = ({ media, style, card, detail, episodeUri, progress
       shift({ crossAxis: true, padding: 25 })
     ]
   })
-  const hover = useHover(context, { restMs: 400, handleClose: safePolygon() })
+  const hover = useHover(context, { enabled: !study, restMs: 400, handleClose: safePolygon() })
   const {styles} = useTransitionStyles(context, {
     initial: {
       opacity: 0,
@@ -132,6 +140,8 @@ export const HomeMediaCard = ({ media, style, card, detail, episodeUri, progress
         )
       }
       <MediaTitle
+        ref={register}
+        data-motion-card={study ? '' : undefined}
         media={media}
         to={destination}
         standIn
@@ -143,13 +153,14 @@ export const HomeMediaCard = ({ media, style, card, detail, episodeUri, progress
           marginInlineStart: 'var(--card-gutter, 100px)'
         }}
         onMouseEnter={(e) => {
-          if (!(e.target instanceof HTMLElement)) return
+          if (study || !(e.target instanceof HTMLElement)) return
           refs.setReference(e.target)
         }}
         {...getReferenceProps()}
       >
         <KindTag media={media}/>
         {progress}
+        {face && <MotionFace face={face} media={media}/>}
       </MediaTitle>
     </>
   )
