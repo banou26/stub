@@ -22,6 +22,7 @@ import type { SeasonPair } from '../../store/filter'
 import { getRoutePath, Route } from '../../../router/path'
 import { isRoutableUri } from '../../../utils/uri'
 import { seasonMatchesStartDate, seasonNamesFirst } from '../../../sources/season'
+import { isAniListCover } from '../../../sources/cover'
 import { genreKey } from '../../../sources/justwatch/genres'
 import { mainTitles } from '../../../sources/translations'
 import { DEFAULT_MERGE, mergeOrder } from '../../../sources/merge-order'
@@ -249,8 +250,9 @@ const rankedAs = (value: unknown, off: ReadonlySet<string>): { origin: string, s
 }
 
 /**
- * Every member's values of `field`, each carrying its weighted score, by that score, then by place, then in member
- * order. The home hero reads the leading description's score (src/utils/theater.ts `fromGoodSource`). A value naming
+ * Every member's values of `field`, by weighted score, then by place, then in member order. By default AniList
+ * covers lead because their artwork generally leaves the title off. A custom source order takes precedence.
+ * The home hero reads the leading description's score (src/utils/theater.ts `fromGoodSource`). A value naming
  * the source it ranks as (`rankedAs`, a bundled season title's: src/sources/offline/normalize.ts `TITLE_SOURCES`) is
  * weighed as that source's, at its score there, unless the viewer turned that source off. A value the order leaves at
  * its own score is the member's own object, which scripts/offline-pick.ts finds its source by.
@@ -259,10 +261,12 @@ const valuesOf = (members: readonly MemberRow[], field: string, weigh: Weigh, of
   members
     .flatMap(member => listOf(member.raw[field]).map(value => {
       const ranked = rankedAs(value, off)
-      const { place, scaled } = weigh(ranked?.origin ?? member.origin)
-      return { value, place, score: scaled(ranked?.score ?? scoreOf(value)) }
+      const weight = weigh(ranked?.origin ?? member.origin)
+      const preferred = field === 'covers' && weight === AS_TUNED && !off.has('anilist')
+        && (member.origin === 'anilist' || member.origin === 'offline' && isRecord(value) && isAniListCover(value.url))
+      return { value, preferred, place: weight.place, score: weight.scaled(ranked?.score ?? scoreOf(value)) }
     }))
-    .sort((a, b) => b.score - a.score || a.place - b.place)
+    .sort((a, b) => Number(b.preferred) - Number(a.preferred) || b.score - a.score || a.place - b.place)
     .map(({ value, score }) => (isRecord(value) && typeof value.score === 'number' && value.score !== score ? { ...value, score } : value))
 
 const CATEGORY_PICKS: readonly (readonly string[])[] = [['ANIME'], ['MOVIE', 'SERIES'], BOOK_CATEGORIES]
@@ -596,7 +600,7 @@ export const aggregateFields = (options: {
     }
   }
 
-  // sorted by score and NOT deduped: two catalogues describing the same work in two languages are two
+  // Not deduped: two catalogues describing the same work in two languages are two
   // descriptions, and two covers are two covers
   for (const field of ['descriptions', 'shortDescriptions', 'covers', 'banners'] as const) {
     row[field] = valuesOf(titled, field, weigh, off)

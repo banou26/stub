@@ -79,6 +79,23 @@ test('a card keeps its poster when a later answer for the same title carries non
   expect(style()).toContain(`url(${poster('kept')})`)
 })
 
+test('a late AniList portrait replaces a sharp cover only once it loads, and follows a later reorder', async () => {
+  const fallback = poster('fallback')
+  const clean = 'https://s4.anilist.co/clean.jpg'
+  const missing = 'https://s4.anilist.co/missing.jpg'
+  broken.add(missing)
+  const { style, settle, swap, update } = card(media([fallback]))
+  await settle()
+  await update(media([missing, fallback]))
+  expect(style()).toContain(fallback)
+  swap(media([clean, fallback]))
+  expect(style()).toContain(fallback)
+  await settle()
+  expect(style()).toContain(clean)
+  await update(media([fallback, clean]))
+  expect(style()).toContain(fallback)
+})
+
 test('a card keeps a poster sharp enough for it through a broken one and another one for the same title', async () => {
   broken.add(poster('broken'))
   const { style, settle, update } = card(media([poster('first')]))

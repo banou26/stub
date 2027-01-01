@@ -23,6 +23,18 @@ const listed = (id: string, entry: Partial<ListEntry>, scale?: string): TrackerA
 const at = (minute: number) => new Date(Date.UTC(2026, 8, 27, 12, minute)).toISOString()
 
 describe('the summary', () => {
+  test('prefers a matching AniList cover without borrowing the title, progress or a different run', () => {
+    const recent = listed('mal', { title: 'Recent', cover: 'printed.jpg', episodeCount: 12, progress: 5, updatedAt: at(2) })
+    const other = (episodeCount: number, cover?: string) =>
+      listed('anilist', { title: 'Other', cover, episodeCount, progress: 3, updatedAt: at(1) })
+    expect(aggregateTracking(URI, [recent, other(12, 'clean.jpg')]).summary)
+      .toMatchObject({ cover: 'clean.jpg', title: 'Recent', progress: 5, updatedAt: at(2) })
+    expect(aggregateTracking(URI, [other(12), recent]).summary?.cover).toBe('printed.jpg')
+    const placeholder = 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/default.jpg'
+    expect(aggregateTracking(URI, [other(12, placeholder), recent]).summary?.cover).toBe('printed.jpg')
+    expect(aggregateTracking(URI, [other(24, 'different.jpg'), recent]).summary?.cover).toBe('printed.jpg')
+  })
+
   test('takes the highest progress, the status set beside it, the newest score, and says where the answers differ', () => {
     const { summary, disagreements } = aggregateTracking(URI, [
       listed('stub', { status: 'WATCHING', progress: 5, score: 80, updatedAt: at(1) }),

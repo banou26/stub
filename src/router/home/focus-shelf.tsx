@@ -8,7 +8,7 @@ import { Link } from 'wouter'
 import Draggable from '../../components/draggable'
 import KindTag from '../../components/kind-tag'
 import { MediaFriends } from '../../components/media-friends'
-import { CARD_BOX, posterImages } from '../../components/media-title'
+import { CARD_COVER, posterImages } from '../../components/media-title'
 import { posterStyle } from '../../components/poster'
 import { isRightToLeft } from '../../i18n'
 import { isSameShow, standsInFor } from '../../utils/theater'
@@ -39,7 +39,7 @@ const ShowCard = ({ media, featured, load, pick, hover, cancel }: {
   const title = media.titles?.[0]?.title
   const label = title || intl.formatMessage({ id: 'Unknown title', defaultMessage: 'Unknown title' })
   const images = featured || load ? posterImages(media.covers ?? [], media.banners) : []
-  const poster = useCoverUrl(images, media, { standIn: true, box: CARD_BOX })
+  const poster = useCoverUrl(images, media, { standIn: true, ...CARD_COVER })
   const synopsis = featured && media.shortDescriptions?.[0]?.shortDescription
   const episodes = featured && episodesLabel(media)
   return (

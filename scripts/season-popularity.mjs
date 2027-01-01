@@ -6,6 +6,7 @@
 // Imports the live sources' parsers as .ts, which node loads by stripping the types (22.18 or newer;
 // Pages builds on the version .node-version names).
 
+import { hasCoverImage } from '../src/sources/cover.ts'
 import { MAL_TYPE, isContinuing, parseMalSeason } from '../src/sources/jikan/season-scrape.ts'
 import { seasonPageNumbers, seasonQuery } from '../src/sources/kitsu/season-paging.ts'
 import { shareOf } from '../src/sources/popularity.ts'
@@ -142,7 +143,7 @@ export const anilistSeason = async (key, get = fetch) => {
     .map(entry => ({
       t: entry.title.english || entry.title.romaji,
       ty: entry.format ?? 'UNKNOWN',
-      p: entry.coverImage?.extraLarge ?? '',
+      p: hasCoverImage(entry.coverImage?.extraLarge) ? entry.coverImage.extraLarge : '',
       ...entry.episodes && { ep: entry.episodes },
       al: entry.id,
       ...entry.idMal && { ml: entry.idMal },
@@ -315,11 +316,11 @@ const pairing = (index, seasons) => {
  * each source's `{ own, pages }`, `own` the catalogue its records are keyed by (`al`, `ku`) and `pages`
  * its records by season. `index` is the trackers' index, as `{ mal, anilist, kitsu }` rows.
  *
- * A record takes the count, the cover and the title the live page settles on, from the highest scored
- * source giving one this season: for the count MyAnimeList (0.9), AniList (0.8), Kitsu (0.3), else its
- * own, which is MyAnimeList's off another season's page; for the cover MyAnimeList's, AniList's
- * `extraLarge`, Kitsu's original, else its own; for the title MyAnimeList's English one (0.9),
- * AniList's (0.8), MyAnimeList's romaji one (0.4), Kitsu's (0.3), else its own (0.2), with `ts` naming
+ * A record starts with the count, cover and title the live page settles on by default. The count
+ * comes from MyAnimeList (0.9), AniList (0.8), Kitsu (0.3), then the record itself. The cover is
+ * AniList's `extraLarge`, MyAnimeList's, Kitsu's original, then the record's own picture.
+ * Titles use MyAnimeList's English one (0.9), AniList's (0.8), MyAnimeList's romaji one (0.4),
+ * Kitsu's (0.3), then the record's own (0.2), with `ts` naming
  * the source it took it from, so the title ranks as that source's (`TITLE_SOURCES` in
  * src/sources/offline/normalize.ts). Its `pp` is the
  * live `popularity`: that count over the most the same source counts for the season. A source's record keeps its own id and only the ids it claims that agree
@@ -366,7 +367,7 @@ const withSeasonSources = (seasons, malPages, answers, index = []) => {
       const { al, ku } = listed.get(record) ?? {}
       const [pop, source] = card?.members ? [card.members, 'ml'] : al?.pop ? [al.pop, 'al'] : ku?.pop ? [ku.pop, 'ku'] : [record.pop, 'ml']
       const pp = shareOf(pop, most[source])
-      const p = card?.cover?.replace(COVER_PREFIX, '') || al?.p || ku?.p || record.p
+      const p = al?.p || card?.cover?.replace(COVER_PREFIX, '') || ku?.p || record.p
       const [t, ts] = [[card?.englishTitle, 'ml'], [al?.t, 'al'], [card?.title, 'mr'], [ku?.t, 'ku']].find(([title]) => title) ?? [record.t]
       // three figures keep a season's order: the shares cost the 2026-11-09 bundle 6.7 KB raw, 1.2 KB brotli
       return { ...record, t, ...ts && { ts }, p, ...pop && { pop }, ...pp && { pp: Number(pp.toPrecision(3)) } }

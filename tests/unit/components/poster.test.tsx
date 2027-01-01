@@ -40,15 +40,25 @@ const draw = async (layout: Props['layout'], fields: Partial<Props['media']>, ki
   return host.querySelector<HTMLElement>('.category-item')!
 }
 
-test('a poster prefers AniList art, while search keeps the original order and caption', async () => {
-  const covers = [{ url: 'https://anilist.co.example/print.jpg' }, { url: 'https://s4.anilist.co/clean.jpg' }]
+test('a poster and search both honor a viewer’s custom cover order and keep their own captions', async () => {
+  const covers = [{ url: 'https://art.example/custom.jpg' }, { url: 'https://s4.anilist.co/clean.jpg' }]
   const media = { covers, episodeCount: 12 }
   const poster = await draw('poster', media)
-  expect(poster.style.backgroundImage).toContain('clean.jpg')
+  expect(poster.style.backgroundImage).toContain('custom.jpg')
   expect(poster.querySelector('.count')?.textContent).toBe('12 Episodes')
   const grid = await draw(undefined, { covers: covers.map(({ url }) => ({ url: url + '?grid' })), episodeCount: 12 })
-  expect(grid.style.backgroundImage).toContain('print.jpg')
+  expect(grid.style.backgroundImage).toContain('custom.jpg')
   expect(grid.querySelector('.information')?.textContent).toBe(title)
+})
+
+test('a cached sharp fallback gives way to a loaded AniList portrait, including on search cards', async () => {
+  for (const layout of ['poster', undefined] as const) {
+    const fallback = { url: `https://art.example/${layout}-cached.jpg` }
+    const preferred = { url: `https://s4.anilist.co/${layout}-new.jpg` }
+    await draw(layout, { covers: [fallback] })
+    const card = await draw(layout, { covers: [preferred, fallback] })
+    expect(card.style.backgroundImage).toContain(preferred.url)
+  }
 })
 
 test('a portrait keeps another cover ahead of a cropped banner, while landscape replaces a cached cover', async () => {

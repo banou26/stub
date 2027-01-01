@@ -4,6 +4,7 @@ import { useEffect, useState } from 'preact/hooks'
 import { isSameShow, standsInFor, theaterKey } from './theater'
 
 type Box = { width: number, height: number }
+type Options = { standIn?: boolean, box?: Box, preferred?: (url: string) => boolean }
 
 const probeResults = new Map<string, Promise<boolean>>()
 const loaded = new Map<string, Box>()
@@ -33,8 +34,11 @@ const sharpness = (url: string, box: Box) => {
   return size ? Math.min(size.width / box.width, size.height / box.height) : 0
 }
 
-const keeps = (held: string, candidate: string, box: Box) =>
-  sharpness(held, box) >= (globalThis.devicePixelRatio || 1) || sharpness(candidate, box) < 1.25 * sharpness(held, box)
+const keeps = (held: string, candidate: string, { box, preferred }: Options) => {
+  if (held === candidate) return true
+  if (!box || preferred?.(held) !== preferred?.(candidate)) return false
+  return sharpness(held, box) >= (globalThis.devicePixelRatio || 1) || sharpness(candidate, box) < 1.25 * sharpness(held, box)
+}
 
 type Images = ({ url: string } | null | undefined)[] | null | undefined
 
@@ -58,16 +62,16 @@ export type CoverOwner = Pick<TheaterCandidate, '_id' | 'uri' | 'handles'>
  *
  * With `box`, the size the cover is drawn at in CSS px, a cover drawn for the same show also stays when
  * another of `covers` loads, unless it is not sharp enough for this screen and the one that loads is
- * markedly sharper (1.25 times): a higher ranked cover never replaces one sharp enough, and no cover
- * gives way to a less sharp one. Sharpness is the image's pixels per CSS px of `box` under
- * `background-size: cover`, the smaller of its width and height ratios; sharp enough is at least
- * `devicePixelRatio`.
+ * markedly sharper (1.25 times). When `preferred` distinguishes two covers, the merged order wins.
+ * Sharpness is the smaller of the width and height ratios of the image to `box` in CSS pixels.
+ * Sharp enough is at least `devicePixelRatio`.
  */
 export const useCoverUrl = (
   covers: Images,
   owner: CoverOwner | null | undefined,
-  { standIn = false, box }: { standIn?: boolean, box?: Box } = {}
+  options: Options = {}
 ) => {
+  const { standIn } = options
   const urls = (covers ?? []).map(cover => cover?.url).filter((url): url is string => Boolean(url))
   const key = urls.join('|')
   const [drawn, setDrawn] = useState<{ owner: typeof owner, url?: string }>({ owner })
@@ -83,7 +87,7 @@ export const useCoverUrl = (
         const loaded = await probe(candidate)
         if (cancelled) return
         if (loaded) {
-          setDrawn(drawn => ({ owner, url: box && drawn.url && sameShow(drawn.owner) && keeps(drawn.url, candidate, box) ? drawn.url : candidate }))
+          setDrawn(drawn => ({ owner, url: drawn.url && sameShow(drawn.owner) && keeps(drawn.url, candidate, options) ? drawn.url : candidate }))
           return
         }
       }

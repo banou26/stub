@@ -1,4 +1,5 @@
 import type { ExtractorServerContext } from '../../worker/extractor'
+import { hasCoverImage } from '../cover'
 import { airedDate } from '../aired-date'
 import { percentScore } from '../average-score'
 import { withSeasonPopularity } from '../popularity'
@@ -315,18 +316,8 @@ const CREDITS = `
 const GET_MEDIA: Record<AskedBy, string> = { id: mediaQuery(''), idMal: mediaQuery('', 'idMal') }
 const GET_MEDIA_CREDITS: Record<AskedBy, string> = { id: mediaQuery(CREDITS), idMal: mediaQuery(CREDITS, 'idMal') }
 
-/**
- * One score for every field, deliberately BELOW jikan and anizip, which both sit at 0.9.
- *
- * In the default merge order, the graph's aggregate plugin prefers higher scores for title,
- * cover, description and other media fields. AniList can still fill fields the others lack.
- *
- * That reverses an earlier deliberate change, and the reasoning it replaces is worth keeping:
- * four constants used to disagree, with title, description and cover at 0.7 while a declared
- * `THUMBNAIL_SCORE` of 0.9 was never referenced, so covers went out at 0.7 and lost to MyAnimeList
- * and AniZip. The note then was that AniList has the best art of the three. If the art regressing
- * is not wanted, the fix is not to raise this back to 0.9 but to score the cover separately.
- */
+// Below MyAnimeList and AniZip (0.9). The default merge prefers AniList portraits separately
+// in graph/plugins/fields.ts so that titles, descriptions and other fields keep this score.
 const SCORE = 0.8
 
 // below every other source's banner, JustWatch's 0.1 backdrops included (a tie goes to the higher scored
@@ -632,7 +623,7 @@ const snapshotOf = (node: Media) => ({
     ...node.title?.native ? [{ language: 'jp', title: node.title.native, score: SCORE }] : [],
   ],
   covers:
-    node.coverImage?.large
+    hasCoverImage(node.coverImage?.large)
       ? [{ language: 'jp', url: node.coverImage.large, color: node.coverImage.color ?? undefined, score: SCORE }]
       : [],
   status:
@@ -726,7 +717,7 @@ const franchiseNode = (node: { id?: number | null, format?: string | null, statu
     ...node.title?.romaji ? [{ language: 'jp-en', title: node.title.romaji, score: SCORE }] : [],
   ],
   covers:
-    node.coverImage?.large
+    hasCoverImage(node.coverImage?.large)
       ? [{ language: 'jp', url: node.coverImage.large, color: node.coverImage.color ?? undefined, score: SCORE }]
       : [],
 })
@@ -857,7 +848,7 @@ const normalizeMedia = (media: Media & { upcoming?: Media['airingSchedule'] }, e
       ...media.title?.native ? [{ language: 'jp', title: media.title.native, score: SCORE }] : []
     ],
     covers:
-      media.coverImage?.extraLarge
+      hasCoverImage(media.coverImage?.extraLarge)
         ? [{ language: 'jp', url: media.coverImage.extraLarge, color: media.coverImage.color ?? undefined, score: SCORE }]
         : [],
     banners: img(media.bannerImage, BANNER_SCORE),

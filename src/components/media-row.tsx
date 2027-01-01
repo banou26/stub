@@ -15,7 +15,7 @@ import { kindLabel } from './kind-tag'
 import { MediaFriends } from './media-friends'
 import MediaCategories, { categoriesStyle } from './media-categories'
 import { StarScore, starScoreStyle } from './media-score'
-import { CARD_BOX } from './media-title'
+import { CARD_COVER } from './media-title'
 
 const style = css`
   display: grid;
@@ -115,7 +115,7 @@ const style = css`
 const MediaRow = ({ media, to }: { media: ListedMedia, to: Path }) => {
   const intl = useIntl()
   const now = useNow()
-  const coverUrl = useCoverUrl(media.covers, media, { box: CARD_BOX })
+  const coverUrl = useCoverUrl(media.covers, media, CARD_COVER)
   const accent = media.covers?.find(cover => cover.color)?.color
 
   const countdown = formatCountdown(airsIn(media, now) ?? 0, 1)

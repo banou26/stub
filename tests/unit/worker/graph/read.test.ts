@@ -869,7 +869,10 @@ test('and so does the search page document, which selects the wider half of the 
   expect(node.genres).toEqual(expect.arrayContaining(['Fantasy']))
   expect(node.tags).toEqual(['Isekai'])
   expect(node.nextAiringEpisode).toEqual({ episodeNumber: 12, airingAt: '2021-04-04' })
-  expect((node.covers as { color: string | null }[])[0]!.color, '`color` is selected only here').not.toBeNull()
+  expect(node.covers, 'the merged listing keeps the AniList portrait and its color ahead of the fallback').toMatchObject([
+    { url: 'https://cover.test/1.jpg', color: '#112233' },
+    { url: 'https://cover.test/mal.jpg', color: '#445566' },
+  ])
 
   const handles = node.handles as { node: Record<string, unknown> }[]
   for (const handle of handles) nonNull(handle.node, HANDLE_NODE_FIELDS, String(handle.node.uri))

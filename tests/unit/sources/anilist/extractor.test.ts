@@ -459,6 +459,12 @@ describe('what the card and list modes read', () => {
     expect(node.covers[0].color).toBe('#e4a15d')
   })
 
+  test('the default AniList image leaves the portrait to another source', async () => {
+    const extraLarge = 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/default.jpg'
+    const [node] = await browsedNodes([{ ...AIRING, coverImage: { extraLarge } }])
+    expect(node.covers).toEqual([])
+  })
+
   test('averageScore stays the percentage anilist publishes', async () => {
     const [node] = await browsedNodes([AIRING])
     expect(node.averageScore).toBe(84)

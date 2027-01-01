@@ -3,6 +3,7 @@
 
 import type { ListEntry, Medium, Tracking, TrackerAnswer, TrackingField } from '../generated/schema/types.generated'
 
+import { hasCoverImage } from '../sources/cover'
 import { coarser, nativeScore } from './score-scale'
 
 /** The medium a question names, or a tracker keeps: VIDEO when it names none. */
@@ -47,6 +48,7 @@ const comparable = (listed: Listed[]): { kept: Listed[], episodeCount: number | 
 const summarize = (uri: string, listed: Listed[], episodeCount: number | null, medium?: Medium | null): ListEntry | null => {
   if (!listed.length) return null
   const entries = listed.map(({ entry }) => entry).sort(byNewest)
+  const covers = entries.filter(entry => hasCoverImage(entry.cover))
   const progresses = entries.filter(entry => entry.progress != null)
   const progress = progresses.length ? Math.max(...progresses.map(entry => entry.progress!)) : null
   // the status belongs with the progress it was set beside, newest first on a tie
@@ -66,7 +68,7 @@ const summarize = (uri: string, listed: Listed[], episodeCount: number | null, m
     updatedAt: entries[0]!.updatedAt ?? null,
     url: null,
     title: entries.find(entry => entry.title)?.title ?? null,
-    cover: entries.find(entry => entry.cover)?.cover ?? null,
+    cover: covers.find(entry => entry.tracker === 'anilist')?.cover ?? covers[0]?.cover ?? null,
     episodeCount,
     // a video's summary keeps the shape it always had
     ...mediumOrVideo(medium) === 'BOOK' ? { progressVolumes: volumes.length ? Math.max(...volumes) : null } : {},

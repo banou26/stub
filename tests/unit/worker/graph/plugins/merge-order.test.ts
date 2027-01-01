@@ -1,5 +1,4 @@
-// The viewer's merge order (Settings), as aggregateFields follows it. The default order is today's tuning, so its
-// merge is pinned byte for byte to what aggregateFields wrote before the order existed: over the merge corpus's
+// The viewer's merge order (Settings), as aggregateFields follows it. The default tuning is pinned over the merge corpus's
 // cases and 42 clusters of the recorded Summer 2026 season (one pass, 2026-09-12 answers, inputs as the pass
 // handed them, handles, episodes and relations cut and descriptions cut to 120 characters).
 import { createHash } from 'node:crypto'
@@ -44,7 +43,7 @@ const CLUSTERS = [...corpusClusters(), ...seasonClusters()]
 const digests = (merge: (options: Options) => unknown) =>
   CLUSTERS.map(([name, options]) => `${name} ${createHash('sha256').update(JSON.stringify(merge(options))).digest('hex')}`).join('\n') + '\n'
 
-test('the default order merges byte for byte as before the order existed', async () => {
+test('the default order matches the recorded field choices', async () => {
   expect(CLUSTERS.length, 'the corpus and the season sample are read').toBe(296)
   await expect(digests(options => aggregateFields(options))).toMatchFileSnapshot('./__snapshots__/merge-default.txt')
 })
@@ -96,13 +95,31 @@ const merged = (members: MemberRow[], order?: readonly string[], off?: readonly 
 })
 const pick = (media: ReturnType<typeof merged>, field: string, key: string) => (media[field] as Record<string, string>[]).map(entry => entry[key])
 
-// the owner, 2026-10-26 (HOR-1030): "I feel like the card order should decide merge priority, yes, but by default,
-// their card order is the order we defined, and most people aren't going to change the order, so our tuning will still
-// be useful."
-test('AniList moved above MyAnimeList wins the titles, the description, the cover and the status, and keeps its strip banner last', () => {
+test('AniList portraits lead by default while other covers keep their order and a custom order still wins', () => {
+  const anilist = image('https://anilist.test/cover.jpg', 0.8)
+  const mal = image('https://mal.test/cover.jpg', 0.9)
+  const kitsu = image('https://kitsu.test/cover.jpg', 0.3)
+  const members = [...SHOW, member('kitsu:2', 0.3, { covers: [kitsu] })]
+  expect(merged(members).covers).toEqual([anilist, mal, kitsu])
+  expect(merged(members.toReversed()).covers).toEqual([anilist, mal, kitsu])
+  expect(pick(merged(members, ['kitsu']), 'covers', 'url')).toEqual([kitsu.url, mal.url, anilist.url])
+  expect(merged(members, [], ['anilist']).covers).toEqual([mal, anilist, kitsu])
+})
+
+test('a bundled AniList poster keeps its place until the live AniList artwork arrives', () => {
+  const bundled = image('https://s4.anilist.co/cover.jpg', 0.2)
+  const other = image('https://anilist.co.example/other.jpg', 0.2)
+  const offline = member('offline:1', 0.2, { covers: [other, bundled] })
+  const mal = SHOW[0]!
+  expect(pick(merged([mal, offline]), 'covers', 'url')).toEqual([bundled.url, 'https://mal.test/cover.jpg', other.url])
+  expect(pick(merged([...SHOW, offline]), 'covers', 'url')[0]).toBe('https://anilist.test/cover.jpg')
+  expect(pick(merged([mal, offline], ['kitsu']), 'covers', 'url')[0]).toBe('https://mal.test/cover.jpg')
+})
+
+test('moving AniList above MyAnimeList promotes its titles, description and status, and keeps its strip banner last', () => {
   const tuned = merged(SHOW)
   expect(pick(tuned, 'titles', 'title')).toEqual(['MyAnimeList English', 'AniZip English', 'ExtSource English', 'AniList English', 'AniList Romaji', 'MyAnimeList Romaji', 'Kitsu English'])
-  expect([pick(tuned, 'descriptions', 'description')[0], pick(tuned, 'covers', 'url')[0], tuned.status, tuned.startDate]).toEqual(['MyAnimeList synopsis', 'https://mal.test/cover.jpg', 'FINISHED', '2020-01-05'])
+  expect([pick(tuned, 'descriptions', 'description')[0], tuned.status, tuned.startDate]).toEqual(['MyAnimeList synopsis', 'FINISHED', '2020-01-05'])
 
   const moved = merged(SHOW, ['anilist', 'mal'])
   expect(pick(moved, 'titles', 'title')).toEqual(['AniList English', 'AniList Romaji', 'MyAnimeList English', 'ExtSource English', 'AniZip English', 'MyAnimeList Romaji', 'Kitsu English'])
