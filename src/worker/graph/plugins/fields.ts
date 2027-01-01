@@ -261,10 +261,13 @@ const valuesOf = (members: readonly MemberRow[], field: string, weigh: Weigh, of
   members
     .flatMap(member => listOf(member.raw[field]).map(value => {
       const ranked = rankedAs(value, off)
-      const weight = weigh(ranked?.origin ?? member.origin)
-      const preferred = field === 'covers' && weight === AS_TUNED && !off.has('anilist')
-        && (member.origin === 'anilist' || member.origin === 'offline' && isRecord(value) && isAniListCover(value.url))
-      return { value, preferred, place: weight.place, score: weight.scaled(ranked?.score ?? scoreOf(value)) }
+      const covers = field === 'covers' && !off.has('anilist')
+      const bundled = covers && member.origin === 'offline' && isRecord(value) && isAniListCover(value.url)
+      const weight = weigh(bundled ? 'anilist' : ranked?.origin ?? member.origin)
+      // A custom order ranks bundled art at AniList's place. At the default, live art wins the tie.
+      const preferred = covers && weight === AS_TUNED && (member.origin === 'anilist' || bundled)
+      const score = bundled && weight !== AS_TUNED ? DEFAULT_MERGE[weight.place]![1] : weight.scaled(ranked?.score ?? scoreOf(value))
+      return { value, preferred, place: weight.place, score }
     }))
     .sort((a, b) => Number(b.preferred) - Number(a.preferred) || b.score - a.score || a.place - b.place)
     .map(({ value, score }) => (isRecord(value) && typeof value.score === 'number' && value.score !== score ? { ...value, score } : value))

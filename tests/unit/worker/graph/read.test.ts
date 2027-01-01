@@ -45,6 +45,8 @@ import {
   addressUris, askAddressOf, createMediaReader, createPageReader, episodesOf, memberUrisOf,
   pageClusters, placeholdersOf, resolveMedia, clearReadCache } from '../../../../src/worker/graph/read'
 import { answersForOrigins } from '../../../../src/sources/supported'
+import { holdMergeOrder } from '../../../../src/sources/merge-order'
+import { setDisabledOrigins } from '../../../../src/worker/disabled-origins'
 import { originsOfUri } from '../../../../src/utils/uri'
 import { answer, episode, media, rowsOf, title } from './plugins/fixtures'
 
@@ -1116,3 +1118,23 @@ test('the recorded page reports its bytes per card', async () => {
     `(${(total / narrow).toFixed(2)}x the card before the widening)`
   )
 }, 300_000)
+
+test('the first view follows the same cover preferences as the settled catalogue', async () => {
+  await ingestAnswers(await Promise.all(['mal', 'anilist'].map(origin => answer('media', media(`${origin}:915678`, {
+    covers: [{ url: `https://cover.test/${origin}.jpg`, score: origin === 'mal' ? .9 : .8 }],
+  })))))
+  const reader = createMediaReader('ag:(anilist:915678,mal:915678)')
+  const first = async () => ((await reader.read())?.covers as { url: string }[] | undefined)?.[0]?.url
+  try {
+    expect(await first()).toBe('https://cover.test/anilist.jpg')
+    expect(reader.clusterId()).toBeUndefined()
+    holdMergeOrder(['kitsu', 'mal'])
+    expect(await first()).toBe('https://cover.test/mal.jpg')
+    holdMergeOrder([])
+    setDisabledOrigins(['anilist'])
+    expect(await first()).toBe('https://cover.test/mal.jpg')
+  } finally {
+    holdMergeOrder([])
+    setDisabledOrigins([])
+  }
+})

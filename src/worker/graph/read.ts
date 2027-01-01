@@ -33,6 +33,8 @@ import {
   type AggregatedUri, type Uri,
 } from '../../utils/uri'
 import { siteAllows } from '../../site'
+import { heldMergeOrder } from '../../sources/merge-order'
+import { disabledOrigins } from '../disabled-origins'
 import { listen } from '../store/events'
 import { normalizeToStoreMedia } from '../store/normalize'
 import { inTurn } from './engine'
@@ -632,6 +634,8 @@ const provisionalView = async (uri: string): Promise<AggregatedMedia | undefined
       anomalies: [],
     },
     members,
+    order: heldMergeOrder(),
+    off: disabledOrigins(),
     related: [],
     relations: [],
     locationOrigin: typeof location === 'undefined' ? '' : location.origin,

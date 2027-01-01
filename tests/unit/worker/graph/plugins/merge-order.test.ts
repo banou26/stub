@@ -114,6 +114,10 @@ test('a bundled AniList poster keeps its place until the live AniList artwork ar
   expect(pick(merged([mal, offline]), 'covers', 'url')).toEqual([bundled.url, 'https://mal.test/cover.jpg', other.url])
   expect(pick(merged([...SHOW, offline]), 'covers', 'url')[0]).toBe('https://anilist.test/cover.jpg')
   expect(pick(merged([mal, offline], ['kitsu']), 'covers', 'url')[0]).toBe('https://mal.test/cover.jpg')
+  expect(pick(merged([mal, offline], ['anilist']), 'covers', 'url')[0]).toBe(bundled.url)
+  expect(pick(merged([mal, offline], ['cr', 'anilist']), 'covers', 'url')[0]).toBe(bundled.url)
+  expect(pick(merged([mal, offline], ['anilist'], ['anilist']), 'covers', 'url')[0]).toBe('https://mal.test/cover.jpg')
+  expect(pick(merged([mal, offline], [], ['anilist']), 'covers', 'url')[0]).toBe('https://mal.test/cover.jpg')
 })
 
 test('moving AniList above MyAnimeList promotes its titles, description and status, and keeps its strip banner last', () => {

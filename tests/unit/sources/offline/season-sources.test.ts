@@ -326,6 +326,9 @@ test('one build request fills missing Home covers by AniList id without changing
       ? Promise.resolve(new Response('', { status: 429 })) : get(url, init),
   })
   expect(refused.seasons[season]).toEqual(original)
+  expect(refused.reads.anilist.failed.get('covers')?.message).toContain('429')
+  await seasonData({ [season]: rows }, [], { now: season, get: load, pauseMs: 0, budgetMs: 0 })
+  expect(calls, 'no extra request after the build budget expires').toHaveLength(1)
 })
 
 // Measured 2026-10-16: MyAnimeList's Summer card shows this show in romaji only and AniList does not list
@@ -478,7 +481,7 @@ test('a season source that is down leaves the seasons as MyAnimeList alone lays 
     anilist: { '2026-FALL': 503, '2026-SUMMER': 503 },
     kitsu: { '2026-FALL': new TypeError('fetch failed'), '2026-SUMMER': new TypeError('fetch failed') },
   })
-  const seasons = { '2026-FALL': [], '2026-SUMMER': [record('Mushoku Tensei III', { ml: 59193, al: 178789 }), record('Youjo Senki II', { ml: 49233, al: 135865 })] }
+  const seasons = { '2026-FALL': [record('No live art', { al: 42 })], '2026-SUMMER': [record('Mushoku Tensei III', { ml: 59193, al: 178789 }), record('Youjo Senki II', { ml: 49233, al: 135865 })] }
 
   const laid = await seasonData(seasons, [], { now: '2026-FALL', get, pauseMs: 0 })
   const alone = withMalSeasons(seasons, (await malSeasons(['2026-FALL', '2026-SUMMER'], sources({ mal: { '2026/summer': malPage('mal-season-summer-2026.html') } }).get, 0)).pages, '2026-FALL', anilistPairs([], []))

@@ -64,7 +64,7 @@ test('a cached sharp fallback gives way to a loaded AniList portrait, including 
 test('a portrait keeps another cover ahead of a cropped banner, while landscape replaces a cached cover', async () => {
   const covers = [{ url: 'https://art.example/cover.jpg' }]
   const banners = [{ url: 'https://art.example/banner.jpg' }]
-  const poster = await draw('poster', { covers: [...covers, { url: 'https://anilist.co/broken.jpg' }], banners })
+  const poster = await draw('poster', { covers: [{ url: 'https://anilist.co/broken.jpg' }, ...covers], banners })
   expect(poster.style.backgroundImage).toContain('cover.jpg')
   const landscape = await draw('landscape', { covers, banners })
   expect(landscape.style.backgroundImage).toContain('banner.jpg')
