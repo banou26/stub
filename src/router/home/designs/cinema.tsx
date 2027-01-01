@@ -66,8 +66,13 @@ const Reel = ({ picks, current, screen, select }: Pick<HomeLayoutProps, 'picks' 
   // by its own scroll: scrollIntoView would move the page too
   useEffect(() => {
     const box = strip.current
-    const open = box?.children[at] as HTMLElement | undefined
-    if (box && open) box.scrollLeft = open.offsetLeft + (open.offsetWidth - box.clientWidth) / 2
+    if (!box || at < 0) return
+    const resize = new ResizeObserver(() => {
+      const open = box.children[at] as HTMLElement | undefined
+      if (open) box.scrollLeft = open.offsetLeft + (open.offsetWidth - box.clientWidth) / 2
+    })
+    resize.observe(box)
+    return () => resize.disconnect()
   }, [at])
 
   const onKeyDown = (event: KeyboardEvent) => {

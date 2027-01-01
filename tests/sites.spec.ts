@@ -399,6 +399,28 @@ test('home layouts leave space for Search and keep the shelf names legible on sm
   }
 })
 
+test('home layouts keep Cinema’s selected frame and both actions in view on a narrow phone', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.setViewportSize({ width: 1500, height: 900 })
+  await page.goto(at('stub.localhost', '/?home=cinema'))
+  const reel = page.locator('.reel')
+  const pick = reel.getByRole('tab', { name: /Slow Horses/ })
+  await pick.click()
+  await expect(pick).toHaveAttribute('aria-selected', 'true')
+  const details = banner(page).getByRole('link', { name: 'More details', exact: true })
+  const trailer = banner(page).getByRole('button', { name: 'Play trailer' })
+  await expect(details).toBeVisible({ timeout: 90_000 })
+  await expect(trailer).toBeVisible()
+  await page.setViewportSize({ width: 320, height: 740 })
+  const first = (await details.boundingBox())!
+  const second = (await trailer.boundingBox())!
+  expect.soft(first.x + first.width <= second.x || first.y + first.height <= second.y, 'separate actions').toBe(true)
+  await expect.poll(async () => {
+    const frame = (await pick.boundingBox())!
+    return frame.x >= 0 && frame.x + frame.width <= 320
+  }, { timeout: 3000 }).toBe(true)
+})
+
 test('home layouts keep the selected series when details replace its listing with a season', async ({ page }) => {
   await page.goto(at('stub.localhost', '/?home=cinema'))
   const reel = page.locator('.reel')

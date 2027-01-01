@@ -461,7 +461,17 @@ export const cinemaStyle = css`
       .player-wrapper .shadow { height: 10rem; }
       .information { gap: 1.2rem 1rem; padding-block-end: 2rem; }
       .information .short-description { max-height: 4.5em; font-size: 1.5rem; line-height: 1.5; }
-      .actions { flex: 1 1 12.8rem; min-width: 0; }
+      .actions { flex: 1 1 auto; min-width: 12.8rem; min-height: 4.8rem; height: auto; }
+      .actions > .play {
+        flex-basis: auto;
+        height: auto;
+        padding-inline: 1.2rem;
+        font-size: 1.4rem;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        text-align: center;
+      }
+      .player-controls { max-width: 100%; }
       .player-controls > .playback.start-trailer { padding-inline: 1.2rem 1.4rem; font-size: 1.4rem; }
     }
 
