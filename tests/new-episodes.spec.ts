@@ -205,7 +205,10 @@ test('Continue watching matches the catalogue posters and Home skips recommendat
     await expect(tags, `${width}: every card is tagged`).toHaveCount(count)
     const tag = await box(tags.first())
     expect(tag.x > ownCard.x && tag.x + tag.width < ownCard.x + ownCard.width && tag.y > ownCard.y && tag.y + tag.height < ownCard.y + ownCard.height, `${width}: the tag sits inside its card`).toBe(true)
-    expect(await seasonRow.locator('.category-item .information .title').first().evaluate(title => getComputedStyle(title).fontSize), `${width}: a card's title fits its card`).toBe(width === 390 ? '16px' : '22px')
+    for (const shelf of [watching, seasonRow]) {
+      const title = shelf.locator('.category-item .information .title').first()
+      await expect(title).toHaveCSS('font-size', width === 390 ? '14px' : '22px')
+    }
     const [watchNow, seasonNow] = [await box(watching), await box(seasonRow)]
     expect(seasonNow.y - (watchNow.y + watchNow.height), `${width}: room between Continue watching and Current season`).toBeGreaterThanOrEqual(width === 390 ? 25 : 40)
     if (width === 390) {

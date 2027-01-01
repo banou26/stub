@@ -85,6 +85,10 @@ describe('the layer order', () => {
  * not have to work that out again.
  */
 const LOCAL: Record<string, { values: number[], why: string }> = {
+  'src/components/poster.tsx': {
+    values: [-2, -1],
+    why: 'inside each isolated poster, the image and its tint sit behind the caption and links',
+  },
   'src/components/media-preview.tsx': {
     values: [1],
     why: "the hover card's Share button, over the card's own trailer",
