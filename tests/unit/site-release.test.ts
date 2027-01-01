@@ -1,3 +1,8 @@
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { expect, test } from 'vite-plus/test'
 
 import { publishSite, siteVersion } from '../../scripts/site-release.mjs'
@@ -25,6 +30,21 @@ test('the temporary site version stays between published npm versions', () => {
   expect(siteVersion('1.4.9', '77')).toBe('1.4.10-site.77')
   expect(() => siteVersion(first, '2')).toThrow()
   expect(() => siteVersion('0.0.145', '../')).toThrow()
+})
+
+test('the signed site manifest names the revision that built it', () => {
+  const cwd = mkdtempSync(join(tmpdir(), 'stub-site-'))
+  const gitHead = '1234567890abcdef1234567890abcdef12345678'
+  try {
+    const manifest = join(cwd, 'package.json')
+    writeFileSync(manifest, JSON.stringify({ name: '@banou/stub', version: '0.0.145' }))
+    execFileSync(process.execPath, [fileURLToPath(new URL('../../scripts/site-release.mjs', import.meta.url)), 'prepare'], {
+      cwd, env: { ...process.env, GITHUB_SHA: gitHead, GITHUB_RUN_NUMBER: '1' },
+    })
+    expect(JSON.parse(readFileSync(manifest, 'utf8'))).toEqual({ name: '@banou/stub', version: first, gitHead })
+  } finally {
+    rmSync(cwd, { recursive: true, force: true })
+  }
 })
 
 test('the archive arrives first and earlier exact versions stay listed on the next delivery', async () => {

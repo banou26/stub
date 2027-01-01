@@ -39,6 +39,7 @@ if (import.meta.main) {
   const action = process.argv[2]
   if (action === 'prepare') {
     manifest.version = siteVersion(manifest.version, process.env.GITHUB_RUN_NUMBER)
+    manifest.gitHead = process.env.GITHUB_SHA
     writeFileSync('package.json', JSON.stringify(manifest, null, 2) + '\n')
     console.log(`Building website package ${manifest.version}`)
   } else if (action === 'publish') {
