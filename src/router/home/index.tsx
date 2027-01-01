@@ -1,4 +1,7 @@
+import type { HomeItem, HomeShelf } from './designs/layout'
+
 import { css } from '@emotion/react'
+import { lazy, Suspense } from 'preact/compat'
 import { useSubscription } from 'urql'
 import { useEffect, useState, useMemo, useRef } from 'preact/hooks'
 import { useIntl } from 'react-intl'
@@ -12,7 +15,8 @@ import ContinueReading from './continue-reading-row'
 import { readHomeDiscovery, watchHomeDiscovery } from './discovery-setting'
 import { useSetting } from '../../utils/use-setting'
 import { forgetKept } from './recommended'
-import { useRoute } from 'wouter'
+import { useRoute, useSearch } from 'wouter'
+import { layoutOf } from './designs/layout'
 import { getRouterRoutePath, Route } from '../path'
 import MediaModal from './media-modal'
 import CategoryTabs, { type HomeTab } from '../../components/category-tabs'
@@ -94,7 +98,9 @@ const POPULAR_SHOWS = { categories: [MediaCategory.Series] }
 // AniList's most followed books of the formats stub lists, the only source that lists them
 const POPULAR_BOOKS = { formats: BOOK_FORMAT_OPTIONS.map(({ value }) => value), sorts: [MediaSort.PopularityDesc] }
 
-type Row = 'season' | 'movies' | 'shows' | 'books'
+const Preview = lazy(() => import('./designs/preview'))
+
+type Row = HomeShelf['id']
 
 // books on stub.fkn.app alone, as src/site.ts lists them
 const ROWS: Record<Site, Row[]> = {
@@ -187,7 +193,13 @@ const Index = () => {
   // Clear the previous recommendations when returning to Home. Opening a preview keeps Home mounted.
   useEffect(forgetKept, [])
   const [matchMediaRoute] = useRoute(getRouterRoutePath(Route.MEDIA))
+  const search = useSearch()
+  // A title preview has its own URL. Keep its underlying homepage until the dialog closes.
+  const home = useRef(search)
+  if (!matchMediaRoute) home.current = search
+  const layout = layoutOf(home.current)
   const [category, setCategory] = useState<HomeTab>(null)
+  const [selected, select] = useState<HomeItem>()
   const books = category === 'BOOKS'
   const discovery = useSetting(readHomeDiscovery, watchHomeDiscovery)
   const showDiscovery = discovery && offersCalendar() && (!category || category === MediaCategory.Anime)
@@ -208,29 +220,50 @@ const Index = () => {
     books: useRow(POPULAR_BOOKS, 'books'),
   }
   const shown = rows.filter(row => SHOWN[row](category))
+  const titles = {
+    season: intl.formatMessage({ id: 'Current season', defaultMessage: 'Current season' }),
+    movies: intl.formatMessage({ id: 'Popular movies', defaultMessage: 'Popular movies' }),
+    shows: intl.formatMessage({ id: 'Popular shows', defaultMessage: 'Popular shows' }),
+    books: intl.formatMessage({ id: 'Popular reads', defaultMessage: 'Popular reads' }),
+  }
+  const shelves = shown.map(id => {
+    const { nodes, retry } = listings[id]
+    const title = titles[id]
+    const titleTo = id === 'season' ? CURRENT_SEASON_SEARCH : undefined
+    const content = <MediaSection key={id} name={id} title={title} titleTo={titleTo} mediaNodes={nodes}
+      retry={FINAL.includes(id) ? retry : undefined} optional={id === 'books'}
+      empty={books ? intl.formatMessage({ id: 'No results found.', defaultMessage: 'No results found.' }) : undefined}/>
+    return { id, nodes, title, titleTo, content }
+  })
+  const tabs = site === 'stub' ? <CategoryTabs value={category} onChange={next => {
+    if (category !== next) select(undefined)
+    setCategory(next)
+  }}/> : null
+  const personal = !books && <NewEpisodes category={category} season={showDiscovery
+    ? shown.includes('shows') ? [...listings.season.nodes, ...listings.shows.nodes] : listings.season.nodes
+    : undefined}/>
+  const reading = listsBooks() && (!category || books) && <ContinueReading/>
+  const alternative = layout && layout !== 'original' ? layout : undefined
 
   return (
-    <div css={style}>
-      <HomeTheater listings={shown.map(row => ({ nodes: listings[row].nodes, final: FINAL.includes(row) }))} tab={category}/>
-      {
-        site === 'stub'
-          ? (
-            <div className="category-bar">
-              <CategoryTabs value={category} onChange={setCategory} />
-            </div>
-          )
-          : undefined
-      }
-      {!books && <NewEpisodes category={category} season={showDiscovery
-        ? shown.includes('shows') ? [...listings.season.nodes, ...listings.shows.nodes] : listings.season.nodes
-        : undefined}/>}
-      {shown.includes('season') && <MediaSection name='season' title={intl.formatMessage({ id: 'Current season', defaultMessage: 'Current season' })} titleTo={CURRENT_SEASON_SEARCH} mediaNodes={listings.season.nodes}/>}
-      {listsBooks() && (!category || books) && <ContinueReading/>}
-      {shown.includes('movies') && <MediaSection name='movies' title={intl.formatMessage({ id: 'Popular movies', defaultMessage: 'Popular movies' })} mediaNodes={listings.movies.nodes} retry={listings.movies.retry}/>}
-      {shown.includes('shows') && <MediaSection name='shows' title={intl.formatMessage({ id: 'Popular shows', defaultMessage: 'Popular shows' })} mediaNodes={listings.shows.nodes} retry={listings.shows.retry}/>}
-      {/* AniList alone lists books, so a books answer that failed or came back empty is no row at all, and a line alone on the Reads tab */}
-      {shown.includes('books') && <MediaSection name='books' title={intl.formatMessage({ id: 'Popular reads', defaultMessage: 'Popular reads' })} mediaNodes={listings.books.nodes} optional empty={books ? intl.formatMessage({ id: 'No results found.', defaultMessage: 'No results found.' }) : undefined}/>}
-      {matchMediaRoute && <MediaModal mediaNodes={[...listings.season.nodes, ...listings.movies.nodes, ...listings.shows.nodes, ...listings.books.nodes]} />}
+    <div css={alternative ? undefined : style} data-home-layout={layout}>
+      {alternative ? (
+        <Suspense fallback={null}>
+          <Preview layout={alternative} category={category} selected={selected} select={select} tabs={tabs}
+            personal={personal} reading={reading} shelves={shelves}/>
+        </Suspense>
+      ) : (
+        <>
+          <HomeTheater listings={shelves.map(({ id, nodes }) => ({ nodes, final: FINAL.includes(id) }))} tab={category}/>
+          {tabs && <div className="category-bar">{tabs}</div>}
+          {personal}
+          {shelves.find(shelf => shelf.id === 'season')?.content}
+          {reading}
+          {shelves.map(shelf => shelf.id !== 'season' && shelf.content)}
+        </>
+      )}
+      {matchMediaRoute && <MediaModal closeTo={layout ? `/?${home.current}` : undefined}
+        mediaNodes={[...listings.season.nodes, ...listings.movies.nodes, ...listings.shows.nodes, ...listings.books.nodes]}/>}
     </div>
   )
 }

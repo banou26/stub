@@ -383,6 +383,42 @@ test('stub.fkn.app\'s Popular reads row draws nothing once AniList, off, has lis
 // tab keeps to its kind. Math.random is held so the banner lands on the listing and the title a test names
 const holdRandom = (page: Page, value: number) => page.addInitScript(value => { Math.random = () => value }, value)
 const banner = (page: Page) => page.locator('.theater')
+
+test('home layouts keep the selected book and category through a switch and a preview', async ({ page }) => {
+  const layout = page.getByRole('combobox', { name: 'Interface' })
+  const title = banner(page).locator('h1')
+  await page.goto(at('stub.localhost', '/?home=index'))
+  await tab(page, 'Reads').click()
+  const books = page.locator('.index-list').getByRole('button')
+  await expect(books).toHaveCount(2)
+  await books.first().press('Enter')
+  await expect(title).toHaveText('Chainsaw Man')
+  await books.first().press('ArrowDown')
+  await expect(books.nth(1)).toBeFocused()
+  await expect(title).toHaveText('Omniscient Reader')
+
+  await page.setViewportSize({ width: 320, height: 740 })
+  for (const design of ['index', 'cinema', 'mosaic']) {
+    await layout.selectOption(design)
+    await expect(page).toHaveURL(at('stub.localhost', '/?home=' + design))
+    await expect(tab(page, 'Reads')).toHaveAttribute('aria-pressed', 'true')
+    await expect(title).toHaveText('Omniscient Reader')
+    await expect(row(page, 'Popular movies')).toHaveCount(0)
+    expect(await scrolled(page), design).toBe(0)
+  }
+
+  await page.getByRole('button', { name: /Preview.*Chainsaw Man/ }).press('Enter')
+  await expect(title).toHaveText('Chainsaw Man')
+  await page.getByRole('link', { name: /More details.*Chainsaw Man/ }).press('Enter')
+  await expect(page.locator('.modal h2.title')).toHaveText('Chainsaw Man')
+  await page.keyboard.press('Escape')
+  await expect(page).toHaveURL(at('stub.localhost', '/?home=mosaic'))
+  await expect(tab(page, 'Reads')).toHaveAttribute('aria-pressed', 'true')
+  await expect(title).toHaveText('Chainsaw Man')
+  await layout.selectOption('original')
+  await expect(page.locator('.category-bar .tab.active')).toHaveText('Reads')
+})
+
 /** Whether `link`, focused by the keyboard, which is when a ring is drawn, draws it, with its style and width. */
 const keyboardRing = async (link: Locator) => {
   const page = link.page()
@@ -873,6 +909,18 @@ test('an empty Series page can recover from two outages without reloading', asyn
   await expect.poll(() => titles(page, 'Popular shows'), { timeout: 12_000 }).toEqual(['A Recorded Series'])
   await expect(retry).toHaveCount(0)
   expect(await providersAsked(page)).toEqual(['jw', 'omdb', 'jw', 'omdb'])
+})
+
+test('home layouts leave Retry usable on a dedicated site without a feature or category tabs', async ({ page }) => {
+  await catalogueOutage(page, 'both')
+  await page.goto(at('series.localhost', '/?home=cinema'))
+  const retry = page.getByRole('button', { name: 'Retry', exact: true })
+  await expect(retry).toBeVisible({ timeout: 12_000 })
+  await expect(tab(page, 'Movies')).toHaveCount(0)
+  await retry.click()
+  await expect(banner(page).locator('h1')).toHaveText('A Recorded Series')
+  await expect(cards(page, 'Popular shows').first()).toBeVisible()
+  await expect(retry).toHaveCount(0)
 })
 
 test('an unavailable catalogue never starts a disabled backup', async ({ page }) => {

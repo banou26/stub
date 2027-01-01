@@ -62,6 +62,7 @@ const CategoryTabs = ({ value, onChange }: Props) => {
         <button
           key={tab.label.id}
           className={value === tab.value ? 'tab active' : 'tab'}
+          aria-pressed={value === tab.value}
           onClick={() => onChange(tab.value)}
         >
           {intl.formatMessage(tab.label)}
