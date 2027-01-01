@@ -26,8 +26,6 @@ export const layer = {
    * too, and the buttons that turn the pages, over the cover. Under the reader's bars and all they open.
    */
   readerPage: 1,
-  /** The preview card a row hovers open. Under the modal, since a card is only hovered while nothing covers it. */
-  hoverCard: 150,
   /** A facet dropdown on /search, which never shares a page with the modal. */
   filterMenu: 500,
   /**

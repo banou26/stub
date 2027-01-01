@@ -4,21 +4,15 @@ import type { RowCard, RowCellProps } from './card-row'
 import { css } from '@emotion/react'
 import { useEffect, useState } from 'preact/compat'
 import { useIntl } from 'react-intl'
-import {
-  autoUpdate, offset, useFloating, shift,
-  useHover, useInteractions, safePolygon,
-  FloatingPortal,
-  useTransitionStyles
-} from '@floating-ui/react'
-
 import { getRoutePath, Route } from '../path'
 import MediaTitle from '../../components/media-title'
 import { MediaPreview } from '../../components/media-preview'
 import KindTag from '../../components/kind-tag'
 import RowTitle from './row-title'
-import CardRow, { PHONE_ROW_CARD, ROW_CARD } from './card-row'
+import CardRow, { LANDSCAPE_CARD, PHONE_LANDSCAPE_CARD, PHONE_ROW_CARD, ROW_CARD } from './card-row'
+import FocusShelf from './focus-shelf'
+import { usePosterLift } from './poster-lift'
 import Placeholder from '../../components/placeholder'
-import { layer } from '../../layers'
 
 const style = css`
 display: flex;
@@ -35,6 +29,11 @@ position: relative;
   overflow: hidden;
 
   & > * { flex: 0 0 ${ROW_CARD.width}px; height: ${ROW_CARD.height}px; border-radius: 1rem; }
+}
+
+&[data-shelf=movies] .pending {
+  height: ${LANDSCAPE_CARD.height + 5}px;
+  & > * { flex-basis: ${LANDSCAPE_CARD.width}px; height: ${LANDSCAPE_CARD.height}px; }
 }
 
 & > .empty {
@@ -64,6 +63,10 @@ position: relative;
 
     & > * { flex-basis: ${PHONE_ROW_CARD.width}px; height: ${PHONE_ROW_CARD.height}px; }
   }
+  &[data-shelf=movies] .pending {
+    height: ${PHONE_LANDSCAPE_CARD.height + 5}px;
+    & > * { flex-basis: ${PHONE_LANDSCAPE_CARD.width}px; height: ${PHONE_LANDSCAPE_CARD.height}px; }
+  }
 }
 `
 
@@ -85,73 +88,26 @@ export const HomeMediaCard = ({ media, style, card, detail, episodeUri, progress
 }) => {
   const destination = episodeUri ? getRoutePath(Route.WATCH, { mediaUri: media.uri, episodeUri })
     : getRoutePath(Route.MEDIA, { uri: media.uri, name: media.titles?.at(0)?.title })
-  const [open, onOpenChange] = useState(false)
-  const { x, y, strategy, refs, context } = useFloating({
-    open,
-    onOpenChange,
-    whileElementsMounted: autoUpdate,
-    placement: 'top',
-    middleware: [
-      offset(({ rects }) => (-rects.reference.height / 2 - rects.floating.height / 2)),
-      shift({ crossAxis: true, padding: 25 })
-    ]
-  })
-  const hover = useHover(context, { restMs: 400, handleClose: safePolygon() })
-  const {styles} = useTransitionStyles(context, {
-    initial: {
-      opacity: 0,
-      transform: 'scale(0.8)',
-    },
-    open: {
-      opacity: 1,
-      transform: 'scale(1)'
-    },
-    duration: 150
-  })
-  const {getReferenceProps, getFloatingProps} = useInteractions([hover])
-
+  const { ref, open } = usePosterLift(media._id ?? media.uri)
   return (
-    <>
-      {
-        open && (
-          <FloatingPortal>
-            <MediaPreview
-              media={media}
-              destination={destination}
-              ref={refs.setFloating}
-              style={{
-                ...styles,
-                position: strategy,
-                top: y ?? 0,
-                left: x ?? 0,
-                zIndex: layer.hoverCard
-              }}
-              {...getFloatingProps()}
-            />
-          </FloatingPortal>
-        )
-      }
-      <MediaTitle
-        media={media}
-        to={destination}
-        standIn
-        kind={detail}
-        style={{
-          ...style,
-          width: card.width,
-          height: card.height,
-          marginInlineStart: 'var(--card-gutter, 100px)'
-        }}
-        onMouseEnter={(e) => {
-          if (!(e.target instanceof HTMLElement)) return
-          refs.setReference(e.target)
-        }}
-        {...getReferenceProps()}
-      >
-        <KindTag media={media}/>
-        {progress}
-      </MediaTitle>
-    </>
+    <MediaTitle
+      ref={ref}
+      media={media}
+      to={destination}
+      standIn
+      layout={card.width > card.height ? 'landscape' : 'poster'}
+      kind={detail}
+      style={{
+        ...style,
+        width: card.width,
+        height: card.height,
+        marginInlineStart: 'var(--card-gutter, 100px)'
+      }}
+    >
+      <KindTag media={media}/>
+      {progress}
+      {open && <MediaPreview media={media} destination={destination}/>}
+    </MediaTitle>
   )
 }
 
@@ -179,11 +135,13 @@ export const MediaSection = (
   if (optional && waited && !mediaNodes.length) return empty ? <div css={style} className='home-row'><p className='empty'>{empty}</p></div> : null
 
   return (
-    <div css={style} className='home-row'>
+    <div css={style} className="home-row" data-shelf={name}>
       <RowTitle title={title} to={titleTo}/>
       {
-        mediaNodes.length || (waited && !retry)
-          ? <CardRow name={name} count={mediaNodes.length} cell={CellComponent} cellProps={{ mediaNodes }}/>
+        mediaNodes.length > 0 && name === 'shows'
+          ? <FocusShelf name={name} mediaNodes={mediaNodes}/>
+          : mediaNodes.length || (waited && !retry)
+          ? <CardRow name={name} count={mediaNodes.length} landscape={name === 'movies'} cell={CellComponent} cellProps={{ mediaNodes }}/>
           : waited && retry
           ? <button type="button" className="retry" onClick={() => { setWaited(false); retry() }}>
             {intl.formatMessage({ id: 'Retry', defaultMessage: 'Retry' })}

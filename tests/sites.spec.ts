@@ -134,18 +134,23 @@ test('movies.fkn.app lists JustWatch\'s popular films alone, with no category ta
   await expect(page.getByRole('textbox', { name: 'Search' })).toHaveAttribute('placeholder', 'Search movies…')
 })
 
-test('movies.fkn.app draws each popular film\'s poster, and the hero shows one of them', async ({ page }) => {
+test('movies.fkn.app draws each popular film\'s wide still, and the hero shows one of them', async ({ page }) => {
   const films = ['Backrooms', 'Obsession', 'The End of Oak Street', 'Practical Magic']
   await page.goto(at('movies.localhost'))
   await expect.poll(() => page.locator('.category-item').evaluateAll(cards => cards.map(card => card.style.backgroundImage)))
     .toEqual([
-      'url("https://images.justwatch.com/poster/347350367/s718/backrooms.jpg")',
-      'url("https://images.justwatch.com/poster/346817191/s718/obsession-2026.jpg")',
-      'url("https://images.justwatch.com/poster/347475607/s718/flowervale-street.jpg")',
-      'url("https://images.justwatch.com/poster/11005490/s718/practical-magic.jpg")',
+      'url("https://images.justwatch.com/backdrop/344090471/s1920/backrooms.jpg")',
+      'url("https://images.justwatch.com/backdrop/345890808/s1920/obsession-2026.jpg")',
+      'url("https://images.justwatch.com/backdrop/348652491/s1920/flowervale-street.jpg")',
+      'url("https://images.justwatch.com/backdrop/11005486/s1920/practical-magic.jpg")',
     ])
   await expect(page.locator('.theater .information > .title'), 'the hero holds THEATER_WAIT_MS for a source above JustWatch')
     .toHaveText(new RegExp(`^(${films.join('|')})$`))
+  const first = page.locator('[data-shelf=movies] .category-item').first()
+  const poster = (await first.boundingBox())!
+  expect(poster.width).toBeGreaterThan(poster.height * 1.6)
+  await expect(first.locator('.title-text')).toHaveText(films[0]!)
+  await expect(first.locator('.count')).toHaveCount(0)
 })
 
 // the hero drew JustWatch's 718x1024 poster across the screen and played nothing, as the home row asked for neither
@@ -199,6 +204,32 @@ test('series.fkn.app lists JustWatch\'s popular shows, each a card of its own', 
   await expect(page.getByRole('link', { name: 'Ted Lasso' }).first()).toBeVisible()
   await expect(row(page, 'Current season')).toHaveCount(0)
   await expect(row(page, 'Popular movies')).toHaveCount(0)
+})
+
+test('the shows shelf changes focus in place and still opens the selected show', async ({ page }) => {
+  await page.goto(at('stub.localhost'))
+  const panel = page.locator('[data-focus-shelf]')
+  const rail = panel.locator('.virtual-list')
+  const featured = panel.locator('[data-featured] a')
+  await expect(featured).toHaveText('Lanterns')
+  await panel.evaluate(node => node.scrollIntoView({ block: 'center' }))
+  const first = (await panel.locator('.category-item').first().boundingBox())!
+  const second = (await panel.locator('.category-item').nth(1).boundingBox())!
+  expect(first.width).toBeGreaterThan(2 * second.width)
+  const start = first.x + first.width * .7, y = first.y + first.height / 2
+  await page.mouse.move(start, y)
+  await page.mouse.down()
+  await page.mouse.move(start - 160, y, { steps: 6 })
+  await page.mouse.up()
+  await expect.poll(() => rail.evaluate(el => el.scrollLeft)).toBeGreaterThan(100)
+  await expect(page).toHaveURL(at('stub.localhost'))
+  await page.mouse.move(2, 2)
+  await featured.press('ArrowRight')
+  await expect(featured).toHaveText('Ted Lasso')
+  await expect(featured).toBeFocused()
+  await expect(panel.locator('[data-featured]')).toHaveCount(1)
+  await featured.press('Enter')
+  await expect(page.locator('.modal h2.title')).toContainText('Ted Lasso')
 })
 
 for (const host of ['series.localhost', 'stub.localhost']) {
@@ -288,6 +319,99 @@ const results = (page: Page) => page.locator('.grid a.title-text').allTextConten
 // Mushoku Tensei as a light novel (tests/fake-fetch.ts), which, by the owner's answer of 2026-12-09, no list draws
 const BOOK_SITES_ROW = { 'anime.localhost': 'Current season', 'movies.localhost': 'Popular movies', 'series.localhost': 'Popular shows' }
 const scrolled = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+
+const seasonPoster = async (page: Page, reducedMotion: 'reduce' | 'no-preference' = 'no-preference') => {
+  await page.clock.install()
+  await page.emulateMedia({ reducedMotion })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(at('stub.localhost'))
+  const list = row(page, 'Current season').locator('xpath=..').locator('.list-container .virtual-list').first()
+  await expect.poll(() => list.evaluate(el => el.scrollWidth - el.clientWidth)).toBeGreaterThan(500)
+  const poster = list.locator('.category-item').nth(2)
+  await poster.evaluate(el => el.scrollIntoView({ block: 'center', inline: 'nearest' }))
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1200))
+  // Follow the original element even when the preview rises above the row.
+  const node = (await poster.elementHandle())!
+  const box = async () => (await node.boundingBox())!
+  const bounds = await box()
+  const left = () => list.evaluate(el => Math.round(el.scrollLeft))
+  expect(await left()).toBe(0)
+  return { poster, box, bounds, left, x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height * 0.4 }
+}
+
+test('a home poster waits for a resting mouse and reverses back into its cell on leave', async ({ page }) => {
+  const { poster, box, bounds, x, y } = await seasonPoster(page)
+  await page.mouse.move(x - 30, y)
+  await page.clock.runFor(60)
+  await page.mouse.move(x, y)
+  await page.clock.runFor(79)
+  expect(await page.locator('.title-hovercard').count(), 'skimming cannot open the preview').toBe(0)
+  await page.clock.runFor(1)
+  await expect(poster).toHaveAttribute('data-expanded', { timeout: 2000 })
+  await page.clock.runFor(120)
+  const opening = await box()
+  expect(opening.width).toBeGreaterThan(bounds.width)
+  await page.clock.runFor(150)
+  const full = await box()
+  expect(full.width).toBeGreaterThan(opening.width)
+  await page.mouse.move(4, 8)
+  await page.clock.runFor(120)
+  const closing = await box()
+  expect(closing.width).toBeLessThan(full.width)
+  expect(closing.width).toBeGreaterThan(bounds.width)
+  await page.clock.runFor(160)
+  expect(await box()).toEqual(bounds)
+  await expect(poster.locator('.title-hovercard')).toHaveCount(0)
+})
+
+test('dragging an open home poster folds it into the moving row and preserves the next click', async ({ page }) => {
+  const { poster, box, bounds, left, x, y } = await seasonPoster(page)
+  await page.mouse.move(x, y)
+  await page.clock.runFor(80 + 270)
+  const full = await box()
+  const start = bounds.x + bounds.width + 20
+  const preview = poster.locator('.title-hovercard')
+  await expect(preview).toBeVisible({ timeout: 2000 })
+  expect(await poster.evaluate((el, [x, y]) => el.contains(document.elementFromPoint(x!, y!)), [start, y]),
+    'the wider preview receives the press outside the poster').toBe(true)
+  await page.mouse.move(start, y)
+  await page.mouse.down()
+  await page.mouse.move(start - 60, y)
+  expect(await left(), 'scroll starts on the first move').toBe(60)
+  await page.clock.runFor(48)
+  const shrinking = await box()
+  expect(shrinking.width).toBeGreaterThan(bounds.width)
+  expect(shrinking.width).toBeLessThan(full.width)
+  expect(Math.abs(shrinking.x + shrinking.width / 2 - (x - 60))).toBeLessThan(2)
+  await page.mouse.move(start - 130, y, { steps: 5 })
+  await page.clock.runFor(72)
+  expect(await left()).toBe(130)
+  expect((await box()).width, 'a drag finishes while an ordinary reverse is still moving').toBe(bounds.width)
+  expect(Math.abs((await box()).x - (bounds.x - 130))).toBeLessThan(2)
+  await page.mouse.up()
+  await page.clock.runFor(400)
+  await expect(page.locator('.category-item[data-expanded], .title-hovercard')).toHaveCount(0)
+  await expect(page).toHaveURL(at('stub.localhost'))
+  await page.mouse.click(x - 130, y)
+  await page.clock.resume()
+  await expect(page).toHaveURL(/\/media\//)
+  await expect(page.locator('.modal')).toBeVisible()
+})
+
+test('reduced motion keeps the home poster delay and Escape dismisses it without animation', async ({ page }) => {
+  const { poster, box, bounds, x, y } = await seasonPoster(page, 'reduce')
+  await page.mouse.move(x, y)
+  await page.clock.runFor(79)
+  expect((await box()).width).toBe(bounds.width)
+  await page.clock.runFor(1)
+  const full = await box()
+  expect(full.width).toBeGreaterThan(bounds.width)
+  await expect(poster.locator('.title-hovercard')).toBeVisible({ timeout: 2000 })
+  await page.keyboard.press('Escape')
+  expect(await box()).toEqual(bounds)
+  await page.clock.runFor(400)
+  await expect(poster.locator('.title-hovercard')).toHaveCount(0)
+})
 
 test('stub.fkn.app\'s search finds the manga once Manga is picked in place of TV Show, in publishing words and with no Season, at 1440 and 390 px', async ({ page }) => {
   for (const [width, height] of [[1440, 900], [390, 844]] as const) {
@@ -710,14 +834,16 @@ test('a search\'s grid names each result\'s kind under its title, on a band dark
       expect(onWhiteUnder(alpha!), `${width} px: the line over a white cover`).toBeGreaterThanOrEqual(4.5)
     }
   }
-  // the control: home's cards have no line under their titles, and keep today's band
+  // The Home grid uses a top caption with its own kind label.
   await page.goto(at('127.0.0.1'))
   const home = row(page, 'Current season').locator('xpath=..').locator('.category-item').first()
   await expect(home).toBeVisible()
   await expect(home.locator('.kind-line')).toHaveCount(0)
-  const alpha = await home.locator('.information').evaluate(band => Number(getComputedStyle(band).backgroundImage.match(/rgba\(0, 0, 0, ([\d.]+)\)/)?.[1]))
-  expect(alpha).toBe(0.5)
-  expect(onWhiteUnder(alpha), 'the control: today\'s band is too light for a small line').toBeLessThan(4.5)
+  const box = (await home.boundingBox())!
+  const title = (await home.locator('.title-text').boundingBox())!
+  expect(title.y - box.y).toBeLessThan(box.height / 3)
+  await expect(home.locator('.title-text')).toHaveCSS('text-transform', 'uppercase')
+  await expect(home.locator('.title-text')).toHaveCSS('text-align', 'center')
 })
 
 test('a search\'s grid keeps each kind line inside its card, a title as long as the season\'s longest cut in its place, at 1440 and 390 px', async ({ page }) => {

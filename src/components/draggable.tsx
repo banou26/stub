@@ -1,91 +1,76 @@
-import type { ReactNode } from 'react'
+import type { ComponentChildren } from 'preact'
 
-import { useState, useEffect, useRef, useCallback, useMemo } from 'preact/compat'
 import { css } from '@emotion/react'
+import { useLayoutEffect, useRef } from 'preact/hooks'
 
-export const style = css`
+const style = css`
   cursor: grab;
-  &:active {
-    cursor: grabbing;
-  }
-  &.active * {
-    pointer-events: none;
-  }
+  &, & * { user-select: none; -webkit-user-drag: none; }
+  &[data-dragging], &[data-dragging] * { cursor: grabbing; }
 `
 
-const Draggable = (
-  { children, isDragging, setIsDragging }:
-  { children: ReactNode, isDragging: boolean, setIsDragging: (val: boolean) => void }
-) => {
-  if ('ontouchstart' in document.documentElement) return <>{children}</>
-  const [ourRef, setOurRef] = useState<HTMLDivElement | null>(null)
-  const [isMouseDown, setIsMouseDown] = useState(false)
-  const [isDraggingTimeout, setIsDraggingTimeout] = useState<number>()
-  const mouseCoords = useRef({ startX: 0, startY: 0, scrollLeft: 0, scrollTop: 0 })
+/** Keep a drag with the original shelf even if its starting card collapses or scrolls out of the grid. */
+export function bindDrag(root: HTMLElement, start?: (rail: HTMLElement) => void) {
+  const scope = new AbortController()
+  let press: AbortController | undefined
+  let dragged = false
 
-  const root = useMemo(() => (globalThis as Window & typeof globalThis), [])
-  const handleDragStart = useCallback((e: MouseEvent) => {
-    if (!(e.target instanceof HTMLElement)) return
-    if (
-      e.offsetX > e.target.clientWidth ||
-      e.offsetY > e.target.clientHeight
-    ) {
-      return
-    }
-    if (!ourRef || !(ourRef as Node).contains(e.target)) return
-    e.preventDefault()
-    const slider = ourRef.children.item(0) as HTMLElement | undefined
-    if (slider) {
-      const startX = e.pageX - slider.offsetLeft
-      const startY = e.pageY - slider.offsetTop
-      const scrollLeft = slider.scrollLeft
-      const scrollTop = slider.scrollTop
-      mouseCoords.current = { startX, startY, scrollLeft, scrollTop }
-    }
-    setIsMouseDown(true)
-  }, [setIsMouseDown, setIsDragging, setIsDraggingTimeout, ourRef])
-  const handleDragEnd = useCallback(() => {
-    setIsMouseDown(false)
-    setIsDragging(false)
-    root.removeEventListener('mousemove', handleDrag)
-    if (isDraggingTimeout) clearTimeout(isDraggingTimeout)
-    setIsDraggingTimeout(
-      (globalThis as Window & typeof globalThis).setTimeout(() => setIsDragging(false), 50)
-    )
-    if (!ourRef) return
-  }, [setIsMouseDown, setIsDragging, setIsDraggingTimeout, isDraggingTimeout, ourRef])
-  const handleDrag = useCallback((e: MouseEvent) => {
-    if (!isMouseDown || !ourRef) return
-    e.preventDefault()
-    const slider = ourRef.children.item(0) as HTMLElement | undefined
-    if (slider) {
-      const x = e.pageX - slider.offsetLeft
-      const y = e.pageY - slider.offsetTop
-      const walkX = (x - mouseCoords.current.startX)
-      const walkY = (y - mouseCoords.current.startY)
-      slider.scrollLeft = mouseCoords.current.scrollLeft - walkX
-      slider.scrollTop = mouseCoords.current.scrollTop - walkY
-    }
-    setIsDragging(true)
-  }, [isMouseDown, ourRef])
+  root.addEventListener('pointerdown', event => {
+    dragged = false
+    if (event.pointerType !== 'mouse' || !event.isPrimary || event.button !== 0
+      || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey
+      || !(event.target instanceof Element) || event.target.closest('button,input,select,textarea,[role=button]')) return
+    const rail = root.firstElementChild
+    if (!(rail instanceof HTMLElement) || !rail.contains(event.target)) return
+    if (event.target === rail && event.offsetY >= rail.clientHeight) return
 
-  useEffect(() => {
-    if (!ourRef) return
-    root.addEventListener('mousedown', handleDragStart)
-    root.addEventListener('mouseup', handleDragEnd)
-    root.addEventListener('mousemove', handleDrag)
-    return () => {
-      root.removeEventListener('mousedown', handleDragStart)
-      root.removeEventListener('mouseup', handleDragEnd)
-      root.removeEventListener('mousemove', handleDrag)
-    }
-  }, [ourRef, isMouseDown, setIsDragging, isDraggingTimeout, handleDragStart, handleDragEnd, handleDrag])
+    press?.abort()
+    const { pointerId, clientX, clientY } = event
+    const { scrollLeft } = rail
+    const controller = new AbortController()
+    press = controller
+    const { signal } = controller
+    const finish = () => controller.abort()
+    signal.addEventListener('abort', () => {
+      delete root.dataset.dragging
+      if (rail.hasPointerCapture(pointerId)) rail.releasePointerCapture(pointerId)
+      press = undefined
+    }, { once: true })
 
-  return (
-    <div ref={ref => setOurRef(ref)} className={`draggable ${isDragging ? 'active' : ''}`} css={style}>
-      {children}
-    </div>
-  )
+    // Don't capture before the threshold: a normal release still belongs to the original link.
+    window.addEventListener('pointermove', move => {
+      if (move.pointerId !== pointerId) return
+      if (!(move.buttons & 1)) return finish()
+      const dx = move.clientX - clientX
+      if (!dragged) {
+        if (Math.abs(dx) < 5 || Math.abs(dx) < Math.abs(move.clientY - clientY)) return
+        dragged = true
+        root.dataset.dragging = ''
+        rail.setPointerCapture(pointerId)
+        start?.(rail)
+      }
+      rail.scrollLeft = scrollLeft - dx
+    }, { capture: true, signal })
+    const end = (e: PointerEvent) => { if (e.pointerId === pointerId) finish() }
+    window.addEventListener('pointerup', end, { capture: true, signal })
+    window.addEventListener('pointercancel', end, { capture: true, signal })
+    window.addEventListener('lostpointercapture', end, { capture: true, signal })
+    window.addEventListener('blur', finish, { signal })
+    root.addEventListener('dragstart', e => e.preventDefault(), { signal })
+  }, { signal: scope.signal })
+  root.addEventListener('click', event => {
+    if (!dragged || !event.detail) return
+    dragged = false
+    event.preventDefault()
+    event.stopPropagation()
+  }, { capture: true, signal: scope.signal })
+  return () => { press?.abort(); scope.abort() }
+}
+
+const Draggable = ({ children, onDrag }: { children: ComponentChildren, onDrag?: (rail: HTMLElement) => void }) => {
+  const root = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => bindDrag(root.current!, onDrag), [onDrag])
+  return <div className="draggable" ref={root} css={style}>{children}</div>
 }
 
 export default Draggable

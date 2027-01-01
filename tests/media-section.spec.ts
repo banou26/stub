@@ -114,7 +114,7 @@ for (const [width, height, cardWidth] of [[1440, 900, 250], [390, 844, 150]] as 
   })
 }
 
-// in steps: floating-ui opens on a move over the card after the one entering it, and closes on one after leaving
+// Start each hover with the previous poster back in its slot.
 const hover = async (page: Page, index: number) => {
   await page.mouse.move(0, 0, { steps: 4 })
   await expect(page.locator('.title-hovercard')).toHaveCount(0)
@@ -153,7 +153,10 @@ test('Home shows a count on the poster and a name in the preview only with profi
     await expect(card).toHaveCSS('width', width === 390 ? '150px' : '250px')
     await expect(count).toBeInViewport({ ratio: 1 })
     const tag = (await card.locator('.kind-tag').boundingBox())!
-    expect((await count.boundingBox())!.y).toBeGreaterThanOrEqual(tag.y + tag.height)
+    const friends = (await count.boundingBox())!
+    expect(friends.y).toBeGreaterThanOrEqual(tag.y + tag.height)
+    const title = (await card.locator('.title-text').boundingBox())!
+    expect(friends.y).toBeGreaterThanOrEqual(title.y + title.height)
   }
   await hover(page, 1)
   await expect(page.locator('[data-friends="preview"]')).toContainText('Lex')
@@ -180,17 +183,17 @@ test('a home card\'s hover card tags it as the card does, its lines where an unt
   expect(shown.map(({ description }) => description)).toEqual(Array(4).fill(shown[3]!.description))
 })
 
-test('a hover card wider than the window keeps its tag on screen', async ({ page }) => {
+test('a narrow window keeps the whole expanded card and its tag on screen', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(`${ORIGIN}/`)
   await page.waitForFunction(() => 'draw' in window)
   await draw(page, 4, true)
   await hover(page, 0)
   const preview = page.locator('.title-hovercard')
-  // offsetWidth, which the card's opening scale leaves alone
-  expect(await preview.evaluate((card: HTMLElement) => card.offsetWidth), 'the control: the card runs past the window').toBeGreaterThan(390)
+  await expect.poll(() => preview.evaluate(card => card.getBoundingClientRect().width)).toBeGreaterThan(350)
+  await expect(preview).toBeInViewport({ ratio: 1 })
   await expect(preview.locator('.kind-tag')).toBeInViewport({ ratio: 1 })
-  // read at once, under one moment of the card's opening scale
+  // Compare both rectangles in one animation frame.
   expect(await preview.evaluate(card => {
     const tag = card.querySelector('.kind-tag')!.getBoundingClientRect()
     const line = card.querySelector('.top')!.getBoundingClientRect()

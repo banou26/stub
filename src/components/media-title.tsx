@@ -1,21 +1,28 @@
 import type { Media } from '../generated/schema/types.generated'
+import type { MediaType } from '../generated/graphql'
 import type { CoverOwner } from '../utils/use-cover-url'
 import type { AllCSSProperties } from 'preact'
 import type { HTMLAttributes, ReactNode, Ref } from 'react'
 import type { Path } from 'wouter'
 
 import { css } from '@emotion/react'
+import { useMemo } from 'preact/hooks'
 import { Link } from 'wouter'
+
+import { intl } from '../i18n'
+import { bookCount, episodesLabel } from '../router/title/facts'
 import { bookCategoryOf } from '../worker/graph/plugins/origins'
 import { MediaFriends } from './media-friends'
+import { PosterCaption, posterStyle } from './poster'
 import TextEllipsis from './text-ellipsis'
-import { useCoverUrl } from '../utils/use-cover-url'
+import { headerImages, useCoverUrl } from '../utils/use-cover-url'
 
 /**
  * The size of the grid's card in CSS px (25rem x 35rem at the 62.5% root font size), the largest image
  * of the listing's three layouts, which every listing card judges a cover's sharpness by.
  */
 export const CARD_BOX = { width: 250, height: 350 }
+export const LANDSCAPE_BOX = { width: 370, height: 212 }
 
 const style = css`
 &.card {
@@ -123,9 +130,6 @@ const style = css`
   }
 }
 
-/* On mobile the search grid wants fluid cards (it sets no inline size); the home
-   carousel pins each cell with an inline width+height from react-window, which wins
-   over these, so it's unaffected. */
 @media (max-width: 768px) {
   &.card {
     width: 100%;
@@ -138,38 +142,69 @@ const style = css`
 type Props = Omit<HTMLAttributes<HTMLDivElement>, 'style'> & {
   ref?: Ref<HTMLDivElement>
   style?: AllCSSProperties
-  media: Pick<Media, 'titles' | 'covers'> & CoverOwner & { type?: string | null }
+  media: Pick<Media, 'titles' | 'covers' | 'episodeCount' | 'chapterCount' | 'volumeCount'> & CoverOwner & {
+    banners?: Media['banners']
+    type?: string | null
+    categories?: readonly string[] | null
+  }
   to: Path
+  layout?: 'poster' | 'landscape'
   ellipsis?: boolean
   standIn?: boolean
   kind?: ReactNode
 }
 
-/** A cover card with its title over the picture, and `kind`, when given, as a line of its own under the title. */
-const MediaTitle = ({ media, to, ellipsis = true, standIn = false, kind, children, ...rest }: Props) => {
+// AniList portraits usually leave the title off the illustration. Keep other portraits ahead of a cropped banner.
+export const posterImages = (covers: Media['covers'] = [], banners: Media['banners'] = []) => {
+  const clean: Media['covers'] = [], rest: Media['covers'] = []
+  for (const cover of covers) {
+    const host = URL.parse(cover.url)?.hostname
+    if (host === 'anilist.co' || host?.endsWith('.anilist.co')) clean.push(cover)
+    else rest.push(cover)
+  }
+  return [...clean, ...rest, ...banners]
+}
+
+const countOf = (media: Props['media']) => {
+  const work = { ...media, type: media.type as MediaType }
+  return bookCategoryOf(media.type) ? bookCount(work) : episodesLabel(work)
+}
+
+/** Home supplies a layout and optional progress. The search grid supplies its kind as a line below the title. */
+const MediaTitle = ({ media, to, layout, ellipsis = true, standIn = false, kind, children, ...rest }: Props) => {
   const title = media.titles?.at(0)?.title
-  const coverUrl = useCoverUrl(media.covers, media, { standIn, box: CARD_BOX })
+  const { covers, banners } = media
+  const images = useMemo(() => layout === 'landscape' ? headerImages({ covers, banners })
+    : layout === 'poster' ? posterImages(covers, banners) : covers, [layout, covers, banners])
+  // A cached portrait, however sharp, must give way to the landscape still when it loads.
+  const box = layout !== 'landscape' ? CARD_BOX : banners?.length ? undefined : LANDSCAPE_BOX
+  const coverUrl = useCoverUrl(images, media, { standIn, box })
 
   return (
     <div
       {...rest}
-      css={style}
+      css={layout ? posterStyle : style}
+      data-layout={layout}
       className={`card category-item${ellipsis ? '' : ' full-title'}${kind ? ' kinded' : ''}`}
       style={{ ...rest.style, backgroundImage: coverUrl && `url(${coverUrl})` }}
     >
       <Link
         tabIndex={-1}
+        aria-hidden={layout ? true : undefined}
         to={to}
         className="card link"
       />
-      <div className="information">
+      {layout
+        ? <PosterCaption to={to} title={title || intl.formatMessage({ id: 'Unknown title', defaultMessage: 'Unknown title' })}
+            progress={kind} count={kind ? undefined : countOf(media)}/>
+        : <div className="information">
           <div className="title">
             <Link to={to} className="title-text">
               {ellipsis ? <TextEllipsis key={title}>{title}</TextEllipsis> : title}
             </Link>
           </div>
           {kind ? <div className="kind-line">{kind}</div> : undefined}
-      </div>
+        </div>}
       {children}
       {media.uri && <MediaFriends uri={media.uri} medium={bookCategoryOf(media.type) ? 'BOOK' : 'VIDEO'} view="compact"/>}
     </div>

@@ -1,0 +1,86 @@
+import { mount, unmount, withIntl } from './dom'
+
+import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
+import { act } from 'preact/test-utils'
+import { Router } from 'wouter'
+import { memoryLocation } from 'wouter/memory-location'
+
+vi.mock('lucide-react', () => ({ Users: () => null }))
+const { default: MediaTitle } = await import('../../../src/components/media-title')
+
+beforeEach(() => {
+  vi.stubGlobal('Image', class {
+    naturalWidth = 800
+    naturalHeight = 1100
+    onload?: () => void
+    onerror?: () => void
+    set src (url: string) {
+      if (url.endsWith('broken.jpg')) this.onerror?.()
+      else this.onload?.()
+    }
+  })
+})
+
+const hosts: HTMLElement[] = []
+afterEach(() => {
+  while (hosts.length) unmount(hosts.pop()!)
+  vi.unstubAllGlobals()
+})
+
+type Props = Parameters<typeof MediaTitle>[0]
+const title = 'A very long title that needs more than three lines on a small poster'
+const destination = '/media/anilist:1/long-title'
+const draw = async (layout: Props['layout'], fields: Partial<Props['media']>, kind?: Props['kind']) => {
+  const media = { _id: 'anilist:1', titles: [{ title, language: 'en' }], covers: [], ...fields }
+  const host = mount(withIntl(<Router hook={memoryLocation().hook}>
+    <MediaTitle layout={layout} to={destination} media={media} kind={kind}/>
+  </Router>))
+  hosts.push(host)
+  await act(() => new Promise(resolve => setTimeout(resolve, 0)))
+  return host.querySelector<HTMLElement>('.category-item')!
+}
+
+test('a poster prefers AniList art, while search keeps the original order and caption', async () => {
+  const covers = [{ url: 'https://anilist.co.example/print.jpg' }, { url: 'https://s4.anilist.co/clean.jpg' }]
+  const media = { covers, episodeCount: 12 }
+  const poster = await draw('poster', media)
+  expect(poster.style.backgroundImage).toContain('clean.jpg')
+  expect(poster.querySelector('.count')?.textContent).toBe('12 Episodes')
+  const grid = await draw(undefined, { covers: covers.map(({ url }) => ({ url: url + '?grid' })), episodeCount: 12 })
+  expect(grid.style.backgroundImage).toContain('print.jpg')
+  expect(grid.querySelector('.information')?.textContent).toBe(title)
+})
+
+test('a portrait keeps another cover ahead of a cropped banner, while landscape replaces a cached cover', async () => {
+  const covers = [{ url: 'https://art.example/cover.jpg' }]
+  const banners = [{ url: 'https://art.example/banner.jpg' }]
+  const poster = await draw('poster', { covers: [...covers, { url: 'https://anilist.co/broken.jpg' }], banners })
+  expect(poster.style.backgroundImage).toContain('cover.jpg')
+  const landscape = await draw('landscape', { covers, banners })
+  expect(landscape.style.backgroundImage).toContain('banner.jpg')
+  const fallback = await draw('landscape', { covers, banners: [{ url: 'https://art.example/broken.jpg' }] })
+  expect(fallback.style.backgroundImage).toContain('cover.jpg')
+})
+
+test('both links retain the destination and the full title remains available with progress instead of a total', async () => {
+  const card = await draw('poster', { episodeCount: 12 }, <span className="facts">Episode 4</span>)
+  const name = card.querySelector('.title-text')!
+  expect(name.textContent).toBe(title)
+  expect(name.getAttribute('aria-label')).toBe(title)
+  expect([name.getAttribute('href'), card.querySelector('.link')?.getAttribute('href')]).toEqual([destination, destination])
+  expect(card.querySelector('.kind-line .facts')?.textContent).toBe('Episode 4')
+  expect(card.querySelector('.count')).toBeNull()
+})
+
+test('a book counts chapters and a film omits the episode count', async () => {
+  const book = await draw('poster', { type: 'MANGA', chapterCount: 24 })
+  expect(book.querySelector('.count')?.textContent).toBe('24 Chapters')
+  const film = await draw('landscape', { type: 'MOVIE', episodeCount: 1 })
+  expect(film.querySelector('.count')).toBeNull()
+})
+
+test('a pending title still names its keyboard link and does not request missing artwork', async () => {
+  const card = await draw('poster', { titles: [] })
+  expect(card.querySelector('a.title-text')?.textContent).toBe('Unknown title')
+  expect(card.getAttribute('style') ?? '').not.toContain('url(')
+})

@@ -8,17 +8,42 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useIntl } from 'react-intl'
 
 import Draggable from '../../components/draggable'
+import { LANDSCAPE_BOX } from '../../components/media-title'
+import { dismissOnDrag } from './poster-lift'
 import { rowLeft, showRow } from '../scroll-reset'
 
 /** A home row card's size in CSS px. */
 export type RowCard = { width: number, height: number }
 export const ROW_CARD: RowCard = { width: 250, height: 350 }
 export const PHONE_ROW_CARD: RowCard = { width: 150, height: 210 }
+export const LANDSCAPE_CARD: RowCard = LANDSCAPE_BOX
+export const PHONE_LANDSCAPE_CARD: RowCard = { width: 260, height: 150 }
 const GAP = 10
 const PHONE = '(max-width: 768px)'
 
 const style = css`
   position: relative;
+
+  .card.category-item[data-expanded] {
+    position: fixed !important;
+    inset: var(--lift-y) auto auto var(--lift-x) !important;
+    width: var(--lift-width) !important;
+    height: var(--lift-height) !important;
+    transform: none !important;
+    translate: none;
+    max-width: none;
+    max-height: none;
+    margin: 0 !important;
+    padding: 0;
+    border: 0;
+    color: #fff;
+    cursor: grab;
+    box-shadow: 0 14px 60px rgb(0 0 0 / calc(.5 * var(--lift-art))), 0 0 0 1px rgb(255 255 255 / calc(.13 * var(--lift-art)));
+
+    &::backdrop { background: transparent; pointer-events: none; }
+    &[data-folding], &[data-folding] * { pointer-events: none; }
+    & > :is(.information, .kind-tag, .bar, [data-friends]) { opacity: calc(1 - var(--lift-art)); }
+  }
 
   & > .scroll-button {
     position: absolute;
@@ -64,21 +89,11 @@ const style = css`
     & > .scroll-button {
       display: none;
     }
-
-    /* a 15rem card has room for less type than the 25rem one its title was sized for; .virtual-list outranks
-       media-title.tsx's own rule, which has the same weight and lands later */
-    .virtual-list .card .information {
-      padding: 0.5rem 1rem 0;
-    }
-
-    .virtual-list .card .information .title {
-      font-size: 1.6rem;
-    }
   }
 `
 
 /** The card size for the viewport, following it as it crosses the phone width. */
-export const useRowCard = (): RowCard => {
+export const useRowCard = (landscape = false): RowCard => {
   const query = useMemo(() => globalThis.matchMedia?.(PHONE), [])
   const [phone, setPhone] = useState(() => query?.matches ?? false)
   useEffect(() => {
@@ -87,6 +102,7 @@ export const useRowCard = (): RowCard => {
     query.addEventListener('change', change)
     return () => query.removeEventListener('change', change)
   }, [query])
+  if (landscape) return phone ? PHONE_LANDSCAPE_CARD : LANDSCAPE_CARD
   return phone ? PHONE_ROW_CARD : ROW_CARD
 }
 
@@ -99,13 +115,12 @@ export type RowCellProps<P> = P & { style: CSSProperties, columnIndex: number, c
  * rows apart, so that Back draws each one again where the viewer left it.
  */
 export const CardRow = <P extends object>(
-  { name, count, cell, cellProps }: { name: string, count: number, cell: (props: RowCellProps<P>) => JSX.Element | null, cellProps: P }
+  { name, count, cell, cellProps, landscape }: { name: string, landscape?: boolean, count: number, cell: (props: RowCellProps<P>) => JSX.Element | null, cellProps: P }
 ) => {
   const intl = useIntl()
-  const card = useRowCard()
+  const card = useRowCard(landscape)
   const [visibleStartIndex, setVisibleStartIndex] = useState(0)
   const [visibleEndIndex, setVisibleEndIndex] = useState(0)
-  const [isDragging, setIsDragging] = useState(false)
   const [grid, setGrid] = useGridCallbackRef(null)
 
   // Put back again each time cards are drawn, since a listing still arriving may not reach that far yet, until the
@@ -134,7 +149,7 @@ export const CardRow = <P extends object>(
 
   return (
     <div className='list-container' css={style}>
-      <Draggable isDragging={isDragging} setIsDragging={setIsDragging}>
+      <Draggable onDrag={dismissOnDrag}>
         <Grid<P & { card: RowCard }>
           gridRef={setGrid}
           className='virtual-list'

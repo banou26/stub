@@ -14,6 +14,7 @@ import { readAutoPause, watchAutoPause } from '../../tracking/auto-pause-setting
 import { useSetting } from '../../utils/use-setting'
 import { usePositions } from '../../utils/watch-positions'
 import { useWatchCards } from '../../utils/watch-cards'
+import { PosterCaption, posterStyle } from '../../components/poster'
 import { WatchProgress } from '../../components/watch-progress'
 import { continueWatching, listedIn } from './continue-watching'
 import { followsSeries } from './episode-alerts'
@@ -27,50 +28,6 @@ import { DiscoveryRow } from './discovery-row'
 import { useListedStore } from './listed-store'
 import { MOST } from './new-episodes'
 
-const cardStyle = css`
-  position: relative;
-  aspect-ratio: 5 / 7;
-  border-radius: 1rem;
-  overflow: hidden;
-  background: #191919;
-  color: #fff;
-
-  img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-  }
-
-  .about {
-    position: absolute;
-    inset: auto 0 0;
-    display: flex;
-    flex-direction: column;
-    gap: 0.4rem;
-    padding: 2rem 1.4rem 1.2rem;
-    background: linear-gradient(0deg, rgba(0, 0, 0, 0.85) 0%, rgba(0, 0, 0, 0.6) 70%, rgba(0, 0, 0, 0) 100%);
-    text-shadow: rgb(0 0 0 / 80%) 1px 1px 0;
-  }
-
-  .title {
-    font-size: 1.8rem;
-    font-weight: bold;
-    overflow: hidden;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-  }
-
-  .facts {
-    display: flex;
-    gap: 0.8rem;
-    font-size: 1.4rem;
-    color: rgba(255, 255, 255, 0.8);
-  }
-
-  .new { color: #8fd18f; font-weight: 600; }
-`
-
 /** A home row of cards of the viewer's lists: its heading over its cards, at the gutter of home's other rows. */
 export const rowStyle = css`
   display: flex;
@@ -80,14 +37,6 @@ export const rowStyle = css`
   @media (max-width: 768px) {
     --card-gutter: 1.5rem;
   }
-`
-
-const episodeStyle = css`
-  display: flex;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 0 0.8rem;
-  .new { color: #8fd18f; }
 `
 
 /**
@@ -117,12 +66,10 @@ type NewEpisode = ReturnType<typeof useNewEpisodes>['episodes'][number]
 export const ListedCard = ({ work, stored, style, children, episodeUri, share }: {
   work: NewEpisode['work'], stored?: Kinded, style?: CSSProperties, children: ComponentChildren, episodeUri?: string, share?: number
 }) => (
-  <Link to={episodeUri ? getRoutePath(Route.WATCH, { mediaUri: work.uri, episodeUri }) : getRoutePath(Route.MEDIA, { uri: work.uri, name: work.summary.title })} css={cardStyle} className="card" style={style}>
+  <Link to={episodeUri ? getRoutePath(Route.WATCH, { mediaUri: work.uri, episodeUri }) : getRoutePath(Route.MEDIA, { uri: work.uri, name: work.summary.title })}
+    css={posterStyle} data-layout="poster" className="card" style={style}>
     {work.summary.cover ? <img src={work.summary.cover} alt="" loading="lazy"/> : undefined}
-    <div className="about">
-      <span className="title">{work.summary.title ?? work.uri}</span>
-      <span className="facts">{children}</span>
-    </div>
+    <PosterCaption title={work.summary.title ?? work.uri} progress={<span className="facts">{children}</span>}/>
     {/* a device's own list names no format */}
     <KindTag media={work.type ? work : stored ?? work}/>
     <WatchProgress share={share}/>
@@ -175,7 +122,7 @@ const Cell = ({ style, columnIndex, card, episodes }: RowCellProps<{ episodes: N
         categories: kind ? [kind] : [],
         episodeCount: work.episodeCount ?? work.summary.episodeCount ?? stored?.episodeCount,
       }}
-      detail={<span css={episodeStyle} className="facts"><EpisodeFacts work={work} next={next} count={count}/></span>}
+      detail={<span className="facts"><EpisodeFacts work={work} next={next} count={count}/></span>}
     />
   )
 }

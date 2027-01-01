@@ -221,11 +221,10 @@ test('Continue watching matches the catalogue posters and Home skips recommendat
       expect(await list.evaluate(element => element.scrollLeft), 'a drag scrolls the row, as it does Current season').toBeGreaterThan(100)
       await expect(page, 'a drag opens nothing').toHaveURL(`${origin}/`)
     } else {
-      // Floating UI starts its rest timer on movement within the card, after pointer entry.
       await row.first().hover()
       const at = await box(row.first())
       await page.mouse.move(at.x + at.width / 2 + 10, at.y + at.height / 2 + 10, { steps: 4 })
-      await expect(page.locator('.title-hovercard .title')).toHaveText(await row.first().locator('.title-text').innerText())
+      await expect(page.locator('.title-hovercard .title')).toHaveText((await row.first().locator('.title-text').textContent())!)
       await page.mouse.move(1, 1, { steps: 4 })
       await expect(page.locator('.title-hovercard')).toHaveCount(0)
       await expect(page.locator('.home-row', { has: heading(page) }).locator('.scroll-button'), `${width}: the arrows`).toHaveCount(2)
