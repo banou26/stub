@@ -12,7 +12,9 @@ import ContinueReading from './continue-reading-row'
 import { readHomeDiscovery, watchHomeDiscovery } from './discovery-setting'
 import { useSetting } from '../../utils/use-setting'
 import { forgetKept } from './recommended'
-import { useRoute } from 'wouter'
+import { useRoute, useSearch } from 'wouter'
+import { lazy, Suspense } from 'preact/compat'
+import { layoutOf } from './theaters/types'
 import { getRouterRoutePath, Route } from '../path'
 import MediaModal from './media-modal'
 import CategoryTabs, { type HomeTab } from '../../components/category-tabs'
@@ -82,6 +84,15 @@ const style = css`
     position: relative;
     z-index: ${layer.categoryBar};
     padding: 1.5rem 3rem 0.5rem;
+  }
+
+  [data-theater] + .category-bar {
+    padding: 1.6rem 10rem 1.2rem;
+    @media (max-width: 768px) {
+      padding-inline: 1.5rem;
+      & > div { gap: .4rem; }
+      .tab { flex: 1 0 auto; padding-inline: .6rem; min-height: 3.4rem; }
+    }
   }
 `
 
@@ -182,11 +193,17 @@ export const ReadingHome = ({ section }: { section: ReadingCategory }) => {
   )
 }
 
+const TheaterStudy = lazy(() => import('./theaters/study'))
+
 const Index = () => {
   const intl = useIntl()
   // Clear the previous recommendations when returning to Home. Opening a preview keeps Home mounted.
   useEffect(forgetKept, [])
   const [matchMediaRoute] = useRoute(getRouterRoutePath(Route.MEDIA))
+  const query = useSearch()
+  const home = useRef(query)
+  if (!matchMediaRoute) home.current = query
+  const layout = layoutOf(home.current)
   const [category, setCategory] = useState<HomeTab>(null)
   const books = category === 'BOOKS'
   const discovery = useSetting(readHomeDiscovery, watchHomeDiscovery)
@@ -208,10 +225,15 @@ const Index = () => {
     books: useRow(POPULAR_BOOKS, 'books'),
   }
   const shown = rows.filter(row => SHOWN[row](category))
+  const visible = shown.map(row => ({ nodes: listings[row].nodes, final: FINAL.includes(row) }))
 
   return (
     <div css={style}>
-      <HomeTheater listings={shown.map(row => ({ nodes: listings[row].nodes, final: FINAL.includes(row) }))} tab={category}/>
+      {layout && layout !== 'original'
+        ? <Suspense fallback={null}>
+            <TheaterStudy key={category ?? 'all'} layout={layout} listings={visible} tab={category}/>
+          </Suspense>
+        : <HomeTheater listings={visible} tab={category}/>}
       {
         site === 'stub'
           ? (
@@ -230,7 +252,7 @@ const Index = () => {
       {shown.includes('shows') && <MediaSection name='shows' title={intl.formatMessage({ id: 'Popular shows', defaultMessage: 'Popular shows' })} mediaNodes={listings.shows.nodes} retry={listings.shows.retry}/>}
       {/* AniList alone lists books, so a books answer that failed or came back empty is no row at all, and a line alone on the Reads tab */}
       {shown.includes('books') && <MediaSection name='books' title={intl.formatMessage({ id: 'Popular reads', defaultMessage: 'Popular reads' })} mediaNodes={listings.books.nodes} optional empty={books ? intl.formatMessage({ id: 'No results found.', defaultMessage: 'No results found.' }) : undefined}/>}
-      {matchMediaRoute && <MediaModal mediaNodes={[...listings.season.nodes, ...listings.movies.nodes, ...listings.shows.nodes, ...listings.books.nodes]} />}
+      {matchMediaRoute && <MediaModal closeTo={layout ? `/?${home.current}` : undefined} mediaNodes={[...listings.season.nodes, ...listings.movies.nodes, ...listings.shows.nodes, ...listings.books.nodes]} />}
     </div>
   )
 }

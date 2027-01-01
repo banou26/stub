@@ -18,6 +18,8 @@ import { askForTop } from '../router/scroll-reset'
 import { readerSidebar, watchReaderSidebar } from '../router/read/sidebar'
 import AccountWidget, { menuStyle } from './account-widget'
 import { useHeaderFit } from './header-fit'
+import { LayoutChooser } from '../router/home/theaters/chooser'
+import { layoutOf } from '../router/home/theaters/types'
 import PartyWidget from './party-widget'
 import { layer } from '../layers'
 import { offersCalendar, site, siteLinks } from '../site'
@@ -520,6 +522,11 @@ const style = css`
   /* the row's ends leave comfortable room beside the search button at 380 px and below */
   @media (max-width: 380px) {
     padding: 0 0.4rem;
+
+    &:has(.home-layout-chooser) {
+      .start, .actions { gap: .2rem; }
+      .icon-button { width: 3rem; height: 3rem; }
+    }
   }
 
   .menu-button {
@@ -545,6 +552,16 @@ const style = css`
     @media (min-width: 480px) and (max-width: 519px) {
       padding-inline: 1rem;
       gap: 0.6rem;
+    }
+  }
+
+  /* Keep Search separate from the layout picker beside the fixed-width sign-in button. */
+  @media (max-width: 359px) {
+    &:has(.home-layout-chooser) {
+      padding-inline: .2rem;
+      .start, .wordmark, .actions { gap: 0; }
+      .menu-button, .home-layout-chooser { width: 2.5rem; }
+      .icon-button, .actions > button:first-child { width: 2.7rem; }
     }
   }
 
@@ -835,7 +852,11 @@ const Navigation = ({ docked, reader }: { docked?: boolean, reader?: ComponentCh
   // The filters live in the query string, so both halves of the box read it: the value shown, and the
   // filter set a keystroke must carry forward, so typing never wipes the year, season, format and
   // genres a user had set.
-  const filters = parseSearchFilters(useSearch())
+  const search = useSearch()
+  const layout = path === '/' && layoutOf(search)
+  const lastLayout = useRef<ReturnType<typeof layoutOf>>(undefined)
+  if (path === '/') lastLayout.current = layout || undefined
+  const filters = parseSearchFilters(search)
   const page = pageOver(path, globalThis.history?.state)?.under.split('?')[0] ?? path
   const section = onSearch ? readingCategory(filters.category) : READING_CATEGORIES.find(item => item.path === page)
   const current = section?.value ?? site
@@ -885,7 +906,8 @@ const Navigation = ({ docked, reader }: { docked?: boolean, reader?: ComponentCh
 
   const start = (
     <div className="start">
-      <Wordmark current={current} home={section?.path ?? getRoutePath(Route.HOME)} narrow={narrow}/>
+      <Wordmark current={current} home={section?.path ?? (lastLayout.current ? `/?theater=${lastLayout.current}` : getRoutePath(Route.HOME))} narrow={narrow}/>
+      {layout && <LayoutChooser value={layout}/>}
       {!inReader && siteLinks.length > 0 && (
         <nav className="sites">
           <SiteLinks current={current}/>
@@ -895,7 +917,7 @@ const Navigation = ({ docked, reader }: { docked?: boolean, reader?: ComponentCh
   )
 
   return (
-    <Row css={style} className={[docked && 'docked', inReader && 'reader-nav', searchOpen && 'searching'].filter(Boolean).join(' ') || undefined}>
+    <Row css={style} className={[(docked || (layout && layout !== 'original')) && 'docked', inReader && 'reader-nav', searchOpen && 'searching'].filter(Boolean).join(' ') || undefined}>
       {inReader ? <div className="reader-start">{start}{reader}</div> : start}
       <form
         ref={formRef}

@@ -320,6 +320,36 @@ const results = (page: Page) => page.locator('.grid a.title-text').allTextConten
 const BOOK_SITES_ROW = { 'anime.localhost': 'Current season', 'movies.localhost': 'Popular movies', 'series.localhost': 'Popular shows' }
 const scrolled = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
 
+test('the theater selector keeps the selected title, category and preview return address', async ({ page }) => {
+  await page.goto(at('stub.localhost', '/?theater=marquee'))
+  const chooser = page.getByRole('combobox', { name: 'Interface' })
+  const title = page.locator('[data-theater] .theater h1 a')
+  await tab(page, 'Reads').click()
+  await expect(title).toHaveText(/Chainsaw Man|Omniscient Reader/)
+  await expect(page.locator('.rail [role=tab]')).toHaveCount(2)
+  const initial = (await title.textContent())!
+  await page.locator('.turn.next').click()
+  await expect(title).not.toHaveText(initial)
+  const chosen = (await title.textContent())!
+  await page.setViewportSize({ width: 320, height: 740 })
+  for (const mode of ['screening', 'stack', 'marquee']) {
+    await chooser.selectOption(mode)
+    await expect(page.locator('[data-theater]')).toHaveAttribute('data-theater', mode)
+    await expect(title).toHaveText(chosen)
+    await expect(page.locator('.category-bar .tab.active')).toHaveText('Reads')
+    await expect(page.locator('.theater iframe')).toHaveCount(0)
+    expect(await scrolled(page), mode).toBe(0)
+  }
+  await title.press('Enter')
+  await expect(page.locator('.modal h2.title')).toHaveText(chosen)
+  await page.keyboard.press('Escape')
+  await expect(page).toHaveURL(at('stub.localhost', '/?theater=marquee'))
+  await expect(title).toHaveText(chosen)
+  await chooser.selectOption('original')
+  await expect(page.locator('[data-theater]')).toHaveCount(0)
+  await expect(page.locator('.category-bar .tab.active')).toHaveText('Reads')
+})
+
 const seasonPoster = async (page: Page, reducedMotion: 'reduce' | 'no-preference' = 'no-preference') => {
   await page.clock.install()
   await page.emulateMedia({ reducedMotion })
