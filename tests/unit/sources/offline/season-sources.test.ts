@@ -297,6 +297,35 @@ test('a show in two seasons carries in each the title that season\'s page settle
   // each with the source it was taken from, so the card ranks it as that source's (TITLE_SOURCES)
   expect(titles('2026-SUMMER')).toEqual([['Detective Conan: The Counterfeit Case of Ultra 30', 'ml'], ['Delivery Kitten Unyan', 'ml']])
   expect(titles('2026-FALL')).toEqual([['Detective Conan: The Counterfeit Case of Ultra 30', 'ku'], ['Delivery Kitten Unyan (2026)', 'al']])
+  expect(laid.seasons['2026-SUMMER'].find(entry => entry.al === unyan.id)?.p).toBe(unyan.coverImage.extraLarge)
+})
+
+test('one build request fills missing Home covers by AniList id without changing the other season data', async () => {
+  const season = '2027-WINTER'
+  const rows = Array.from({ length: 55 }, (_, i) => ({ ...record('Show ' + i, { al: i + 1 }), p: 'fallback.jpg' }))
+  const { get } = sources({})
+  const calls: number[][] = []
+  const cover = 'https://s4.anilist.co/extra.jpg'
+  const load = async (url: string, init?: RequestInit) => {
+    const ids = url === ANILIST && JSON.parse(init?.body as string).variables.ids
+    if (!ids) return get(url, init)
+    calls.push(ids)
+    return Response.json(anilistPage(
+      { id: 2, isAdult: false, coverImage: { extraLarge: cover } },
+      { id: 3, isAdult: true, coverImage: { extraLarge: cover } },
+      { id: 4, isAdult: false, coverImage: { extraLarge: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/default.jpg' } },
+      { id: 55, isAdult: false, coverImage: { extraLarge: cover } },
+    )[0])
+  }
+  const original = structuredClone(rows)
+  const result = await seasonData({ [season]: rows }, [], { now: season, get: load, pauseMs: 0 })
+  expect(calls).toEqual([rows.slice(0, 50).map(r => r.al)])
+  expect(result.seasons[season]).toEqual(original.map(row => row.al === 2 ? { ...row, p: cover } : row))
+  const refused = await seasonData({ [season]: rows }, [], { now: season, pauseMs: 0,
+    get: (url: string, init?: RequestInit) => url === ANILIST && JSON.parse(init?.body as string).variables.ids
+      ? Promise.resolve(new Response('', { status: 429 })) : get(url, init),
+  })
+  expect(refused.seasons[season]).toEqual(original)
 })
 
 // Measured 2026-10-16: MyAnimeList's Summer card shows this show in romaji only and AniList does not list

@@ -6,7 +6,7 @@
 // Imports the live sources' parsers as .ts, which node loads by stripping the types (22.18 or newer;
 // Pages builds on the version .node-version names).
 
-import { hasCoverImage } from '../src/sources/cover.ts'
+import { hasCoverImage, isAniListCover } from '../src/sources/cover.ts'
 import { MAL_TYPE, isContinuing, parseMalSeason } from '../src/sources/jikan/season-scrape.ts'
 import { seasonPageNumbers, seasonQuery } from '../src/sources/kitsu/season-paging.ts'
 import { shareOf } from '../src/sources/popularity.ts'
@@ -333,6 +333,11 @@ const pairing = (index, seasons) => {
  */
 const withSeasonSources = (seasons, malPages, answers, index = []) => {
   const { add, showOf } = pairing(index, seasons)
+  // The same AniList id can appear in several seasons when catalogues disagree about the air date.
+  const covers = new Map()
+  for (const { own, pages } of answers) if (own === 'al') {
+    for (const page of pages.values()) for (const { al, p } of page) if (p) covers.set(al, p)
+  }
   const laid = {}
   for (const [key, bucket] of Object.entries(seasons)) {
     const records = [...bucket]
@@ -367,7 +372,7 @@ const withSeasonSources = (seasons, malPages, answers, index = []) => {
       const { al, ku } = listed.get(record) ?? {}
       const [pop, source] = card?.members ? [card.members, 'ml'] : al?.pop ? [al.pop, 'al'] : ku?.pop ? [ku.pop, 'ku'] : [record.pop, 'ml']
       const pp = shareOf(pop, most[source])
-      const p = al?.p || card?.cover?.replace(COVER_PREFIX, '') || ku?.p || record.p
+      const p = al?.p || covers.get(record.al) || card?.cover?.replace(COVER_PREFIX, '') || ku?.p || record.p
       const [t, ts] = [[card?.englishTitle, 'ml'], [al?.t, 'al'], [card?.title, 'mr'], [ku?.t, 'ku']].find(([title]) => title) ?? [record.t]
       // three figures keep a season's order: the shares cost the 2026-11-09 bundle 6.7 KB raw, 1.2 KB brotli
       return { ...record, t, ...ts && { ts }, p, ...pop && { pop }, ...pp && { pp: Number(pp.toPrecision(3)) } }
@@ -377,6 +382,29 @@ const withSeasonSources = (seasons, malPages, answers, index = []) => {
 }
 
 const askOrder = (seasons, now) => Object.keys(seasons).sort((a, b) => Number(b === now) - Number(a === now))
+
+// A show can be on Home before AniList gives it a season. Fill one page of missing portraits
+// during the build, by exact id, without asking for individual titles in the browser.
+const fillHomeCovers = async (records, get, remaining) => {
+  const ids = [...new Set(records.filter(row => row.al && !isAniListCover(row.p)).map(row => row.al))].slice(0, 50)
+  if (!ids.length || remaining <= 0) return
+  const query = `query ($ids: [Int]) {
+    Page(perPage: 50) { media(type: ANIME, id_in: $ids, isAdult: false) { id isAdult coverImage { extraLarge } } }
+  }`
+  const response = await get(ANILIST, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', accept: 'application/json' },
+    body: JSON.stringify({ query, variables: { ids } }),
+    signal: AbortSignal.timeout(Math.min(remaining, 5000)),
+  })
+  if (!response.ok) throw new Error(`HTTP ${response.status}`)
+  const { data } = await response.json()
+  for (const media of data.Page.media) {
+    const url = media?.coverImage?.extraLarge
+    if (media?.isAdult !== false || !ids.includes(media.id) || !hasCoverImage(url)) continue
+    for (const record of records) if (record.al === media.id) record.p = url
+  }
+}
 
 /**
  * The bundled seasons (`2026-SUMMER` to records) with MyAnimeList's page for each laid over them by
@@ -405,6 +433,7 @@ export const malSeasonData = async (seasons, arm, { offline = [], now = seasonNo
  */
 export const seasonData = async (seasons, arm, { rows = [], ...options } = {}) => {
   const { now = seasonNow(), get = fetch, budgetMs = BUDGET_MS } = options
+  const deadline = Date.now() + budgetMs
   const keys = askOrder(seasons, now)
   const offline = rows.map(row => [row[0], row[1 + COLUMNS.indexOf('anilist')]])
   const [myanimelist, anilist, kitsu] = await Promise.all([
@@ -414,5 +443,9 @@ export const seasonData = async (seasons, arm, { rows = [], ...options } = {}) =
   ])
   const answers = [{ own: 'al', pages: anilist.pages }, { own: 'ku', pages: kitsu.pages }]
   const index = mergeIds(arm, rows).kept
-  return { seasons: withSeasonSources(myanimelist.seasons, myanimelist.pages, answers, index), reads: { myanimelist, anilist, kitsu } }
+  const laid = withSeasonSources(myanimelist.seasons, myanimelist.pages, answers, index)
+  if (laid[now] && !anilist.failed.size) {
+    await fillHomeCovers(laid[now], get, deadline - Date.now()).catch(error => anilist.failed.set('covers', error))
+  }
+  return { seasons: laid, reads: { myanimelist, anilist, kitsu } }
 }
