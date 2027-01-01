@@ -527,6 +527,8 @@ export const indexViewStyle = css`
   }
 
   .shelf-count {
+    flex: none;
+    white-space: nowrap;
     font-family: var(--index-mono);
     font-size: 1.15rem;
     font-weight: 500;
@@ -1107,8 +1109,8 @@ export const indexViewStyle = css`
 
   @media (max-width: 479px) {
     --index-gutter: 1.2rem;
-
-
+    .shelf-tab { padding-inline: .5rem; font-size: 1.25rem; }
+    .shelf-tab .shelf-count { display: none; }
   }
 
   @media (prefers-reduced-motion: reduce) {

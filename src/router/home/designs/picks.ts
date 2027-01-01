@@ -1,6 +1,6 @@
 import type { HomeItem, HomeShelf } from './layout'
 
-import { isSameShow } from '../../../utils/theater'
+import { isSameShow, standsInFor } from '../../../utils/theater'
 import { namesSameWork } from '../modal-media'
 
 const same = (a: HomeItem, b: HomeItem) => isSameShow(a, b) || namesSameWork(a.uri, b.uri)
@@ -17,8 +17,13 @@ export const homePicks = (shelves: Pick<HomeShelf, 'nodes'>[], selected?: HomeIt
       if (choices.length === limit) break
     }
   }
-  const picked = selected && (choices.find(item => same(item, selected))
-    ?? rows.flat().find(item => same(item, selected)))
+  // Opening details can replace a listed show with its first season. Prefer the show itself
+  // while it is still listed, and never deduplicate two seasons just because they share a parent.
+  let picked = selected && choices.find(item => same(item, selected))
+  if (selected && !picked) {
+    const listing = rows.flat()
+    picked = listing.find(item => same(item, selected)) ?? listing.find(item => standsInFor(item, selected))
+  }
   // The index also allows selecting titles further down the list.
   if (picked && !choices.includes(picked)) choices.unshift(picked)
   const current = picked ?? choices.find(item => item.banners.length && item.shortDescriptions.length)

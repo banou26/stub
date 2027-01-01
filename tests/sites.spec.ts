@@ -384,6 +384,39 @@ test('stub.fkn.app\'s Popular reads row draws nothing once AniList, off, has lis
 const holdRandom = (page: Page, value: number) => page.addInitScript(value => { Math.random = () => value }, value)
 const banner = (page: Page) => page.locator('.theater')
 
+test('home layouts leave space for Search and keep the shelf names legible on small phones', async ({ page }) => {
+  await page.goto(at('stub.localhost', '/?home=index'))
+  const picker = page.getByRole('combobox', { name: 'Interface' })
+  await expect(page.locator('.shelf-tab').first()).toBeVisible()
+  for (const width of [320, 350, 360, 381, 390, 420]) {
+    await page.setViewportSize({ width, height: 740 })
+    await expect(searchButton(page)).toBeVisible()
+    const layout = (await picker.boundingBox())!
+    const search = (await searchButton(page).boundingBox())!
+    expect(layout.x + layout.width, `${width}: picker and search`).toBeLessThanOrEqual(search.x)
+    expect(await scrolled(page), `${width}: no sideways scroll`).toBe(0)
+    await expect(page.locator('.shelf-tab .shelf-count').first()).toBeHidden()
+  }
+})
+
+test('home layouts keep the selected series when details replace its listing with a season', async ({ page }) => {
+  await page.goto(at('stub.localhost', '/?home=cinema'))
+  const reel = page.locator('.reel')
+  const feature = banner(page).locator('h1 a')
+  const ted = reel.getByRole('tab', { name: /Ted Lasso/ })
+  await ted.click()
+  await expect(feature).toHaveText('Ted Lasso')
+  await feature.click()
+  await expect(page.locator('.modal h2.title')).toContainText('Ted Lasso')
+  await expect(page).toHaveURL(/\/media\/.*jw:224087-/)
+  await page.goBack()
+  await expect(page).toHaveURL(at('stub.localhost', '/?home=cinema'))
+  await expect(ted).toHaveAttribute('aria-selected', 'true')
+  await expect(feature).toContainText('Ted Lasso')
+  await page.getByRole('combobox', { name: 'Interface' }).selectOption('index')
+  await expect(page.locator('.index-list [aria-pressed=true]')).toContainText('Ted Lasso')
+})
+
 test('home layouts keep the selected book and category through a switch and a preview', async ({ page }) => {
   const layout = page.getByRole('combobox', { name: 'Interface' })
   const title = banner(page).locator('h1')

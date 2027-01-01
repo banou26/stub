@@ -2,6 +2,7 @@ import type { HomeItem } from '../../../src/router/home/designs/layout'
 
 import { expect, test } from 'vite-plus/test'
 
+import { MediaHandleRelation } from '../../../src/generated/graphql'
 import { layoutOf } from '../../../src/router/home/designs/layout'
 import { homePicks } from '../../../src/router/home/designs/picks'
 
@@ -47,6 +48,28 @@ test('the selected title follows catalogue merges even when it is beyond the fir
   expect(picks).toHaveLength(12)
   expect(picks[0]).toBe(merged)
   expect(rows[0]!.nodes.at(-1)).toBe(merged)
+})
+
+test('a listed season takes the place of its selected show, without conflating sibling seasons', () => {
+  const show = title('ag:(jw:287292)', 'FROM')
+  const parent = title('jw:287292')
+  show.handles = [{ relation: MediaHandleRelation.SameAs, node: parent }]
+  const season = (id: number) => {
+    const item = title(`jw:287292-${id}`, 'FROM')
+    item.handles = [
+      { relation: MediaHandleRelation.SameAs, node: title(item.uri) },
+      { relation: MediaHandleRelation.PartOf, node: parent },
+    ]
+    return item
+  }
+  const one = season(1)
+  const two = season(2)
+  const other = title('jw:2982496')
+  const rows = [{ nodes: [other, one, two] }]
+  expect(homePicks(rows, show)).toEqual({ current: one, picks: rows[0]!.nodes })
+  expect(homePicks(rows, two).current).toBe(two)
+  expect(homePicks([{ nodes: [other, one] }], two).current).toBe(other)
+  expect(homePicks([...rows, { nodes: [show] }], show).current).toBe(show)
 })
 
 test('a partial first result still works while another catalogue is unavailable', () => {

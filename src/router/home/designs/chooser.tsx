@@ -31,7 +31,7 @@ const style = css`
     margin-inline-start: 0;
     .name { display: none; }
   }
-  @media (max-width: 380px) {
+  @media (max-width: 419px) {
     padding: 0;
     width: 2.8rem;
     justify-content: center;

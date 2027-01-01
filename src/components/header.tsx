@@ -555,6 +555,16 @@ const style = css`
     }
   }
 
+  /* Keep Search separate from the layout picker beside the fixed-width sign-in button. */
+  @media (max-width: 359px) {
+    &:has(.home-layout-chooser) {
+      padding-inline: .2rem;
+      .start, .wordmark, .actions { gap: 0; }
+      .menu-button, .home-layout-chooser { width: 2.5rem; }
+      .icon-button, .actions > button:first-child { width: 2.7rem; }
+    }
+  }
+
   /* in the reader's bar, which is fixed itself: the site's controls and the chapter's in its one row */
   &.reader-nav {
     /* The chapter bar has its own spacing and never draws the names. */
