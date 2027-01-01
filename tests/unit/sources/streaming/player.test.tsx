@@ -56,7 +56,12 @@ test.each([true, false])('the embedded player preserves the service until it can
   await vi.waitFor(() => expect(lib.controls).toHaveBeenCalledOnce(), { timeout: 3000 })
   const iframe = host.querySelector('iframe')!
   expect(lib.resolve).toHaveBeenCalledWith('nfb', uri, nfb, undefined, expect.any(AbortSignal))
-  expect(lib.attachFrame).toHaveBeenCalledWith({ iframe, domains: ['www.nfb.ca'], cookies: extension ? 'native' : 'persistent' })
+  expect(lib.attachFrame).toHaveBeenCalledWith(
+    extension
+      ? { iframe, domains: ['www.nfb.ca'], cookies: 'native', signIn: false }
+      : { iframe, domains: ['www.nfb.ca'], cookies: 'persistent' },
+  )
+  if (!extension) expect('signIn' in lib.attachFrame.mock.calls[0]![0]).toBe(false)
   expect(goto).toHaveBeenCalledWith(nfb, { waitUntil: 'commit', timeout: 20_000 })
   expect(iframe.getAttribute('title')).toBe('Neighbours')
   expect(lib.props?.controls).toBe(false)
@@ -80,6 +85,37 @@ test.each([true, false])('the embedded player preserves the service until it can
   expect(lib.stop).toHaveBeenCalledOnce()
   act(() => { render(null, host) })
   expect(lib.release).toHaveBeenCalledOnce()
+})
+
+test('free regional services skip native sign-in on the extension while account services keep it', async () => {
+  lib.extension = true
+  const tubiUrl = 'https://tubitv.com/movies/12345'
+  lib.resolve.mockResolvedValueOnce({ url: tubiUrl, title: 'Free film' })
+  host = mount(player('tubi:tt0044958', tubiUrl))
+  await vi.waitFor(() => expect(lib.controls).toHaveBeenCalledOnce(), { timeout: 3000 })
+  expect(lib.attachFrame).toHaveBeenCalledWith({
+    iframe: host.querySelector('iframe')!,
+    domains: ['tubitv.com'],
+    cookies: 'native',
+    signIn: false,
+  })
+  unmount(host)
+
+  vi.clearAllMocks()
+  lib.extension = true
+  lib.attachFrame.mockResolvedValue(frame)
+  lib.controls.mockReturnValue(lib.release)
+  lib.expose.mockReturnValue(lib.stop)
+  const hooplaUrl = 'https://www.hoopladigital.com/title/12345'
+  lib.resolve.mockResolvedValueOnce({ url: hooplaUrl, title: 'Library film' })
+  host = mount(player('hoopla:tt0044958', hooplaUrl))
+  await vi.waitFor(() => expect(lib.controls).toHaveBeenCalledOnce(), { timeout: 3000 })
+  expect(lib.attachFrame).toHaveBeenCalledWith({
+    iframe: host.querySelector('iframe')!,
+    domains: ['www.hoopladigital.com'],
+    cookies: 'native',
+  })
+  expect('signIn' in lib.attachFrame.mock.calls[0]![0]).toBe(false)
 })
 
 test.each([undefined, 'https://outside.example/film', 'http://www.nfb.ca/film/1', 'https://u@www.nfb.ca/film/1'])(

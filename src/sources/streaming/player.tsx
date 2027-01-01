@@ -11,6 +11,7 @@ import { tellUnplayable } from '../../embed-unplayable'
 import { attachCookies, detectBackend } from '../../utils/fkn-backend'
 import HostedPlayer from '../hosted-player'
 import { watchProviderVideo } from './player-controls'
+import { regionalServices } from './services'
 
 type Edition = NonNullable<Awaited<ReturnType<typeof resolveVideo>>>
 
@@ -84,7 +85,7 @@ const Film = ({ edition, fail }: { edition: Edition, fail: () => void }) => {
   )
 }
 
-const Provider = ({ edition, title, fail }: { edition: Edition, title?: string, fail: () => void }) => {
+const Provider = ({ edition, title, fail, account }: { edition: Edition, title?: string, fail: () => void, account: boolean }) => {
   const element = useRef<HTMLIFrameElement>(null)
   const [frame, setFrame] = useState<Frame | null>(null)
   const [remote, setRemote] = useState<RemoteVideoElement | null>(null)
@@ -97,7 +98,12 @@ const Provider = ({ edition, title, fail }: { edition: Edition, title?: string, 
     const open = async () => {
       const cookies = attachCookies(await detectBackend())
       if (stopped) return
-      const attached = await attachFrame({ iframe, domains: [address.hostname], cookies })
+      const attached = await attachFrame({
+        iframe,
+        domains: [address.hostname],
+        cookies,
+        ...cookies === 'native' && !account ? { signIn: false } : {},
+      })
       if (stopped) return
       await attached.goto(address.href, { waitUntil: 'commit', timeout: 20_000 })
       if (stopped) return
@@ -109,7 +115,7 @@ const Provider = ({ edition, title, fail }: { edition: Edition, title?: string, 
       stopped = true
       stop?.()
     }
-  }, [edition, fail])
+  }, [edition, fail, account])
 
   // Keep the iframe at the same position when the controls change. Moving it reloads the publisher.
   return (
@@ -129,6 +135,7 @@ const Selection = ({ sourceUri, url, title }: PlayerProps) => {
   }, [])
   const origin = sourceUri.split(':')[0]!
   const commons = origin === 'wikicommons'
+  const account = Boolean(regionalServices.get(origin)?.account)
   useEffect(() => {
     const controller = new AbortController()
     const { signal } = controller
@@ -156,7 +163,7 @@ const Selection = ({ sourceUri, url, title }: PlayerProps) => {
   if (!edition) return <div css={style} role="status">{edition === null
     ? intl.formatMessage({ id: 'Failed to load player', defaultMessage: 'Failed to load player' })
     : intl.formatMessage({ id: 'Loading...', defaultMessage: 'Loading...' })}</div>
-  return commons ? <Film edition={edition} fail={fail}/> : <Provider edition={edition} fail={fail} title={title}/>
+  return commons ? <Film edition={edition} fail={fail}/> : <Provider edition={edition} fail={fail} title={title} account={account}/>
 }
 
 /** Each selection validates its release before opening a page or file. Late title changes preserve playback. */

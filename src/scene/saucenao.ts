@@ -2,10 +2,11 @@
 // Attaches lazily only when the viewer searches with a picture, sends same-origin `POST /search.php`
 // using the real browser session (no API key), and never waits out or solves browser verification checks.
 
+import type { SessionFrames } from '../tracking/session-frames'
 import type { SauceNaoPageApi } from './saucenao-page'
 import type { SauceNaoAnswer } from './saucenao-parse'
 import type { Site } from '../site'
-import type { SessionFrames } from '../tracking/session-frames'
+import type { FknBackend } from '../utils/fkn-backend'
 
 import { attachFrame } from '@fkn/lib'
 import { expose } from 'osra'
@@ -91,6 +92,14 @@ export const createSauceNaoClient = ({ frames, prepare = preparePictureBytes }: 
 
 let defaultSearchPromise: Promise<(picture: Blob, site: Site) => Promise<SauceNaoAnswer>> | undefined
 
+export const sauceNaoAttachOptions = <T extends { iframe: HTMLIFrameElement, domains: string[] }>(
+  options: T,
+  backend: FknBackend,
+) => {
+  const cookies = attachCookies(backend)
+  return { ...options, cookies, ...cookies === 'native' ? { signIn: false } : {} }
+}
+
 const getDefaultSearch = () => {
   defaultSearchPromise ??= import('./saucenao-page.ts?page-script').then(({ default: pageScript }) => {
     // Wait until the first scene search to build and mount the frame controller, and let attach load the
@@ -105,10 +114,7 @@ const getDefaultSearch = () => {
         pageScript,
       }],
       {
-        attach: async ({ url: _url, ...options }) => {
-          const backend = await detectBackend()
-          return attachFrame({ ...options, cookies: attachCookies(backend) })
-        },
+        attach: async ({ url: _url, ...options }) => attachFrame(sauceNaoAttachOptions(options, await detectBackend())),
         mount: () => mountHiddenFrame('SauceNAO'),
         connect: (port, unregisterSignal) => expose<SauceNaoPageApi>({}, { transport: port, unregisterSignal }),
         appOrigin: location.origin,

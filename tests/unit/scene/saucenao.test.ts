@@ -1,6 +1,7 @@
+import { attachFrame } from '@fkn/lib'
 import { describe, expect, test, vi } from 'vite-plus/test'
 
-import { SAUCENAO_DBS, createSauceNaoClient } from '../../../src/scene/saucenao'
+import { SAUCENAO_DBS, SAUCENAO_DOMAINS, createSauceNaoClient, sauceNaoAttachOptions } from '../../../src/scene/saucenao'
 import { clearPictures, readPicture, rememberPicture } from '../../../src/scene/picture-store'
 import { mergeSceneMatches } from '../../../src/scene/search'
 
@@ -34,6 +35,32 @@ describe('SAUCENAO_DBS and picture store', () => {
     }
     expect(readPicture(`code-0`.padEnd(28, 'a'))).toBeUndefined()
     expect(readPicture(`code-11`.padEnd(28, 'a'))).toBeDefined()
+  })
+})
+
+describe('sauceNaoAttachOptions', () => {
+  test('skips native sign-in on the extension backend and omits signIn on cloud', async () => {
+    const iframe = {} as HTMLIFrameElement
+    const base = { iframe, domains: SAUCENAO_DOMAINS }
+
+    expect(sauceNaoAttachOptions(base, 'extension')).toEqual({
+      iframe,
+      domains: SAUCENAO_DOMAINS,
+      cookies: 'native',
+      signIn: false,
+    })
+
+    const cloud = sauceNaoAttachOptions(base, 'cloud')
+    expect(cloud).toEqual({
+      iframe,
+      domains: SAUCENAO_DOMAINS,
+      cookies: 'persistent',
+    })
+    expect('signIn' in cloud).toBe(false)
+
+    await expect(
+      Promise.resolve().then(() => attachFrame({ ...base, cookies: 'persistent', signIn: false })),
+    ).rejects.toThrow(/cookies: 'native'/)
   })
 })
 

@@ -2,7 +2,7 @@ import type { AttachCookies, CategoryRequest, Frame, WindowFrame } from '@fkn/li
 import type { AuthAdapter, AuthStepContext, CloudCookies } from '@banou/fkn-3p-auth'
 
 import { openAuthWindow } from '@banou/fkn-3p-auth'
-import { attachFrame, isExtensionExposed, isLocatorInvalid, isLocatorUnsupported, isPermissionDenied, isTerminalError } from '@fkn/lib'
+import { attachFrame, isExtensionExposed, isLocatorInvalid, isLocatorUnsupported, isPermissionDenied } from '@fkn/lib'
 
 import { attachCookies } from '../utils/fkn-backend'
 
@@ -80,7 +80,6 @@ const defaultCookies = (cookies: AuthAdapter['cookies']): AttachCookies =>
  * ignored while fatal permission and invalid-locator errors continue to fail fast.
  */
 export const signInWithAdapter = (adapter: AuthAdapter, onOpen?: (frame: WindowFrame) => Promise<void>): Promise<WindowSignIn> => {
-  let opened = false
   let waiting = false
   const wrapped: AuthAdapter = {
     ...adapter,
@@ -101,7 +100,6 @@ export const signInWithAdapter = (adapter: AuthAdapter, onOpen?: (frame: WindowF
     {
       client: { attachFrame, isLocatorInvalid, isLocatorUnsupported, isPermissionDenied },
       onOpen: frame => {
-        opened = true
         if (!onOpen) return
         // A slow answer can outlast several polls. Never let a timed-out poll close the window.
         waiting = true
@@ -118,9 +116,6 @@ export const signInWithAdapter = (adapter: AuthAdapter, onOpen?: (frame: WindowF
       return 'unsupported'
     }
     if (outcome.status === 'not-ready') return 'unsupported'
-    // The transport can report the window closing before its closed event reaches the caller.
-    if (outcome.error instanceof Error && outcome.error.message === 'osra: connection closed') return 'closed'
-    if (!opened && isTerminalError(outcome.error)) return 'closed'
     throw outcome.error
   })
 }
