@@ -4,7 +4,7 @@ import { useIntl } from 'react-intl'
 import { navigate } from 'wouter/use-browser-location'
 
 import { watchDisabledSources } from '../sources/disabled-sources'
-import { type Choice, canKeep, INTERFACE_KEY, PAPER, samePin, savedChoice, setChoice } from './choice'
+import { type Choice, canKeep, INTERFACE_KEY, samePin, savedChoice, setChoice } from './choice'
 import { bounded, createUiHost, type Selection } from './host'
 import { checkPin, connectSurface } from './mount'
 import { accountDevice, type Entry, handoffPath, leave, showScreen } from './navigation'
@@ -202,8 +202,8 @@ export function InterfaceBrowser({ entry }: { entry: Entry }) {
       </div>
       <div className="stage">
         {!failed && <iframe key={attempt} ref={frame} title={visit.pin.name} referrerPolicy="no-referrer"
-          sandbox={visit.pin === PAPER ? 'allow-same-origin' : 'allow-scripts allow-same-origin'}
-          allow={globalThis.crossOriginIsolated && visit.pin !== PAPER ? 'cross-origin-isolated' : undefined}
+          sandbox="allow-scripts allow-same-origin"
+          allow={globalThis.crossOriginIsolated ? 'cross-origin-isolated' : undefined}
           style={{ visibility: ready ? 'visible' : 'hidden' }}/>}
         {failed ? <div className="status" role="alert">{unavailable}
           {reload ? <button onClick={() => {

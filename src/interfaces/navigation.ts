@@ -44,7 +44,8 @@ export function preview(pin: Choice, device?: string) {
 export function leave(visit: Visit) {
   for (const [id, entry] of entries) if (entry.visit === visit) entries.delete(id)
   navigate(visit.preview ? '/settings#appearance' : '/', { replace: true, state: { native: true } })
-  requestAnimationFrame(() => document.querySelector<HTMLElement>(visit.preview ? '[data-preview-paper]' : 'header a')?.focus())
+  // The chooser is always present, even while installed packages are still being restored.
+  requestAnimationFrame(() => document.querySelector<HTMLElement>(visit.preview ? '[data-choose-interface]' : 'header a')?.focus())
 }
 
 /** No old history entry, pending default lookup or pending installation may cross accounts. */

@@ -144,10 +144,10 @@ what it needs and how to write a page.
 
 ## Writing a browsing interface
 
-Open **Settings > Appearance** to try [Paper](examples/interface/README.md) or choose a separate
-FKN plugin. Preview lets you browse without changing the default. Back to Stub closes it. A signed-in
-viewer can make Paper or a permanently installed, versioned package the default on this device and
-site. Use Stub resets the choice. A new package version needs another preview and confirmation.
+Open **Settings > Appearance** to choose an FKN interface plugin. **Preview** lets you browse
+without changing the default. **Back to Stub** closes it. A signed-in viewer can make a permanently
+installed, versioned package the default on this device and site. **Use Stub** resets the choice.
+A new package version needs another preview and confirmation.
 
 An interface controls home, search, title pages and episode or chapter lists. Stub keeps its bar,
 permission prompts, player and reader. The viewer confirms each handoff. The interface can see

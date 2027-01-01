@@ -1,5 +1,4 @@
 import { afterEach, expect, test, vi } from 'vite-plus/test'
-import { PAPER } from '../../../src/interfaces/choice'
 import { handoffPath, resetInterfaces, showScreen, type Visit } from '../../../src/interfaces/navigation'
 
 const router = vi.hoisted(() => ({ navigate: vi.fn(), useLocationProperty: vi.fn() }))
@@ -13,7 +12,8 @@ afterEach(() => {
 const title = { title: 'Test', format: 'series' as const, source: 'anilist', id: 123 }
 
 test('the URL is a normal Stub route and an account switch revokes its in-memory visit immediately', () => {
-  const visit: Visit = { id: 'visit', preview: true, pin: PAPER, revoke: vi.fn() }
+  const pin = { uri: 'npm:example', name: 'Example', installedAt: 500, version: '1' }
+  const visit: Visit = { id: 'visit', preview: true, pin, revoke: vi.fn() }
   const history = { state: null }
   vi.stubGlobal('history', history)
   vi.stubGlobal('requestAnimationFrame', vi.fn())

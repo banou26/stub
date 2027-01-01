@@ -4,14 +4,14 @@ import { Check, Package, PanelsTopLeft } from 'lucide-react'
 import { useEffect, useState } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 
-import { type Choice, CANDIDATE_KEY, PAPER, permitted, samePin, savedChoice, setChoice } from '../../interfaces/choice'
+import { type Choice, CANDIDATE_KEY, permitted, samePin, savedChoice, setChoice } from '../../interfaces/choice'
 import { accountDevice, accountGeneration, preview } from '../../interfaces/navigation'
 import { STUB_UI_PROTOCOL } from '../../plugin-sdk'
 import { onTrackerAccountChange } from '../../tracking/fkn-cloud-live'
 import { typedPluginUri } from '../../utils/plugin-links'
 
 const appName = 'Stub'
-const packageName = (pin: Choice) => pin !== PAPER && pin.version ? `${pin.name} ${pin.version}` : pin.name
+const packageName = (pin: Choice) => pin.version ? `${pin.name} ${pin.version}` : pin.name
 
 const style = css`
   .part {
@@ -50,15 +50,15 @@ const style = css`
   }
 `
 
-const Sample = ({ paper = false }: { paper?: boolean }) => (
+const Sample = () => (
   <svg viewBox="0 0 66 46" className="sample" aria-hidden="true">
-    <rect width="66" height="46" fill={paper ? '#f4f1e7' : '#101011'}/>
-    <rect x="5" y="5" width="11" height="3" rx="1" fill={paper ? '#bc4527' : '#ff733d'}/>
-    <path d="M42 6.5h7m3 0h9" stroke={paper ? '#8b897e' : '#85858b'} strokeWidth="2" strokeLinecap="round"/>
-    <rect x="5" y="12" width="56" height="14" rx="2" fill={paper ? '#34362b' : '#3d4049'}/>
-    <path d="M9 18h17m-17 4h9" stroke={paper ? '#eae5d5' : '#c2c5ca'} strokeWidth="1.6" strokeLinecap="round"/>
+    <rect width="66" height="46" fill="#101011"/>
+    <rect x="5" y="5" width="11" height="3" rx="1" fill="#ff733d"/>
+    <path d="M42 6.5h7m3 0h9" stroke="#85858b" strokeWidth="2" strokeLinecap="round"/>
+    <rect x="5" y="12" width="56" height="14" rx="2" fill="#3d4049"/>
+    <path d="M9 18h17m-17 4h9" stroke="#c2c5ca" strokeWidth="1.6" strokeLinecap="round"/>
     {[5, 20, 35, 50].map(x => (
-      <rect key={x} x={x} y="30" width="11" height="12" rx="1.5" fill={paper ? '#b7aa92' : '#595964'}/>
+      <rect key={x} x={x} y="30" width="11" height="12" rx="1.5" fill="#595964"/>
     ))}
   </svg>
 )
@@ -123,14 +123,14 @@ export function Appearance() {
     finally { if (before === accountGeneration()) setBusy(false) }
   }
 
-  const pins: Choice[] = [PAPER]
-  if (current && current !== PAPER && current.uri !== chosen?.uri) pins.push(current)
+  const pins: Choice[] = []
+  if (current && current.uri !== chosen?.uri) pins.push(current)
   if (chosen) pins.push(chosen)
   return (
     <div css={style}>
       <div className="part">
         <h3>{intl.formatMessage({ id: 'Interface', defaultMessage: 'Interface' })}</h3>
-        <button type="button" className="secondary" disabled={busy} onClick={() => void pick()}>
+        <button type="button" data-choose-interface className="secondary" disabled={busy} onClick={() => void pick()}>
           <PanelsTopLeft size={16} aria-hidden="true"/>{picker}
         </button>
       </div>
@@ -145,11 +145,11 @@ export function Appearance() {
         </li>
         {pins.map(pin => (
           <li key={pin.uri}>
-            {pin === PAPER ? <Sample paper/> : <Package size={24} aria-hidden="true"/>}
+            <Package size={24} aria-hidden="true"/>
             <bdi>{packageName(pin)}</bdi>
             <div className="actions">
               {current && samePin(current, pin) && <span className="current"><Check size={16} aria-hidden="true"/>{preferred}</span>}
-              <button data-preview-paper={pin === PAPER || undefined} onClick={() => preview(pin)}>{view}</button>
+              <button onClick={() => preview(pin)}>{view}</button>
             </div>
           </li>
         ))}

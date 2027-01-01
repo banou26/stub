@@ -2,7 +2,6 @@ import type { InstalledPackage } from '@fkn/lib/packages'
 
 export const CANDIDATE_KEY = 'stub.interface.candidate'
 export const INTERFACE_KEY = 'stub.interface'
-export const PAPER = { uri: 'builtin:paper', name: 'Paper', version: '1', installedAt: 0 } as const
 export const STUB_ID = 'fkn:app:173elff365hgaijng4mufbd4zo6lypfskb3zdd5jkpgd4hj4ovjjq'
 export type Choice = InstalledPackage
 
@@ -34,15 +33,16 @@ export function separateTenant(address: string, here: string) {
   return target.hostname.split('.')[0]!.slice(1) !== '0a' + STUB_ID.slice('fkn:app:'.length)
 }
 
-export const canKeep = (item: Choice) => !item.temporary && !!item.version && (item === PAPER || permitted(item))
+export const canKeep = (item: Choice) => !item.temporary && !!item.version && permitted(item)
 
 export function savedChoice(device: string): Choice | undefined {
   try {
     const saved = JSON.parse(localStorage.getItem(INTERFACE_KEY) ?? 'null')
     if (!device || saved?.device !== device) return
     const item = saved.pin as Choice
-    if (samePin(PAPER, item)) return PAPER
     if (canKeep(item)) return item
+    // Retire local demo preferences only for the device that chose them.
+    if (item.uri.startsWith('builtin:')) localStorage.removeItem(INTERFACE_KEY)
   } catch { /* unavailable storage or obsolete preference */ }
 }
 

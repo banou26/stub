@@ -1,10 +1,10 @@
 # Paper
 
-To try this example, open Stub, go to **Settings > Appearance** and preview **Paper**. Press `/` to search and `Escape` to dismiss the search field. The format buttons filter loaded results.
+Paper is a standalone example of a browsing interface. Stub ships separately. Press `/` to search and `Escape` to dismiss the search field. The format buttons filter loaded results.
 
 To build the independent FKN plugin, run `npm --prefix examples/interface run build` from a Stub checkout with dependencies installed. The package entry is `dist/index.js`. Building the package leaves it unpublished.
 
-[The entry](./index.ts) handles one `stub-ui@1` connection in its own document. It returns a surface before FKN supplies the host API. [The view](./paper.tsx) uses the same surface in the bundled preview. Stub calls `display` for navigation, including browser Back and Forward. Each display cancels the outgoing request and obtains fresh references. Choosing a chapter, episode or film asks Stub to confirm and open it.
+[The entry](./index.ts) handles one `stub-ui@1` connection in its own document. It returns [the view](./paper.tsx) before FKN supplies the host API. Stub calls `display` for navigation, including browser Back and Forward. Each display cancels the outgoing request and obtains fresh references. Choosing a chapter, episode or film asks Stub to confirm and open it.
 
 The example imports [the SDK](../../src/plugin-sdk.ts) from this checkout. In a separate project, import those declarations from `@banou/stub/plugin` using a release that exports `STUB_UI_PROTOCOL`.
 

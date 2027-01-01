@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from 'vite-plus/test'
 
-import { canKeep, INTERFACE_KEY, PAPER, permitted, samePin, savedChoice, separateTenant, setChoice, STUB_ID } from '../../../src/interfaces/choice'
+import { canKeep, INTERFACE_KEY, permitted, samePin, savedChoice, separateTenant, setChoice, STUB_ID } from '../../../src/interfaces/choice'
 
 const candidate = { uri: 'npm:example', version: '1.2.3', installedAt: 500, name: 'Example' }
 afterEach(() => vi.unstubAllGlobals())
@@ -36,10 +36,25 @@ test('installation, temporary use, unpinned sites, a different device and a chan
   for (const update of [{ installedAt: 501 }, { version: '2' }, { temporary: true as const }]) {
     expect(samePin(candidate, { ...candidate, ...update })).toBe(false)
   }
-  setChoice('here', PAPER)
-  expect(savedChoice('here')).toBe(PAPER)
   setChoice('here')
   expect(values.size).toBe(0)
   values.set(INTERFACE_KEY, 'invalid')
   expect(savedChoice('here')).toBeUndefined()
+})
+
+test('only the device that saved the retired built-in default clears it, and a package can still use its name', () => {
+  const pin = { uri: 'builtin:paper', name: 'Paper', version: '1', installedAt: 0 }
+  const values = new Map([[INTERFACE_KEY, JSON.stringify({ device: 'here', pin })]])
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => values.get(key),
+    setItem: (key: string, value: string) => values.set(key, value),
+    removeItem: (key: string) => values.delete(key),
+  })
+  expect(savedChoice('there')).toBeUndefined()
+  expect(values.has(INTERFACE_KEY)).toBe(true)
+  expect(savedChoice('here')).toBeUndefined()
+  expect(values.has(INTERFACE_KEY)).toBe(false)
+  const installed = { ...candidate, name: pin.name }
+  setChoice('here', installed)
+  expect(savedChoice('here')).toEqual(installed)
 })

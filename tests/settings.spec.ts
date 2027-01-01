@@ -1,5 +1,6 @@
 import type { AddressInfo } from 'node:net'
 import type { Frame, Locator, Page } from '@playwright/test'
+import type { UiHost, UiSurface } from '../src/plugin-sdk'
 
 import { expect, test } from '@playwright/test'
 import { createReadStream, existsSync, mkdtempSync, rmSync, statSync } from 'node:fs'
@@ -65,6 +66,14 @@ test.beforeAll(async () => {
       name: 'spec-fake-social',
       enforce: 'pre',
       resolveId: (source, importer) => source === '@fkn/lib/packages' && importer?.includes('/@banou/social/') ? join(ROOT, 'tests', 'fake-social.ts') : undefined,
+    }, {
+      name: 'spec-interface',
+      enforce: 'pre',
+      resolveId(source, importer) {
+        if (source === '@fkn/lib' && (importer?.endsWith('/interfaces/mount.ts') || importer?.endsWith('/settings/appearance.tsx'))) return '\0spec:interface'
+        if (source === '../worker' && importer?.endsWith('/interfaces/navigation.ts')) return '\0spec:interface'
+      },
+      load: id => id === '\0spec:interface' ? 'export const packages = window.specInterface, trackingDevice = () => packages?.trackingDevice()' : undefined,
     }],
   })
 
@@ -2131,7 +2140,76 @@ test('source names link to each original site independently of the package and i
   await expect(card('spec-b').getByRole('switch', { name: 'Spec Batches source' })).toBeChecked()
 })
 
-test('Paper previews public titles in isolation and asks Stub before opening an episode', async ({ page }) => {
+// Only the interface chooser and mount use this package. Stub still verifies its pin, serves
+// the public catalogue, handles the native confirmation and owns the frame's lifetime.
+const openAppearance = async (page: Page) => {
+  const url = 'https://preview.sdbx.app/'
+  await page.route(url, route => route.fulfill({
+    contentType: 'text/html',
+    body: `<button onclick="parent.postMessage('play', '*')">Play first episode</button>`,
+  }))
+  await page.addInitScript(address => {
+    if (window !== top) return
+    const pin = { uri: 'npm:@spec/interface', version: '1', installedAt: 1, name: 'Spec interface' }
+    const trackingDevice = async () => {
+      document.documentElement.dataset.interfaceDevice = 'spec'
+      return 'spec'
+    }
+    const mount = async (uri: string, { iframe, signal, payload }: { iframe: HTMLIFrameElement, signal: AbortSignal, payload: UiHost }) => {
+      if (uri !== pin.uri) throw new Error('Unknown package')
+      const play = (event: MessageEvent) => {
+        if (event.source !== iframe.contentWindow || event.data !== 'play') return
+        void payload.browse({ id: 'home', screen: { kind: 'home' } }, async home => {
+          if (home.tag !== 'results' || !home.cards[0]) return
+          await payload.browse({ id: 'title', screen: { kind: 'title', ref: home.cards[0].ref } }, async title => {
+            if (title.tag === 'title' && title.parts[0]) void payload.requestOpen(title.parts[0].ref)
+          })
+        })
+      }
+      const remote: UiSurface = {
+        describe: async () => ({ protocol: 'stub-ui@1', screens: ['home', 'search', 'title'] }),
+        display: async () => window.addEventListener('message', play, { signal }),
+      }
+      iframe.src = address
+      const closed = Promise.withResolvers<void>()
+      return { remote, closed: closed.promise, unmount: () => closed.resolve() }
+    }
+    const list = async () => [pin]
+    Object.assign(window, { specInterface: { trackingDevice, list, pick: list, mount } })
+  }, url)
+  await page.goto(`${origin}/settings#appearance`)
+  const choose = page.getByRole('button', { name: 'Choose interface' })
+  const preview = page.getByRole('button', { name: 'Preview', exact: true })
+  const frame = page.locator('iframe[title="Spec interface"]')
+  const back = page.getByRole('button', { name: 'Back to Stub' })
+  await expect(choose).toBeVisible()
+  return { choose, preview, frame, back }
+}
+
+test('Home honors an installed interface but ignores an old Paper default for the same device', async ({ page }) => {
+  const { choose, preview, frame, back } = await openAppearance(page)
+  await expect(page.getByText('Paper', { exact: true })).toHaveCount(0)
+  await expect(preview).toHaveCount(0)
+  await choose.click()
+  await preview.click()
+  await page.getByRole('button', { name: 'Make default' }).click()
+  await expect(page.getByRole('button', { name: 'Use Stub' })).toBeVisible()
+  await back.click()
+  await expect(choose).toBeVisible()
+  await page.goto(origin)
+  await expect(frame).toBeVisible()
+  await page.evaluate(() => {
+    const pin = { uri: 'builtin:paper', version: '1', installedAt: 0, name: 'Paper' }
+    localStorage.setItem('stub.interface', JSON.stringify({ device: 'spec', pin }))
+  })
+  await page.goto(origin)
+  await expect(page.locator('html')).toHaveAttribute('data-interface-device', 'spec')
+  await expect(page.getByRole('heading', { name: 'Popular movies', exact: true })).toBeVisible({ timeout: 15000 })
+  expect((await readLocal(page))['stub.interface']).toBeUndefined()
+  await expect(page.locator('iframe[title="Paper"]')).toHaveCount(0)
+})
+
+test('an installed interface asks Stub before opening an episode and exits without becoming the default', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 740 })
   await page.route('https://graphql.anilist.co/**', route => {
     const media = {
@@ -2145,64 +2223,52 @@ test('Paper previews public titles in isolation and asks Stub before opening an 
   await page.addInitScript(() => {
     if (window === parent) localStorage.setItem('stub.sources.disabled', '["jw","anizip"]')
   })
-  await page.goto(`${origin}/settings#appearance`)
-  const preview = page.getByRole('button', { name: 'Preview', exact: true })
+  const { choose, preview, frame, back } = await openAppearance(page)
+  await choose.click()
   await expect(preview).toBeVisible()
-  await expect(page.locator('iframe[title="Paper"]')).toHaveCount(0)
+  await expect(frame).toHaveCount(0)
   await preview.press('Enter')
-  const back = page.getByRole('button', { name: 'Back to Stub' })
-  await expect(back).toBeVisible()
-  const frame = page.locator('iframe[title="Paper"]')
-  await expect(frame).toHaveAttribute('sandbox', 'allow-same-origin')
-  const paper = frame.contentFrame()
-  await expect(paper.getByText('Frieren', { exact: true })).toBeVisible({ timeout: 15000 })
-  await expect(paper.locator('script')).toHaveCount(0)
-  expect(await overflowX(page)).toBeLessThanOrEqual(0)
-  await paper.getByRole('button', { name: 'Search', exact: true }).click()
-  await paper.getByRole('searchbox').fill('Frieren')
-  await paper.getByRole('searchbox').press('Enter')
-  await expect(paper.getByRole('heading', { name: 'Results for Frieren' })).toBeVisible()
-  await paper.getByRole('button', { name: /Frieren/ }).click()
-  const title = paper.getByRole('heading', { name: 'Frieren', exact: true })
-  await expect(title).toBeVisible()
-  await expect(page).toHaveURL(/\/title\/ag:\(anilist:154587\)/)
-  await page.goBack()
-  await expect(paper.getByRole('searchbox')).toHaveValue('Frieren')
-  await page.goForward()
-  await expect(title).toBeVisible()
-  const play = paper.getByRole('button', { name: 'Play episode 1', exact: true })
+  await expect(frame).toHaveAttribute('sandbox', 'allow-scripts allow-same-origin')
+  const play = frame.contentFrame().getByRole('button', { name: 'Play first episode' })
   await play.click()
   const dialog = page.getByRole('dialog', { name: 'Frieren' })
   await expect(dialog).toContainText('Episode 1')
   await dialog.getByText('Cancel').click()
-  await expect(title).toBeVisible()
+  await expect(dialog).toBeHidden()
   await play.click()
   await dialog.getByText('Play').click()
   await expect(page).toHaveURL(/\/watch\/ag:\(anilist:154587\)\/ag:\(anilist:154587-1\)/)
   await expect(frame).toHaveCount(0)
   await page.goBack()
-  await expect(title).toBeVisible()
+  await expect(frame).toBeVisible()
   await back.press('Enter')
+  await expect(choose).toBeFocused()
+  await expect(preview).toBeVisible()
+  await page.keyboard.press('Tab')
   await expect(preview).toBeFocused()
   await expect(frame).toHaveCount(0)
   expect((await readLocal(page))['stub.interface']).toBeUndefined()
 })
 
-test('a source change revokes Paper and leaves a usable retry and exit on a narrow RTL page', async ({ page }) => {
+test('a source change revokes a preview and leaves a usable retry and exit on a narrow RTL page', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 610 })
-  await page.goto(`${origin}/settings#appearance`)
-  await page.evaluate(() => {
-    document.documentElement.dir = 'rtl'
-    localStorage.setItem('stub.sources.disabled', '["anilist","jw"]')
-  })
-  await page.locator('[data-preview-paper]').click()
-  const frame = page.locator('iframe[title="Paper"]')
+  const { choose, preview, frame, back } = await openAppearance(page)
+  await page.evaluate(() => { document.documentElement.dir = 'rtl' })
+  await choose.click()
+  await preview.click()
   await expect(frame).toBeVisible()
-  await page.evaluate(() => dispatchEvent(new StorageEvent('storage', { key: 'stub.sources.disabled', storageArea: localStorage })))
+  await frame.contentFrame().getByRole('button').focus()
+  await expect(back).not.toBeFocused()
+  await page.evaluate(() => {
+    localStorage.setItem('stub.sources.disabled', '["anilist","jw"]')
+    dispatchEvent(new StorageEvent('storage', { key: 'stub.sources.disabled', storageArea: localStorage }))
+  })
   await expect(frame).toHaveCount(0)
+  await expect(back).toBeFocused()
   await page.getByRole('button', { name: 'Retry' }).click()
   await expect(frame).toBeVisible()
   expect(await overflowX(page)).toBeLessThanOrEqual(0)
-  await page.getByRole('button', { name: 'Back to Stub' }).click()
-  await expect(page.locator('[data-preview-paper]')).toBeVisible()
+  await page.evaluate(() => sessionStorage.removeItem('stub.interface.candidate'))
+  await back.click()
+  await expect(choose).toBeFocused()
 })
