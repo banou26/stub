@@ -5,6 +5,7 @@ import preact from '@preact/preset-vite'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { PNG } from 'pngjs'
 import { build } from 'vite-plus'
 
 import { drawMontserrat } from './montserrat'
@@ -57,9 +58,12 @@ test.beforeEach(async ({ page }) => {
   })
 })
 
+const draw = (page: Page, count: number, typed = false, overrides: object[] = []) =>
+  page.evaluate(args => (window as unknown as { draw: (count: number, typed: boolean, overrides: object[]) => void }).draw(...args), [count, typed, overrides] as const)
+
 // the row's own box, and its first card's, or the first placeholder standing in for it
 const measure = async (page: Page, count: number) => {
-  await page.evaluate(count => (window as unknown as { draw: (count: number) => void }).draw(count), count)
+  await draw(page, count)
   const first = page.locator(count ? '.category-item' : '.list-container > .pending > *').first()
   await first.waitFor()
   const box = async (element: ReturnType<Page['locator']>) => {
@@ -81,33 +85,69 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
   })
 }
 
-const draw = (page: Page, count: number, typed: boolean) =>
-  page.evaluate(([count, typed]) => (window as unknown as { draw: (count: number, typed: boolean) => void }).draw(count, typed), [count, typed] as const)
+const poster = (title: string, color: string) => {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="250" height="350"><rect width="250" height="350" fill="${color}"/></svg>`
+  return { titles: [{ title }], covers: [{ url: 'data:image/svg+xml;base64,' + Buffer.from(svg).toString('base64'), color }] }
+}
 
 for (const [width, height, cardWidth] of [[1440, 900, 250], [390, 844, 150]] as const) {
   test(`at ${width} wide, a home card's tag names a movie or a series inside its cover, and moves nothing landing`, async ({ page }) => {
+    await drawMontserrat(page)
     await page.setViewportSize({ width, height })
     await page.goto(`${ORIGIN}/`)
     await page.waitForFunction(() => 'draw' in window)
+    await page.addStyleTag({ content: 'body { font-family: Montserrat, system-ui, sans-serif; }' })
     const cards = page.locator('.category-item')
+    const samples = [
+      poster('The Wind Rises', '#508fe0'),
+      { ...poster('A Long Journey Through the City of the Hundred Islands', '#e06353'), episodeCount: 24 },
+    ]
     const layout = () => cards.evaluateAll(cards => cards.map(card => {
       const { x, y, width, height } = card.querySelector('.information')!.getBoundingClientRect()
       return [x, y, width, height]
     }))
-    await draw(page, 4, false)
+    await draw(page, 4, false, samples)
     await expect(cards).toHaveCount(4)
+    await page.evaluate(() => document.fonts.ready)
     const untagged = await layout()
     await expect(page.locator('.kind-tag'), 'the control: no format named, no tag').toHaveCount(0)
-    await draw(page, 4, true)
+    await draw(page, 4, true, samples)
     await expect(cards.locator('.kind-tag')).toHaveText(['Movie', 'Series', 'Series'])
     await expect(cards.nth(3).locator('.kind-tag')).toHaveCount(0)
     expect(await layout()).toEqual(untagged)
-    const fits = await cards.evaluateAll(cards => cards.slice(0, 3).map(card => {
+    await expect(cards.nth(1).locator('.count')).toHaveText('24 Episodes')
+    const captions = await cards.evaluateAll(cards => cards.slice(0, 3).map(card => {
       const box = card.getBoundingClientRect()
-      const { left, right, top, bottom } = card.querySelector('.kind-tag')!.getBoundingClientRect()
-      return { width: box.width, inside: left > box.left && right < box.right && top > box.top && bottom < box.bottom }
+      const tag = card.querySelector('.kind-tag')!.getBoundingClientRect()
+      const title = card.querySelector('.title-text')!
+      const text = title.getBoundingClientRect()
+      const style = getComputedStyle(title)
+      const count = card.querySelector('.count')?.getBoundingClientRect()
+      return {
+        width: box.width,
+        inside: tag.left > box.left && tag.right < box.right && tag.top > box.top && tag.bottom <= text.top
+          && (!count || text.bottom <= count.top) && (count ?? text).bottom < box.top + box.height / 2,
+        leading: parseFloat(style.lineHeight) / parseFloat(style.fontSize),
+        tracking: parseFloat(style.letterSpacing) / parseFloat(style.fontSize),
+        lines: Math.round(text.height / parseFloat(style.lineHeight)),
+      }
     }))
-    expect(fits).toEqual(Array(3).fill({ width: cardWidth, inside: true }))
+    expect(captions[1]!.lines).toBe(3)
+    for (const caption of captions) {
+      expect(caption).toMatchObject({ width: cardWidth, inside: true })
+      expect(caption.leading).toBeCloseTo(1.02, 1)
+      expect(caption.tracking).toBeLessThan(-.025)
+    }
+
+    // The top still shows the artwork's hue. The lower half is the original solid colour.
+    for (const [index, channel] of [[0, 2], [1, 0]] as const) {
+      const { data, width, height } = PNG.sync.read(await cards.nth(index).screenshot())
+      const at = (y: number) => 4 * (Math.floor(height * y) * width + Math.floor(width / 4))
+      const top = at(.05), bottom = at(.8)
+      expect(data[bottom + channel]).toBe(224)
+      expect(data[top + channel]).toBeLessThan(data[bottom + channel])
+      expect(data[top + channel] - data[top + 2 - channel]).toBeGreaterThan(35)
+    }
     const tag = (await cards.first().locator('.kind-tag').boundingBox())!
     await page.mouse.click(tag.x + tag.width / 2, tag.y + tag.height / 2)
     expect(await page.evaluate(() => (window as unknown as { visited: string[] }).visited.at(-1)), 'a click on the tag opens the card').toMatch(/^\/media\//)

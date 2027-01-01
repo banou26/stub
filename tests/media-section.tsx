@@ -22,9 +22,10 @@ const show = (index: number, typed: boolean) => ({
   shortDescriptions: [{ shortDescription: 'A show.' }], type: null, categories: [], ...typed ? FORMATS[index % FORMATS.length] : {},
 })
 const intl = await startLanguage()
-const draw = (count: number, typed = false) => render(
+const draw = (count: number, typed = false, overrides: object[] = []) => render(
   <RawIntlProvider value={intl}>
-    <Router hook={hook}><MediaSection name="season" title="Current season" titleTo="/search?season=SPRING&year=2026" mediaNodes={Array.from({ length: count }, (_, index) => show(index, typed)) as never}/></Router>
+    <Router hook={hook}><MediaSection name="season" title="Current season" titleTo="/search?season=SPRING&year=2026"
+      mediaNodes={Array.from({ length: count }, (_, index) => ({ ...show(index, typed), ...overrides[index] })) as never}/></Router>
   </RawIntlProvider>,
   document.getElementById('row')!,
 )
