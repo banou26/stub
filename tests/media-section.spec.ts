@@ -91,7 +91,7 @@ const poster = (title: string, color: string) => {
 }
 
 for (const [width, height, cardWidth] of [[1440, 900, 250], [390, 844, 150]] as const) {
-  test(`at ${width} wide, a home card's tag names a movie or a series inside its cover, and moves nothing landing`, async ({ page }) => {
+  test(`at ${width} wide, a home card's tag and title stay legible over the artwork without moving`, async ({ page }) => {
     await drawMontserrat(page)
     await page.setViewportSize({ width, height })
     await page.goto(`${ORIGIN}/`)
@@ -101,6 +101,7 @@ for (const [width, height, cardWidth] of [[1440, 900, 250], [390, 844, 150]] as 
     const samples = [
       poster('The Wind Rises', '#508fe0'),
       { ...poster('A Long Journey Through the City of the Hundred Islands', '#e06353'), episodeCount: 24 },
+      poster('Woodlands Moonlight Memories', '#ffffff'),
     ]
     const layout = () => cards.evaluateAll(cards => cards.map(card => {
       const { x, y, width, height } = card.querySelector('.information')!.getBoundingClientRect()
@@ -130,6 +131,7 @@ for (const [width, height, cardWidth] of [[1440, 900, 250], [390, 844, 150]] as 
         leading: parseFloat(style.lineHeight) / parseFloat(style.fontSize),
         tracking: parseFloat(style.letterSpacing) / parseFloat(style.fontSize),
         lines: Math.round(text.height / parseFloat(style.lineHeight)),
+        lastLine: Math.floor(text.bottom - box.top - 2),
       }
     }))
     expect(captions[1]!.lines).toBe(3)
@@ -151,6 +153,12 @@ for (const [width, height, cardWidth] of [[1440, 900, 250], [390, 844, 150]] as 
     const tag = (await cards.first().locator('.kind-tag').boundingBox())!
     await page.mouse.click(tag.x + tag.width / 2, tag.y + tag.height / 2)
     expect(await page.evaluate(() => (window as unknown as { visited: string[] }).visited.at(-1)), 'a click on the tag opens the card').toMatch(/^\/media\//)
+
+    // Sample just beside the last line on white art. White lettering needs a gray level of 118 or less for 4.5:1.
+    expect(captions[2]!.lines).toBe(3)
+    const pale = PNG.sync.read(await cards.nth(2).screenshot())
+    const pixel = 4 * (captions[2]!.lastLine * pale.width + 3)
+    expect(pale.data[pixel]).toBeLessThanOrEqual(118)
   })
 }
 

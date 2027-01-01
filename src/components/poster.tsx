@@ -60,7 +60,7 @@ export const posterStyle = css`
       padding: .3rem .75rem;
       border: 1px solid #ffffffad;
       border-radius: 2rem;
-      background: #080b1859;
+      background: #080b1873;
       font-size: 1.05rem;
       font-weight: 500;
       line-height: 1.2;
@@ -81,7 +81,7 @@ export const posterStyle = css`
       inset: 0;
       z-index: -1;
       pointer-events: none;
-      background: linear-gradient(rgb(39 39 39 / 72%), rgb(32 32 32 / 62%) 26%, transparent 52%);
+      background: linear-gradient(rgb(39 39 39 / 72%), rgb(32 32 32 / 64%) 33%, transparent 52%);
       mix-blend-mode: luminosity;
       opacity: calc(1 - var(--lift-art, 0));
     }
