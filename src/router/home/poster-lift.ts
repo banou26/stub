@@ -6,13 +6,13 @@ const CLOSE_MS = 176
 const DRAG_MS = 100
 const mix = (from: number, to: number, t: number) => from + (to - from) * t
 
-/** Keep the center above the poster, within the window and clear of the fixed header. */
+/** Center on the original card, shifting only enough to clear the window edges and fixed header. */
 export function liftBox(slot: Pick<DOMRect, 'left' | 'top' | 'width' | 'height'>, width: number, height: number, ceiling: number) {
   const pad = Math.max(8, Math.min(width * .025, 24))
   const w = Math.min(width - 2 * pad, 566)
   const h = Math.min(height - ceiling - pad, Math.max(slot.height, w * .69))
   const left = Math.max(pad, Math.min(width - w - pad, slot.left + (slot.width - w) / 2))
-  const top = Math.max(ceiling, Math.min(height - h - pad, slot.top + slot.height - h - 10))
+  const top = Math.max(ceiling, Math.min(height - h - pad, slot.top + (slot.height - h) / 2))
   return { left, top, width: w, height: h }
 }
 
@@ -55,7 +55,7 @@ function lift(card: HTMLElement, display: (open: boolean) => void) {
       if (!card.isConnected) return finish()
       const t = duration ? Math.min(1, Math.max(0, now - began) / duration) : 1
       progress = mix(from, to, drag ? t * t * (3 - 2 * t) : 1 - (1 - t) ** 3)
-      // Lift vertically first. While dragging, the fixed card follows its moving slot
+      // Expand vertically first. While dragging, the fixed card follows its moving slot
       // by the distance the row actually scrolled, even at an edge or in RTL.
       const dx = drag ? drag.left - drag.rail.scrollLeft : 0
       const x = progress ** 2

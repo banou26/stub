@@ -330,17 +330,21 @@ const seasonPoster = async (page: Page, reducedMotion: 'reduce' | 'no-preference
   const poster = list.locator('.category-item').nth(2)
   await poster.evaluate(el => el.scrollIntoView({ block: 'center', inline: 'nearest' }))
   await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1200))
-  // Follow the original element even when the preview rises above the row.
+  // Follow the same element into the top layer.
   const node = (await poster.elementHandle())!
   const box = async () => (await node.boundingBox())!
   const bounds = await box()
   const left = () => list.evaluate(el => Math.round(el.scrollLeft))
   expect(await left()).toBe(0)
-  return { poster, box, bounds, left, x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height * 0.4 }
+  const centered = (current: typeof bounds, scroll = 0) => {
+    expect(current.x + current.width / 2).toBeCloseTo(bounds.x + bounds.width / 2 - scroll, 0)
+    expect(current.y + current.height / 2).toBeCloseTo(bounds.y + bounds.height / 2, 0)
+  }
+  return { poster, box, bounds, centered, left, x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height * 0.4 }
 }
 
-test('a home poster waits for a resting mouse and reverses back into its cell on leave', async ({ page }) => {
-  const { poster, box, bounds, x, y } = await seasonPoster(page)
+test('a home poster waits for a resting mouse and stays centered as it opens and closes', async ({ page }) => {
+  const { poster, box, bounds, centered, x, y } = await seasonPoster(page)
   await page.mouse.move(x - 30, y)
   await page.clock.runFor(60)
   await page.mouse.move(x, y)
@@ -351,21 +355,24 @@ test('a home poster waits for a resting mouse and reverses back into its cell on
   await page.clock.runFor(120)
   const opening = await box()
   expect(opening.width).toBeGreaterThan(bounds.width)
+  centered(opening)
   await page.clock.runFor(150)
   const full = await box()
   expect(full.width).toBeGreaterThan(opening.width)
+  centered(full)
   await page.mouse.move(4, 8)
   await page.clock.runFor(120)
   const closing = await box()
   expect(closing.width).toBeLessThan(full.width)
   expect(closing.width).toBeGreaterThan(bounds.width)
+  centered(closing)
   await page.clock.runFor(160)
   expect(await box()).toEqual(bounds)
   await expect(poster.locator('.title-hovercard')).toHaveCount(0)
 })
 
 test('dragging an open home poster folds it into the moving row and preserves the next click', async ({ page }) => {
-  const { poster, box, bounds, left, x, y } = await seasonPoster(page)
+  const { poster, box, bounds, centered, left, x, y } = await seasonPoster(page)
   await page.mouse.move(x, y)
   await page.clock.runFor(80 + 270)
   const full = await box()
@@ -382,7 +389,7 @@ test('dragging an open home poster folds it into the moving row and preserves th
   const shrinking = await box()
   expect(shrinking.width).toBeGreaterThan(bounds.width)
   expect(shrinking.width).toBeLessThan(full.width)
-  expect(Math.abs(shrinking.x + shrinking.width / 2 - (x - 60))).toBeLessThan(2)
+  centered(shrinking, 60)
   await page.mouse.move(start - 130, y, { steps: 5 })
   await page.clock.runFor(72)
   expect(await left()).toBe(130)
@@ -399,13 +406,14 @@ test('dragging an open home poster folds it into the moving row and preserves th
 })
 
 test('reduced motion keeps the home poster delay and Escape dismisses it without animation', async ({ page }) => {
-  const { poster, box, bounds, x, y } = await seasonPoster(page, 'reduce')
+  const { poster, box, bounds, centered, x, y } = await seasonPoster(page, 'reduce')
   await page.mouse.move(x, y)
   await page.clock.runFor(79)
   expect((await box()).width).toBe(bounds.width)
   await page.clock.runFor(1)
   const full = await box()
   expect(full.width).toBeGreaterThan(bounds.width)
+  centered(full)
   await expect(poster.locator('.title-hovercard')).toBeVisible({ timeout: 2000 })
   await page.keyboard.press('Escape')
   expect(await box()).toEqual(bounds)
