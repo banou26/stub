@@ -76,10 +76,9 @@ const buttonStyle = css`
     padding: 0 0.8rem;
   }
 
-  @media (max-width: 380px) {
-    height: min(3.4rem, 34px);
-    max-width: 34px;
-    width: 3.4rem;
+  @media (max-width: 420px) {
+    height: 34px;
+    width: 34px;
     padding: 0;
     justify-content: center;
 

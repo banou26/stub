@@ -561,12 +561,13 @@ const style = css`
     ${collapsedSearch}
   }
 
-  /* The account button reserves 150px even at the largest text size. */
+  /* The account button reserves 150px. Keep the icon targets independent of text zoom. */
   @media (max-width: 479px) {
     &:not(.reader-nav) {
       .logo { font-size: min(1.7rem, 18px); min-width: 24px; }
       .sites-toggle { width: min(2.4rem, 24px); }
-      .menu-button { max-width: 34px; }
+      .history button { width: 26px; }
+      .wordmark { gap: 2px; }
       .actions, .start { gap: min(.4rem, 4px); }
       .actions > .icon-button { width: min(3.4rem, 34px); height: min(3.4rem, 34px); }
       .search-toggle { width: min(2.8rem, 28px); }
@@ -581,8 +582,8 @@ const style = css`
   .menu-button {
     display: grid;
     place-items: center;
-    width: 4rem;
-    height: 4.4rem;
+    width: 40px;
+    height: 44px;
     color: var(--stub-text, #ddd);
     border-radius: 0.7rem;
     border: none;
@@ -594,16 +595,18 @@ const style = css`
   &:has(.menu-button) {
     .logo { display: flex; align-items: center; justify-content: center; min-height: 4rem; }
     /* The installed app uses a wider Menu button in place of the sites arrow. */
-    @media (max-width: 407px) {
+    @media (max-width: 420px) {
       &:has(.history) {
-        padding-inline: .4rem;
-        .start { gap: .2rem; }
+        padding-inline: 4px;
+        .start { gap: 2px; }
       }
     }
     @media (max-width: 339px) {
-      padding-inline: 0.2rem;
-      .menu-button { width: 3.2rem; }
-      .actions { gap: 0.3rem; }
+      padding-inline: 2px;
+      column-gap: 2px;
+      .menu-button { width: 32px; }
+      .wordmark { gap: 0; }
+      .actions { gap: 2px; }
     }
     @media (min-width: 480px) and (max-width: 519px) {
       padding-inline: 1rem;
@@ -671,7 +674,7 @@ const currentSiteStyle = css`
   overflow-y: auto;
 
   @media ${NARROW} {
-    .item { min-height: 4.4rem; }
+    .item { min-height: max(44px, 4.4rem); }
   }
 
   [aria-current='page'] {

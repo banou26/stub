@@ -678,6 +678,42 @@ test('without site links, My list and Calendar move into one menu below 630 px',
   }
 })
 
+test('the standalone menu keeps a usable target and clears Search at both ends of the size slider', async ({ page }) => {
+  await page.addInitScript(() => {
+    if (window !== parent) return
+    localStorage.setItem('stub.navigation.buttons', 'on')
+    localStorage.setItem('stub.appearance.size', location.search.includes('large') ? '140' : '80')
+  })
+  for (const size of ['small', 'large']) {
+    await open(page, { host: '127.0.0.1', path: '/settings?' + size })
+    await expect(page.locator('html')).toHaveCSS('font-size', size === 'large' ? '14px' : '8px')
+    for (const width of [320, 339, 340, 360, 389, 390, 408, 410, 420, 421, 479, 480, 629]) {
+      const where = size + ' at ' + width
+      await page.setViewportSize({ width, height: 820 })
+      await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
+      const toggle = page.getByRole('button', { name: 'Menu', exact: true })
+      await expect(toggle).toBeVisible()
+      const button = (await toggle.boundingBox())!
+      expect(button.height, where).toBeGreaterThanOrEqual(44)
+      expect(button.width, where).toBeGreaterThanOrEqual(width < 340 ? 32 : 40)
+      if (width === 320 || width === 390) {
+        await toggle.click()
+        const menu = page.getByRole('menu')
+        await expect(menu).toBeVisible()
+        for (const item of await menu.getByRole('link').all()) expect((await item.boundingBox())!.height, where).toBeGreaterThanOrEqual(44)
+        await page.keyboard.press('Escape')
+        await expect(toggle).toBeFocused()
+      }
+      const parts = await page.locator('header').evaluate(header => [...header.children]
+        .filter(item => item.matches('.start, .search, .search-toggle, .actions'))
+        .map(el => el.getBoundingClientRect()).filter(rect => rect.width)
+        .map(box => [box.left, box.right]).sort((a, b) => a[0]! - b[0]!))
+      expect(parts, where).toHaveLength(3)
+      expect(parts.every(([start, end], i) => start! >= (parts[i - 1]?.[1] ?? 0) && end! <= width), JSON.stringify({ where, parts })).toBe(true)
+    }
+  }
+})
+
 test('in Arabic the page reads right to left: today on the right, the steps mirrored, nothing sideways', async ({ page }) => {
   for (const [width, height] of [[1920, 1080], [390, 844]] as const) {
     await page.setViewportSize({ width, height })

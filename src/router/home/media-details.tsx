@@ -882,7 +882,7 @@ const episodesStyle = css`
       height: 12.5rem;
       padding: 0.8rem 0;
 
-      &:has(.src:nth-child(5)), &:has(.side > .date) { height: auto; min-height: 12.5rem; }
+      &:has(.src:nth-child(5)) { height: auto; min-height: 12.5rem; }
 
       .number {
         grid-row: span 2;
