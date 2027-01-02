@@ -52,6 +52,10 @@ test('the built website serves its own declaration, scheduled page, script and s
     expect(backgroundPageProblems(app, treeOf({ ...files, [path]: '' })), path).not.toEqual([])
   }
   expect(backgroundPageProblems(app, treeOf({ ...files, 'build/package.json': files['build/package.json'].replace('everyHours', 'bad') }))).not.toEqual([])
+  for (const notifications of [undefined, [{ id: 'other', title: 'New episodes' }]]) {
+    const site = { ...app, main: 'index.html', fkn: { backgroundRun: app.fkn.backgroundRun, notifications } }
+    expect(backgroundPageProblems(app, treeOf({ ...files, 'build/package.json': JSON.stringify(site) })).join()).toContain('notifications')
+  }
 })
 
 describe('the npm entry check', () => {

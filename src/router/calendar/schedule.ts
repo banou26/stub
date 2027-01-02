@@ -1,5 +1,7 @@
 import type { FetchLike } from '../../worker/backoff'
 
+import { browserFetch } from '../../worker/browser-fetch'
+
 /** One public airing, with its time in milliseconds and no reference to anyone's list. */
 export type Scheduled = { mediaId: number, idMal?: number, episode: number, at: number }
 /**
@@ -203,3 +205,6 @@ export const scheduleReader = (fetch: FetchLike, clock: Clock = deviceClock) => 
     return { entries, incomplete: true, ...left === undefined ? {} : { retryAt: at.wall + left } }
   }
 }
+
+/** Phone alerts and the calendar share AniList's request budget and partially read windows. */
+export const readSchedule = scheduleReader(browserFetch)

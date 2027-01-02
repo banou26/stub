@@ -16,6 +16,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { dirname, join, posix, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { isDeepStrictEqual } from 'node:util'
 
 import { EMBED_PAGE } from './embed-page.ts'
 
@@ -104,7 +105,7 @@ export const readTree = (root) => ({
   list: (path) => existsSync(join(root, path)) ? readdirSync(join(root, path)) : [],
 })
 
-/** The extension reads the website root directly, outside the signed package. */
+/** The extension and FKN for Android read the website root directly, outside the signed package. */
 export const backgroundPageProblems = (pkg, tree) => {
   let site
   try { site = JSON.parse(tree.read('build/package.json')) } catch {}
@@ -113,6 +114,9 @@ export const backgroundPageProblems = (pkg, tree) => {
     || !site.keywords?.includes('fkn-type:app') || run.page !== pkg.fkn.backgroundRun.page
     || run.everyHours !== pkg.fkn.backgroundRun.everyHours) {
     return ['The website package.json is missing the scheduled episode check']
+  }
+  if (!isDeepStrictEqual(site.fkn.notifications, pkg.fkn.notifications)) {
+    return ['The website package.json must declare the same notifications as the app']
   }
   const page = `build${run.page}.html`
   const entry = tree.read(page)?.match(/<script\b[^>]*\bsrc="(\/assets\/[^"]+\.js)"/)?.[1]

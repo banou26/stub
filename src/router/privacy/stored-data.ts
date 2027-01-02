@@ -19,6 +19,7 @@ import { PLAYER_VOLUME_KEY } from '../../utils/player-volume'
 import { ACCOUNT_POSITIONS_KEY, KEPT_POSITIONS, READER_POSITIONS_KEY, WATCH_POSITIONS_KEY } from '../../utils/watch-positions'
 import { RECOMMENDED_KEY } from '../home/recommended'
 import { EPISODE_ALERTS_KEY, EPISODE_TIMES_KEY } from '../home/website-alerts'
+import { PHONE_AIRINGS_KEY } from '../calendar/phone-airings'
 
 export type StoredItem = {
   id: string
@@ -35,6 +36,14 @@ const SESSION = 'This tab, in its storage for stub'
 const ACCOUNT_COPY = "The account's copy is deleted with your FKN account, and this browser's copy of it when you sign out, or, on a stub site closed at that moment, the next time it opens"
 
 export const STORED: readonly StoredItem[] = [
+  {
+    id: 'phone-airings',
+    title: 'Public anime schedule for phone alerts',
+    what: 'AniList’s public release times, episode numbers and catalogue IDs. This copy contains no titles, watch list or viewing progress.',
+    where: LOCAL,
+    lasts: 'Stub reuses the schedule for one day and replaces it at the next check. Clearing this site’s data removes it.',
+    keys: { store: 'local', names: [PHONE_AIRINGS_KEY] },
+  },
   {
     id: 'episode-alerts',
     title: 'Website episode alerts',

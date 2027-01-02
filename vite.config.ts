@@ -135,7 +135,7 @@ export default defineConfig(() => ({
           type: 'asset', fileName: 'package.json',
           source: JSON.stringify({
             name, version, main: 'index.html', keywords: ['fkn', 'fkn-type:app'],
-            fkn: { backgroundRun: fkn.backgroundRun },
+            fkn: { backgroundRun: fkn.backgroundRun, notifications: fkn.notifications },
           }),
         })
       },

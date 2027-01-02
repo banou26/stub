@@ -13,6 +13,7 @@ import { DISPLAY_MODE_KEY } from '../../../src/router/search/display'
 import { WIDGET_CALENDAR_KEY } from '../../../src/widget-calendar/preferences'
 import { HOME_DISCOVERY_KEY } from '../../../src/router/home/discovery-setting'
 import { CALENDAR_FILTER_KEY } from '../../../src/router/calendar/filter'
+import { PHONE_AIRINGS_KEY } from '../../../src/router/calendar/phone-airings'
 import { ACCOUNT_PLUGINS_KEY, ACCOUNT_VALUES_KEY, ENABLED_PLUGINS_KEY, PLUGIN_VALUES_KEY, TAB_VALUES_KEY } from '../../../src/plugin-list'
 import { CARRIED_LANGUAGE_KEY, LANGUAGE_KEY } from '../../../src/i18n/languages'
 import { ACCOUNT_SETTINGS_KEY } from '../../../src/settings-store'
@@ -52,6 +53,13 @@ const byId = (id: string) => {
 }
 
 describe('what stub keeps per viewer', () => {
+  test('the phone schedule cache holds public broadcasts separately from the viewer’s list', () => {
+    const airings = byId('phone-airings')
+    expect(airings.keys).toEqual({ store: 'local', names: [PHONE_AIRINGS_KEY] })
+    expect(airings.what).toContain('public release times, episode numbers and catalogue IDs')
+    expect(airings.lasts).toContain('one day')
+  })
+
   test('the device remembers which website prompts to leave until a press', () => {
     const prompts = byId('website-prompts')
     expect(prompts.keys).toEqual({ store: 'local', names: [FIRST_PERMISSIONS_KEY] })

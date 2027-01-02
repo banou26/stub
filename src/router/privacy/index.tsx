@@ -40,7 +40,7 @@ const sentence = (text: string) => text.endsWith('.') ? text : `${text}.`
 const Privacy = () => (
   <LegalDoc>
     <h1>Privacy</h1>
-    <div className="updated">Last updated 28 December 2026</div>
+    <div className="updated">Last updated 2 January 2027</div>
 
     <p>
       stub is an independent, non-commercial personal project. In short: it has no accounts and no server
@@ -142,9 +142,15 @@ const Privacy = () => (
     <p>
       If you allow New episodes in FKN, Stub checks your watch list and release times on this device
       while the app is open. The show name and episode number can appear on your lock screen.
-      A click opens the title in Stub. FKN uses a code on this device to avoid repeating the
-      same alert within a day. Stub keeps no extra copy of your list for alerts.
+      Selecting an alert opens the title in Stub. In a browser or FKN Desktop, FKN uses a code on
+      this device to avoid repeating the same alert within a day.
       You can turn off New episodes in Stub’s Permissions in FKN.
+    </p>
+    <p>
+      In FKN for Android, each Stub website asks separately before scheduling alerts for the next four weeks.
+      When available, Stub matches AniList’s public schedule to your Watching list on this device.
+      Your phone keeps the show name, episode number, release time, link and alert code so it can
+      show the alert even when Stub and FKN are closed. The schedule stays on your phone.
     </p>
     <p>
       On a Stub website with the FKN extension, Notify me enables episode alerts for this site

@@ -11,12 +11,11 @@ import { mediaSeasonNow } from '../../sources/season'
 import { useCatalogueFilter } from '../../utils/adult-titles'
 import { useNow } from '../../utils/use-now'
 import { useSetting } from '../../utils/use-setting'
-import { browserFetch } from '../../worker/browser-fetch'
 import { CURRENT_SEASON_INPUT } from '../home/current-season'
 import { useListedStore } from '../home/listed-store'
 import { seasonValue } from '../search/params'
 import { daysFrom, releasesOf, shows, spanStart, stepsOf } from './model'
-import { scheduleReader } from './schedule'
+import { readSchedule } from './schedule'
 
 /**
  * A season's works with their next episode, in the same order as home's Current season. AniList names
@@ -85,8 +84,7 @@ export const useCalendar = ({ offset, filter }: { offset: number, filter: Filter
   return { now, days: daysFrom(spanStart(now, offset), shown), steps: stepsOf(now, offset, shown, settled), listed, settled, asks }
 }
 
-/** The page's one reader of AniList's public schedule, which every read of it goes through. */
-export const readSchedule = scheduleReader(browserFetch)
+export { readSchedule }
 const disabled = () => readDisabledSources().includes('anilist')
 
 /**
