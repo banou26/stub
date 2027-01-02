@@ -635,7 +635,8 @@ const episodesStyle = css`
       box-shadow: inset calc(0.3rem * var(--inline-sign, 1)) 0 0 #fff;
     }
 
-    &.unreleased:not(:has(.episode-details)) {
+    /* Keep the reveal button at full contrast even before the episode airs. */
+    &.unreleased > :not(.thumbnail), &.unreleased .thumbnail > img {
       opacity: 0.45;
     }
 

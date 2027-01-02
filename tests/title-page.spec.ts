@@ -341,8 +341,28 @@ test('an unreleased episode AniList schedules reads when it airs, the next count
   await page.goto(`${origin}/title/${AIRING}`)
   await expect(heading(page)).toHaveText('Spec Airing', { timeout: 30_000 })
   await expect(page.locator('[data-episodes] .episode .side')).toHaveText(dates, { timeout: 30_000 })
+  await expect(page.locator('[data-episodes] .episode .side').nth(3)).toHaveCSS('opacity', '0.45')
   await page.goto(`${origin}/media/${AIRING}`)
   await expect(modal(page).locator('.episode .side')).toHaveText(dates, { timeout: 30_000 })
+  await expect(modal(page).locator('.episode .number').nth(3)).toHaveCSS('opacity', '0.45')
+})
+
+test('unreleased episodes stay dim while the spoiler button stays visible and usable', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('stub.episodes.hide-spoilers', 'on'))
+  await page.goto(origin + '/title/' + AIRING)
+  const rows = page.locator('[data-episodes] .episode:not(.placeholder)')
+  const next = rows.nth(3)
+  const reveal = next.getByRole('button', { name: 'Show episode 4 details' })
+  await expect(reveal).toBeVisible({ timeout: 30_000 })
+  await expect(rows.nth(2).locator('.content')).toHaveCSS('opacity', '1')
+  await expect(next.locator('.content')).toHaveCSS('opacity', '0.45')
+  await expect(next.locator('.episode-link')).toHaveCount(0)
+  await expect(next).toHaveCSS('opacity', '1')
+  await expect(reveal).toHaveCSS('opacity', '1')
+  await reveal.click()
+  await expect(next.locator('.title')).toContainText('Misunderstandings')
+  await expect(next.locator('.content')).toHaveCSS('opacity', '0.45')
+  await expect(next.locator('.episode-link')).toHaveCount(0)
 })
 
 test('the page is a screen tall before anything has answered, so the footer waits below the fold, at 1440 and 390 px', async ({ page }) => {

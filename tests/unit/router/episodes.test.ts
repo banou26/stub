@@ -211,18 +211,16 @@ test('a media\'s rows read its status, its schedule and, for a row with no date,
   expect(unreleasedEpisodes({ episodes: sourced }, now)).toEqual([false, true])
 })
 
-// the rows the modal and the title page share cannot be imported here (see modal-media.test.ts), so
-// their wiring is read off the source
+// The browser suite checks how the shared rows dim unreleased episodes with a reveal control.
 const modal = readFileSync(fileURLToPath(new URL('../../../src/router/home/media-details.tsx', import.meta.url)), 'utf-8')
 
-test('the rows ask the schedule and dim an unreleased row', () => {
+test('the rows ask the schedule and mark an unreleased row', () => {
   expect(modal).toMatch(/nextAiringEpisode \{\s*episodeNumber\s*airingAt\s*\}/)
   expect(modal).toMatch(/airingSchedule \{\s*episodeNumber\s*airingAt\s*\}/)
   expect(modal, 'the rows read the shared rule').toContain('unreleasedEpisodes(media, new Date(now))')
   expect(modal, 'the next episode takes AniList\'s time while that decides it').toContain('airingAt ?? scheduled ?? releasedAtOf(episode)')
   expect(modal).toContain('airingAt={scheduledAt(episode, media.nextAiringEpisode) ?? (index === next ? scheduled ?? timedAt(episode) : undefined)}')
   expect(modal).toContain('<div className={unreleased ? \'episode unreleased\' : \'episode\'}>')
-  expect(modal).toMatch(/&\.unreleased \{\s*opacity: 0\.45;/)
 })
 
 test('an unreleased row draws no watch link and no source picker', () => {
