@@ -2250,13 +2250,35 @@ test('a film\'s modal keeps the catalogue sites in its links, and none of the se
 // an old bookmark or party link names the work by one source, and JustWatch searches only for a work asked as a cluster
 test('a film opened at its bare AniList address lists every place to watch it, and its address grows to name them, in the modal and on its page', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
+  const query = '?trace=1&filter=one%2Btwo&filter=three'
+  await page.addInitScript(() => { Object.assign(window, { initialHistoryLength: history.length }) })
   for (const { path, row } of FILM_VIEWS) {
     const bare = path.replace(FILM, 'anilist:900050')
-    await page.goto(`${origin}${bare}`)
+    await page.goto(`${origin}${bare}${query}`)
     const buttons = page.locator(row).locator('.source')
     await expect(buttons, bare).toHaveCount(FILM_SOURCES.length, { timeout: 30_000 })
     expect((await buttons.locator('.name').allTextContents()).sort(), bare).toEqual(FILM_SOURCES)
     await expect(page, bare).toHaveURL(new RegExp(`/${path.split('/')[1]}/ag:\\([^/]*jw:900050`))
+    const url = new URL(page.url())
+    expect(url.search, bare).toBe(query)
+    const lengths = await page.evaluate(() => {
+      const { initialHistoryLength } = window as typeof window & { initialHistoryLength: number }
+      return { before: initialHistoryLength, after: window.history.length }
+    })
+    expect(lengths.after, bare).toBe(lengths.before)
+    if (path.startsWith('/media/')) {
+      const uri = url.pathname.split('/')[2]!
+      const trace = modal(page).locator('a[data-trace-link]')
+      await expect(trace).toHaveAttribute('data-trace-link', uri)
+      const target = new URL((await trace.getAttribute('href'))!, origin)
+      expect(target.pathname).toBe('/debug/trace')
+      expect(target.searchParams.get('uri')).toBe(uri)
+      // The opening flag applies again when a later route no longer overrides it.
+      await page.evaluate(() => history.replaceState(history.state, '', location.pathname + '?trace=0'))
+      await expect(trace).toHaveCount(0)
+      await page.evaluate(() => history.replaceState(history.state, '', location.pathname))
+      await expect(trace).toHaveAttribute('data-trace-link', uri)
+    }
   }
 })
 

@@ -820,38 +820,17 @@ describe('the way into this page from the app', () => {
     expect([...new URL(href, 'http://d/').searchParams]).toEqual([['uri', 'ag:(mal:39535)']])
   })
 
-  // The modal itself cannot be imported here at all: it reaches @floating-ui/react, which resolves
-  // `react` through vite's preact alias, so the import dies on a missing package. Same measurement
-  // and same workaround as `modal-media.test.ts`: the component's shape is read off its source, with
-  // a control that must fail.
-  test('is rendered by the media modal for the uri on screen', () => {
-    const source = readFileSync(
-      fileURLToPath(new URL('../../../src/router/home/media-modal.tsx', import.meta.url)),
-      'utf-8',
-    )
-    expect(source, 'the modal imports it').toContain("import TraceLink from '../debug/link'")
-    expect(source, 'and renders it for the media it drew').toContain('<TraceLink uri={media?.uri}/>')
-    expect(source, 'the control: this probe can miss').not.toContain('<TraceLinkThatIsNotThere')
-  })
-
-  // Mutation: drop `${location.search}` from the modal's or the title page's `navigate` (the modal's
-  // shape until 2026-09-13). A media view rewrites its own url without the query as the address grows,
-  // so on a real build `location.search` was empty seconds after load and no flag could be read off
-  // the route again. Read off the source for the same reason as the case above.
-  test('survives the media view rewriting its own url', () => {
-    for (const [file, end] of [['home/media-modal.tsx', 'if (!open) return'], ['title/index.tsx', 'const bannerUrl']] as const) {
-      const source = readFileSync(fileURLToPath(new URL(`../../../src/router/${file}`, import.meta.url)), 'utf-8')
-      const grow = source.slice(source.indexOf('const moved = movedAddress('), source.indexOf(end))
-      expect(grow, `${file}: the address grow keeps the query string`).toContain('${location.search}')
-      expect(grow, `${file}: the control: it is this navigate and not another`).toContain('replace: true')
-    }
-
-    // and the link does not depend on that fix alone: the flag is the session's
-    const link = readFileSync(
-      fileURLToPath(new URL('../../../src/router/debug/link.tsx', import.meta.url)),
-      'utf-8',
-    )
-    expect(link).toContain('sessionSearch(useSearch())')
+  test('the trace link responds to query changes without remounting the view', async () => {
+    const uri = 'ag:(anilist:101280,mal:39535)'
+    const path = '/media/' + uri
+    const { hook, searchHook, navigate } = memoryLocation({ path })
+    const host = mount(<Router hook={hook} searchHook={searchHook}><TraceLink uri={uri}/></Router>)
+    hosts.push(host)
+    expect(host.querySelector('[data-trace-link]')).toBeNull()
+    await act(async () => { navigate(path + '?trace=1', { replace: true }) })
+    expect(host.querySelector('[data-trace-link]')?.getAttribute('data-trace-link')).toBe(uri)
+    await act(async () => { navigate(path + '?trace=0', { replace: true }) })
+    expect(host.querySelector('[data-trace-link]')).toBeNull()
   })
 })
 
