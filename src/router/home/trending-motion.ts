@@ -3,9 +3,14 @@ type Point = { left: number, right: number, width: number, lean: number }
 export const GLIDE_MS = 720
 export const glide = 'cubic-bezier(.3, .1, .1, 1)'
 
+// With only two titles, a wing on either side would show the same neighbour twice.
+export const panelSides = (width: number, count: number) =>
+  count < 3 ? 0 : width > 650 && count >= 5 ? 2 : 1
+
 /** Every pair of neighbours shares an edge. All positions beyond the last visible
  * one collapse onto the same outside edge, including during rapid reversals. */
 export const panel = (width: number, sides: number, position: number, peek = 0): Point => {
+  if (!sides) return { left: position > 0 ? width : 0, right: position < 0 ? 0 : width, lean: 0, width }
   const lean = width * (sides === 1 ? .0375 : .0275)
   const gap = Math.max(2, Math.min(7, width * .0029))
   const wing = width * (sides === 1 ? .168 : .23)

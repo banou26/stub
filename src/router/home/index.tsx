@@ -13,10 +13,12 @@ import { useHomeRankings } from './rankings'
 import ContinueReading from './continue-reading-row'
 import { readHomeDiscovery, watchHomeDiscovery } from './discovery-setting'
 import { useCatalogueFilter } from '../../utils/adult-titles'
+import { readDisabledSources, watchDisabledSources } from '../../sources/disabled-sources'
+import { joinFacts } from '../../i18n'
 import { useSetting } from '../../utils/use-setting'
 import { forgetKept } from './recommended'
-import { useRoute } from 'wouter'
-import { getRouterRoutePath, Route } from '../path'
+import { Link, useRoute } from 'wouter'
+import { getRoutePath, getRouterRoutePath, Route } from '../path'
 import MediaModal from './media-modal'
 import CategoryTabs, { type HomeTab } from '../../components/category-tabs'
 import { orderKeys, settledOrder } from '../../utils/settled-order'
@@ -28,6 +30,7 @@ import { listsBooks, offersCalendar, site, type Site } from '../../site'
 const GET_RELEASING_MEDIA_PAGE = gql(`
   subscription GetReleasingMediaPage($input: MediaPageInput!, $shortDescriptionInput: MediaShortDescriptionInput!) {
     mediaPage(input: $input) {
+      settled
       nodes {
         ...MediaFragment
         score
@@ -93,6 +96,27 @@ const style = css`
     z-index: ${layer.categoryBar};
     padding: 1.5rem 3rem 0.5rem;
   }
+  .reading-status {
+    margin: 3rem 10rem;
+    font-size: 1.6rem;
+    color: var(--stub-muted, #bbb);
+    @media (max-width: 768px) { margin-inline: 1.5rem; }
+    a, button {
+      display: inline-flex;
+      align-items: center;
+      min-height: 4.4rem;
+      padding: .8rem 1.6rem;
+      font: inherit;
+      color: var(--stub-text, #fff);
+      background: var(--stub-control, #232326);
+      border: 1px solid var(--stub-edge, #ffffff40);
+      border-radius: .8rem;
+      cursor: pointer;
+      text-decoration: none;
+      &:hover { background: var(--stub-hover, #333); }
+      &:focus-visible { outline: 2px solid currentColor; outline-offset: .3rem; }
+    }
+  }
 `
 
 // The heading links into the search page with this season prefilled, so the row and the page it opens
@@ -126,8 +150,8 @@ const SHOWN: Record<Row, (tab: HomeTab) => boolean> = {
 const FINAL: Row[] = ['movies', 'shows']
 
 /** One row's listing, asked only on a site that shows the row. */
-const useRow = (input: MediaPageInput, row: Row, section?: ReadingCategory) => {
-  const [{ data }, reload] = useSubscription({
+const useRow = (input: MediaPageInput, row: Row, section?: ReadingCategory, pause = false) => {
+  const [{ data, error }, reload] = useSubscription({
     query: GET_RELEASING_MEDIA_PAGE,
     variables: {
       input,
@@ -135,7 +159,7 @@ const useRow = (input: MediaPageInput, row: Row, section?: ReadingCategory) => {
         count: 1
       }
     },
-    pause: !rows.includes(row)
+    pause: pause || !rows.includes(row)
   })
 
   // The season row's placement is held still once a card is on screen with a popularity: the resolver
@@ -157,7 +181,8 @@ const useRow = (input: MediaPageInput, row: Row, section?: ReadingCategory) => {
   } else if (data !== shownData.current) {
     shownData.current = data
   }
-  const resolved = shownKey.current === key ? data?.mediaPage?.nodes : undefined
+  const page = !pause && shownKey.current === key ? data?.mediaPage : undefined
+  const resolved = page?.nodes
   const all = useMemo(() => {
     if (section) return resolved?.filter(book => inReadingCategory(section, book)) ?? []
     if (!resolved?.length || row !== 'season') return resolved || []
@@ -167,28 +192,37 @@ const useRow = (input: MediaPageInput, row: Row, section?: ReadingCategory) => {
   }, [resolved, row, section])
   const visible = useCatalogueFilter()
   const nodes = useMemo(() => all.filter(visible), [all, visible])
-  return { nodes, all, retry: () => reload({ requestPolicy: 'network-only' }) }
+  return { nodes, all, settled: Boolean(error || page?.settled), retry: () => reload({ requestPolicy: 'network-only' }) }
 }
 
-const useShelf = (section: ReadingCategory, bookShelf: BookShelf) =>
-  useRow({ formats: [...section.formats], bookShelf }, 'books', section)
+const useShelf = (section: ReadingCategory, bookShelf: BookShelf, off: boolean) =>
+  useRow({ formats: [...section.formats], bookShelf }, 'books', section, off)
 
 /** A reading homepage has its own catalogue requests. No season or video row is mounted behind it. */
 export const ReadingHome = ({ section }: { section: ReadingCategory }) => {
   const intl = useIntl()
-  const trending = useShelf(section, BookShelf.Trending)
-  const recent = useShelf(section, BookShelf.Recent)
-  const popular = useShelf(section, BookShelf.Popular)
-  const listings = [trending, recent, popular].map(row => ({ nodes: row.all, final: true }))
+  const off = useSetting(readDisabledSources, watchDisabledSources).includes('anilist')
+  const trending = useShelf(section, BookShelf.Trending, off)
+  const recent = useShelf(section, BookShelf.Recent, off)
+  const popular = useShelf(section, BookShelf.Popular, off)
+  const shelves = [trending, recent, popular]
+  const listings = shelves.map(row => ({ nodes: row.all, final: true }))
+  const empty = shelves.every(row => !row.nodes.length)
+  const loading = !off && !shelves.every(row => row.settled)
   return (
     <div css={style}>
       <HomeTheater listings={listings} tab="BOOKS" readingHome/>
       <ContinueReading section={section}/>
-      <RankedSection name="trending" feature="trending" title={intl.formatMessage({ id: 'Trending', defaultMessage: 'Trending' })} mediaNodes={trending.nodes} optional/>
-      <MediaSection name="recent" title={intl.formatMessage({ id: 'Recently released', defaultMessage: 'Recently released' })} mediaNodes={recent.nodes} optional/>
-      <MediaSection name="books" title={intl.formatMessage({ id: 'Popular reads', defaultMessage: 'Popular reads' })}
-        titleTo={searchPath({ category: section.value })} mediaNodes={popular.nodes} optional
-        empty={!trending.nodes.length && !recent.nodes.length ? intl.formatMessage({ id: 'No results found.', defaultMessage: 'No results found.' }) : undefined}/>
+      {empty && <div className="reading-status" role="status" aria-busy={loading}>
+        {off ? <Link to={getRoutePath(Route.SETTINGS) + '?source=anilist'}>{joinFacts(['AniList', intl.formatMessage({ id: 'Sources', defaultMessage: 'Sources' })])}</Link>
+          : loading ? intl.formatMessage({ id: 'Loading...', defaultMessage: 'Loading...' })
+          : <button type="button" onClick={() => shelves.forEach(row => row.retry())}>{intl.formatMessage({ id: 'Retry', defaultMessage: 'Retry' })}</button>}
+      </div>}
+      {!!trending.nodes.length && <RankedSection name="trending" trending={section.value}
+        title={intl.formatMessage({ id: 'Trending', defaultMessage: 'Trending' })} mediaNodes={trending.nodes}/>}
+      {!!recent.nodes.length && <MediaSection name="recent" title={intl.formatMessage({ id: 'Recently released', defaultMessage: 'Recently released' })} mediaNodes={recent.nodes}/>}
+      {!!popular.nodes.length && <MediaSection name="books" title={intl.formatMessage({ id: 'Popular reads', defaultMessage: 'Popular reads' })}
+        titleTo={searchPath({ category: section.value })} mediaNodes={popular.nodes}/>}
     </div>
   )
 }
@@ -246,9 +280,9 @@ const Index = () => {
         : undefined}/>}
       {shown.includes('season') && <MediaSection name='season' title={intl.formatMessage({ id: 'Current season', defaultMessage: 'Current season' })} titleTo={CURRENT_SEASON_SEARCH} mediaNodes={listings.season.nodes}/>}
       {listsBooks() && (!category || books) && <ContinueReading/>}
-      {shown.includes('movies') && <RankedSection name="movies" feature={site === 'movie' ? 'ranked' : undefined}
+      {shown.includes('movies') && <RankedSection name="movies" trending={site === 'movie' || category === MediaCategory.Movie ? MediaCategory.Movie : undefined}
         title={intl.formatMessage({ id: 'Popular movies', defaultMessage: 'Popular movies' })} mediaNodes={listings.movies.nodes} retry={listings.movies.retry}/>}
-      {shown.includes('shows') && <RankedSection name="shows" feature={site === 'series' ? 'ranked' : undefined}
+      {shown.includes('shows') && <RankedSection name="shows" trending={site === 'series' || category === MediaCategory.Series ? MediaCategory.Series : undefined}
         title={intl.formatMessage({ id: 'Popular shows', defaultMessage: 'Popular shows' })} mediaNodes={listings.shows.nodes} retry={listings.shows.retry}/>}
       {/* AniList alone lists books, so a books answer that failed or came back empty is no row at all, and a line alone on the Reads tab */}
       {shown.includes('books') && <MediaSection name='books' title={intl.formatMessage({ id: 'Popular reads', defaultMessage: 'Popular reads' })} mediaNodes={listings.books.nodes} optional empty={books ? intl.formatMessage({ id: 'No results found.', defaultMessage: 'No results found.' }) : undefined}/>}

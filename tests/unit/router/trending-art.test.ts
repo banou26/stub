@@ -53,6 +53,16 @@ test('three remaining titles have a wider centre and may need a different backdr
   expect([...result.values()]).toEqual(['a/1280x720', 'b/1280x720', 'c/1280x720'])
 })
 
+test('one or two picks need enough pixels for the entire band, even after others drop out', async () => {
+  const options = [
+    { id: 'one', urls: ['one/1200x550', 'one/1920x720'] },
+    { id: 'two', urls: ['two/1200x550'] },
+    { id: 'three', urls: ['three/300x500'] },
+  ]
+  const result = await featuredArt(options, band, signal)
+  expect([...result.entries()]).toEqual([['one', 'one/1920x720']])
+})
+
 test('a sparse ranking bounds speculative downloads and still uses known pictures', async () => {
   const known = 'known/1920x1080'
   await probeImage(known)

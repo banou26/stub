@@ -7,7 +7,7 @@ import { useIntl } from 'react-intl'
 import { useSubscription } from 'urql'
 
 import { AnimeShelf, GetReleasingMediaPageDocument, MediaCategory } from '../../generated/graphql'
-import { site, siteAsks } from '../../site'
+import { siteAsks } from '../../site'
 import { readDisabledSources, watchDisabledSources } from '../../sources/disabled-sources'
 import { useCatalogueFilter } from '../../utils/adult-titles'
 import { handleUrisOf } from '../../utils/uri'
@@ -95,7 +95,7 @@ export const useHomeRankings = ({ category, shown }: { category: HomeTab, shown:
   const [now = [], top = [], matching = []] = cards
   const shelves = (
     <>
-      <RankedSection name="trending-anime" landscape optional mediaNodes={now} feature={site === 'anime' ? 'trending' : undefined}
+      <RankedSection name="trending-anime" optional mediaNodes={now} trending={MediaCategory.Anime}
         title={intl.formatMessage({ id: 'Trending anime', defaultMessage: 'Trending anime' })}/>
       <MediaSection name="popular-anime" optional mediaNodes={top}
         title={intl.formatMessage({ id: 'Most popular anime of all time', defaultMessage: 'Most popular anime of all time' })}/>

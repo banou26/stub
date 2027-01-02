@@ -155,14 +155,12 @@ export const HomeMediaCard = ({ media, style, card, detail, episodeUri, progress
 }
 
 export const MediaSection = (
-  { name, title, titleTo, mediaNodes, optional = false, empty, retry, landscape = name === 'movies', controls, continuation }: {
+  { name, title, titleTo, mediaNodes, optional = false, empty, retry, landscape = name === 'movies', controls }: {
     name: string
     title: string
     titleTo?: string
     landscape?: boolean
     controls?: ComponentChildren
-    /** More cards under the same shelf heading. */
-    continuation?: boolean
     mediaNodes: GetReleasingMediaPageSubscription['mediaPage']['nodes']
     /** Draws nothing once it has waited with no card, rather than its title over an empty row, until a card lands. */
     optional?: boolean
@@ -184,7 +182,7 @@ export const MediaSection = (
 
   if (optional && waited && !mediaNodes.length) return empty ? <div css={style} className='home-row'><p className='empty'>{empty}</p></div> : null
 
-  const heading = !continuation && <RowTitle title={title} to={titleTo}/>
+  const heading = <RowTitle title={title} to={titleTo}/>
   return (
     <div css={style} className="home-row" data-shelf={name} data-landscape={landscape || undefined}>
       {controls ? <div className="shelf-heading">{heading}{controls}</div> : heading}

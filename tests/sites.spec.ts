@@ -1162,12 +1162,14 @@ test('the header links the four sites in order, marks the current one, and a lin
 })
 
 test('reading homes have separate shelves, scoped search, and a phone menu that keeps the active section', async ({ page }) => {
+  await carouselArt(page)
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto(at('anime.localhost', '/settings'))
   await siteLinks(page).getByText('Webtoons', { exact: true }).click()
   await expect(page).toHaveURL(at('stub.localhost', '/webtoons'))
   const home = async (trending: string, recent: string, popular: string) => {
-    await expect.poll(() => titles(page, 'Trending')).toEqual([trending])
+    await expect(page.locator('[data-trending] .feature-name')).toHaveAttribute('aria-label', trending)
+    await expect(page.locator('[data-trending] .arrow, [data-trending] .steps')).toHaveCount(0)
     await expect.poll(() => titles(page, 'Recently released')).toEqual([recent])
     await expect.poll(() => titles(page, 'Popular reads')).toEqual([popular])
     await expect(page.locator('.theater .information > .title')).toBeVisible()
@@ -1203,14 +1205,18 @@ test('reading homes have separate shelves, scoped search, and a phone menu that 
   await expect(active).toHaveText('Webtoons')
 })
 
-const openReadingRanking = async (page: Page, path: string, ids: number[]) => {
-  await page.goto(at('stub.localhost', '/blank'))
-  await page.evaluate(async bookRanking => {
+const setReadingRanking = async (page: Page, ids: number[], books?: 'waiting' | 'empty' | 'error') => {
+  await page.evaluate(async ({ bookRanking, books }) => {
     const directory = await (await navigator.storage.getDirectory()).getDirectoryHandle('spec', { create: true })
     const file = await (await directory.getFileHandle('anilist.json', { create: true })).createWritable()
-    await file.write(JSON.stringify({ season: [], bookRanking }))
+    await file.write(JSON.stringify({ season: [], bookRanking, books }))
     await file.close()
-  }, ids)
+  }, { bookRanking: ids, books })
+}
+
+const openReadingRanking = async (page: Page, path: string, ids: number[]) => {
+  await page.goto(at('stub.localhost', '/blank'))
+  await setReadingRanking(page, ids)
   await page.goto(at('stub.localhost', path), { waitUntil: 'domcontentloaded' })
 }
 
@@ -1246,14 +1252,64 @@ for (const [path, first, second] of [
   })
 }
 
-test('a reading home removes empty shelves and the empty banner when the catalogue is disabled', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('stub.sources.disabled', '["anilist"]'))
+test('a disabled Webtoons catalogue links to its source setting instead of reporting no matches', async ({ page }) => {
+  await carouselArt(page)
+  await page.goto(at('stub.localhost', '/blank'))
+  await page.evaluate(() => localStorage.setItem('stub.sources.disabled', '["anilist"]'))
   await page.goto(at('stub.localhost', '/webtoons'))
-  const empty = page.getByText('No results found.', { exact: true })
-  await expect(empty).toBeVisible()
+  const settings = page.locator('a[href="/settings?source=anilist"]')
+  await expect(settings).toBeVisible()
+  await expect(settings).toContainText('AniList')
+  await expect(page.getByText('No results found.', { exact: true })).toHaveCount(0)
   await expect(page.locator('.home-row h2, .theater, .category-bar')).toHaveCount(0)
-  expect((await empty.boundingBox())!.y).toBeGreaterThanOrEqual((await page.locator('header').boundingBox())!.height)
-  expect((await empty.boundingBox())!.y).toBeLessThan(150)
+  await settings.click()
+  await expect(page).toHaveURL(at('stub.localhost', '/settings?source=anilist'))
+  const source = page.getByRole('switch', { name: 'AniList source', exact: true })
+  await expect(source).not.toBeChecked()
+  await source.check()
+  await page.goBack()
+  await expect(page.locator('[data-trending] .feature-name')).toHaveAttribute('aria-label', 'Solo Leveling')
+})
+
+test('Webtoons keeps loading past five seconds and replaces the placeholder when the ranking arrives', async ({ page }) => {
+  await carouselArt(page)
+  await page.goto(at('stub.localhost', '/blank'))
+  const ids = [105398, 119257, 900161]
+  await setReadingRanking(page, ids, 'waiting')
+  await page.goto(at('stub.localhost', '/webtoons'))
+  await expect(page.locator('header nav [aria-current="page"]')).toHaveText('Webtoons')
+  await page.waitForTimeout(5500)
+  await expect(page.getByText('No results found.', { exact: true })).toHaveCount(0)
+  await expect(page.locator('.reading-status[aria-busy="true"]')).toBeVisible()
+  await setReadingRanking(page, ids)
+  await expect(page.locator('[data-trending] .feature-name')).toHaveAttribute('aria-label', 'Solo Leveling')
+  await expect.poll(() => titles(page, 'Recently released')).toEqual(['New Webtoon'])
+  await expect.poll(() => titles(page, 'Popular reads')).toEqual(['Omniscient Reader'])
+})
+
+for (const answer of ['empty', 'error'] as const) {
+  test(`Webtoons can recover from an ${answer} reply without reloading`, async ({ page }) => {
+    await carouselArt(page)
+    await page.goto(at('stub.localhost', '/blank'))
+    const ids = [105398, 119257, 900161]
+    await setReadingRanking(page, ids, answer)
+    await page.goto(at('stub.localhost', '/webtoons'))
+    const retry = page.getByRole('button', { name: 'Retry', exact: true })
+    await expect(retry).toBeVisible({ timeout: 12_000 })
+    await setReadingRanking(page, ids)
+    await retry.click()
+    await expect(page.locator('[data-trending] .feature-name')).toHaveAttribute('aria-label', 'Solo Leveling')
+    await expect(retry).toHaveCount(0)
+  })
+}
+
+test('a Webtoons heading opens the full ranking, including titles without wide artwork', async ({ page }) => {
+  await carouselArt(page)
+  await page.route(/s4\.anilist\.co\/.*\/banner\/105398-/, route => route.abort())
+  await openReadingRanking(page, '/webtoons', [105398, 136807, 119257, 900161])
+  await page.locator('[data-trending] h2 a').click({ timeout: 12_000 })
+  await expect(page).toHaveURL(at('stub.localhost', '/search?category=WEBTOONS&sort=TRENDING'))
+  await expect.poll(() => results(page)).toEqual(['Solo Leveling', 'Omniscient Reader', 'Spec Two Readers'])
 })
 
 test('stub.localhost marks All as the current site', async ({ page }) => {
@@ -2226,21 +2282,22 @@ const showRankings = async (page: Page, host: string, many: boolean) => {
 }
 
 test('anime rankings keep the season, link their cards and switch genres without repeating a title', async ({ page }) => {
+  await carouselArt(page)
   await showRankings(page, 'anime.localhost', false)
   const trending = page.locator('[data-shelf=trending-anime]')
   const popular = page.locator('[data-shelf=popular-anime]')
   const genres = page.locator('[data-shelf=anime-genre]')
-  await expect(trending.locator('.title-text')).toHaveText(['Blue Planet'])
+  await expect(trending.locator('.feature-name')).toHaveAttribute('aria-label', 'Blue Planet')
   await expect(popular.locator('.title-text')).toHaveText(['Orange Skies'])
   await expect(genres.locator('.title-text')).toHaveText(['Crimson Signal'])
   await expect(popular.locator('.studio')).toHaveText('Nori')
-  const size = await trending.locator('.category-item').boundingBox()
+  const size = await trending.locator('.band').boundingBox()
   expect(size!.width).toBeGreaterThan(size!.height)
   const select = genres.getByRole('combobox', { name: 'Genres' })
   await select.selectOption('Comedy')
   await expect(genres.locator('.title-text')).toHaveText(['Rainy Sunday'])
   await expect(genres.locator('h2 a')).toHaveAttribute('href', '/search?category=ANIME&genre=Comedy')
-  await expect(trending.locator('.title-text')).toHaveText(['Blue Planet'])
+  await expect(trending.locator('.feature-name')).toHaveAttribute('aria-label', 'Blue Planet')
   await page.setViewportSize({ width: 320, height: 780 })
   await expect(select).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0)
@@ -2259,6 +2316,7 @@ test('the diagonal carousel skips a portrait and a tiny banner even when returni
   const shelf = page.locator('section[data-trending]')
   const last = 'https://s4.anilist.co/banner-900160.jpg'
   const held = Promise.withResolvers<void>()
+  const heading = page.locator('[data-shelf=trending] h2 a')
   await page.route(last, async route => {
     await held.promise
     await route.fulfill(artwork(1920, 1080))
@@ -2269,11 +2327,14 @@ test('the diagonal carousel skips a portrait and a tiny banner even when returni
       openReadingRanking(page, '/manga', [136807, 900180, 105778, 900170, 900160]),
     ])
     await expect(shelf, 'only two backdrops are ready').toHaveCount(0)
+    await heading.focus()
   } finally { held.resolve() }
   const title = shelf.locator('.feature-name')
   await expect(title).toHaveAttribute('aria-label', 'Chainsaw Man')
+  await expect(heading).toBeFocused({ timeout: 2000 })
   await expect(shelf.locator('.steps button')).toHaveCount(3)
-  await expect(page.locator('[data-continuation] .title-text')).toHaveText(['Look Back', 'Spec Plugin Book'])
+  await expect(page.locator('[data-continuation], [data-shelf=trending-cards]')).toHaveCount(0)
+  await expect(shelf.locator('h2 a')).toHaveAttribute('href', '/search?category=MANGA&sort=TRENDING')
   for (const name of ['Spec Shelf', 'Spec Long Reader', 'Chainsaw Man']) {
     await shelf.locator('.arrow.next').click()
     await expect(title).toHaveAttribute('aria-label', name)
@@ -2313,7 +2374,7 @@ test('the diagonal carousel restores the verified banner if a larger Anime still
   await expect(shelf.locator('.feature-name')).toHaveAttribute('aria-label', 'Blue Planet')
 })
 
-test('the diagonal carousel falls back to ordinary cards with only two usable backdrops', async ({ page }) => {
+test('the diagonal carousel shows only the two usable backdrops when a Webtoon has no landscape art', async ({ page }) => {
   await carouselArt(page)
   await page.route(/s4\.anilist\.co\/.*\/banner\/105398-/, route => route.abort())
   await Promise.all([
@@ -2321,8 +2382,12 @@ test('the diagonal carousel falls back to ordinary cards with only two usable ba
     openReadingRanking(page, '/webtoons', [105398, 119257, 900161]),
   ])
   const row = page.locator('[data-shelf=trending]')
-  await expect(row.locator('.title-text')).toHaveText(['Solo Leveling', 'Omniscient Reader', 'Spec Two Readers'])
-  await expect(page.locator('section[data-trending]')).toHaveCount(0)
+  await expect(row.locator('.feature-name')).toHaveAttribute('aria-label', 'Omniscient Reader')
+  await expect(row.locator('.category-item, .angle')).toHaveCount(0)
+  await row.locator('.arrow.next').click()
+  await expect(row.locator('.feature-name')).toHaveAttribute('aria-label', 'Spec Two Readers')
+  await row.locator('.arrow.next').click()
+  await expect(row.locator('.feature-name')).toHaveAttribute('aria-label', 'Omniscient Reader')
 })
 
 test('the diagonal carousel keeps large text inside the artwork at desktop width', async ({ page }) => {
@@ -2342,6 +2407,35 @@ test('the diagonal carousel keeps large text inside the artwork at desktop width
     return title.getBoundingClientRect().top - element.querySelector('.band')!.getBoundingClientRect().top
   })
   expect(room).toBeGreaterThanOrEqual(0)
+})
+
+test('a second usable picture arriving late stays outside the selected panel', async ({ page }) => {
+  await carouselArt(page)
+  await page.route(/s4\.anilist\.co\/banner-99982[678]\.jpg/, route => route.abort())
+  const held = Promise.withResolvers<void>()
+  const alternate = 'https://s4.anilist.co/cover-999825.jpg'
+  await page.route(alternate, async route => {
+    await held.promise
+    await route.fulfill(artwork(1920, 1080))
+  })
+  await showRankings(page, 'anime.localhost', true)
+  const shelf = page.locator('[data-trending]')
+  const arrows = shelf.locator('.arrow')
+  try {
+    await expect(arrows).toHaveCount(2)
+    await Promise.all([
+      page.waitForRequest(alternate),
+      shelf.locator('[data-plane="1"] .art').dispatchEvent('error'),
+    ])
+    await expect(arrows).toHaveCount(0)
+  } finally { held.resolve() }
+  await expect(arrows).toHaveCount(2)
+  await expect(shelf.locator('.feature-name')).toHaveAttribute('aria-label', 'Blue Planet')
+  const next = shelf.locator('[data-plane="1"]')
+  await expect(next.locator('img.art')).toHaveAttribute('src', alternate)
+  await expect(next).not.toHaveCSS('clip-path', 'none', { timeout: 2000 })
+  await shelf.locator('.arrow.next').click()
+  await expect(shelf.locator('.feature-name')).toHaveAttribute('aria-label', 'Lighthouse')
 })
 
 test('the diagonal carousel keeps a readable title when the logo is padded to a square', async ({ page }) => {
@@ -2493,17 +2587,21 @@ for (const [site, first, second] of [
   })
 }
 
-test('the combined site keeps its ordinary shelves without a diagonal carousel on All or its tabs', async ({ page }) => {
+test('All shows the diagonal carousel and links to the complete Trending anime ranking', async ({ page }) => {
   await carouselArt(page)
   await showRankings(page, 'stub.localhost', true)
   const shelf = page.locator('section[data-trending]')
-  const trend = page.locator('[data-shelf=trending-anime] .title-text').filter({ hasText: 'Blue Planet' })
-  await expect(trend).toBeVisible()
-  await expect(shelf).toHaveCount(0)
-  for (const [category, name] of [['Movies', 'Popular movies'], ['Series', 'Popular shows'], ['Anime', 'Trending anime']] as const) {
+  await expect(shelf.locator('.feature-name')).toHaveAttribute('aria-label', 'Blue Planet', { timeout: 12_000 })
+  await expect(page.locator('[data-shelf=trending-anime] .category-item, [data-shelf=trending-anime-cards]')).toHaveCount(0)
+  await shelf.locator('h2 a').click()
+  await expect(page).toHaveURL(at('stub.localhost', '/search?category=ANIME&sort=TRENDING'))
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Trending')
+  await expect.poll(() => results(page)).toEqual(['Summer Stories', 'Blue Planet', 'Lighthouse', 'Silent River', 'Open Road', 'Night Train'])
+  await page.goBack()
+  await expect(page).toHaveURL(at('stub.localhost'))
+  for (const category of ['Movies', 'Series', 'Anime']) {
     await tab(page, category).click()
-    await expect(row(page, name)).toBeVisible()
-    await expect(shelf).toHaveCount(0)
+    await expect(shelf.locator('h2 a')).toHaveAttribute('href', `/search?category=${category === 'Movies' ? 'MOVIE' : category.toUpperCase()}&sort=TRENDING`)
   }
 })
 

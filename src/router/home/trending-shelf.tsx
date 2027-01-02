@@ -8,7 +8,6 @@ import { Link } from 'wouter'
 
 import { GetMediaDetailsDocument, MediaDescriptionContentType } from '../../generated/graphql'
 import { isRightToLeft, joinFacts } from '../../i18n'
-import { site } from '../../site'
 import { useCatalogueFilter } from '../../utils/adult-titles'
 import { loadedSize } from '../../utils/use-cover-url'
 import { type ConnectionReading, isSameShow, slowConnection, standsInFor } from '../../utils/theater'
@@ -21,11 +20,9 @@ import { rowLeft, showRow } from '../scroll-reset'
 import { genreLabel } from '../search/params'
 import { currentMedia } from './modal-media'
 import { categories } from './preview-facts'
-import RowTitle from './row-title'
 import { artUrls, fillsFrame, fittingArt, type FeaturedCard, type FrameSize } from './trending-art'
 import TrendingListAction from './trending-list-action'
 import { GLIDE_MS, glide, positionPanels } from './trending-motion'
-import { trendingStyle } from './trending-style'
 
 type Cards = GetReleasingMediaPageSubscription['mediaPage']['nodes']
 type Card = Cards[number]
@@ -35,14 +32,14 @@ const useName = (media: Card) => useDisplayTitle(media.titles)?.title ?? media.t
 
 // AniList often has only a 1900 by 400 strip. Reuse the title preview's
 // subscription for the visible selection once the user stops moving it.
-const useArtwork = (media: FeaturedCard, band: { current: HTMLElement | null }, frame: FrameSize, failed: ReadonlySet<string>) => {
+const useArtwork = (media: FeaturedCard, band: { current: HTMLElement | null }, frame: FrameSize, failed: ReadonlySet<string>, anime: boolean) => {
   const [request, ask] = useState<{ id: string, uri: string }>()
   const [upgrade, setUpgrade] = useState<string>()
   const visible = useCatalogueFilter()
   useEffect(() => {
     ask(undefined)
     const connection = (navigator as { connection?: ConnectionReading }).connection
-    if (site !== 'anime' || !band.current || slowConnection(connection)) return
+    if (!anime || !band.current || slowConnection(connection)) return
     const still = loadedSize(media.artwork)
     if (media.titleLogo && still && still.width >= 720 && still.width / still.height < 3) return
     let timer: ReturnType<typeof setTimeout>
@@ -53,7 +50,7 @@ const useArtwork = (media: FeaturedCard, band: { current: HTMLElement | null }, 
     })
     observer.observe(band.current)
     return () => { clearTimeout(timer); observer.disconnect() }
-  }, [media._id])
+  }, [media._id, anime])
   const uri = request?.id === media._id ? request.uri : undefined
   const [result] = useSubscription({
     query: GetMediaDetailsDocument,
@@ -123,8 +120,9 @@ type Gesture = { x: number, y: number, time: number, id: number, dragging: boole
 
 /** The selection follows the work as sources merge. Positions are unwrapped
  * so crossing the last title moves by one panel in the requested direction. */
-export default function TrendingShelf({ name, title, cards, frame, failed, reject }: {
-  name: string, title: string, cards: FeaturedCard[], frame: FrameSize, failed: ReadonlySet<string>, reject: (url: string) => void
+export default function TrendingShelf({ name, anime, cards, frame, width, sides, failed, reject }: {
+  name: string, anime: boolean, cards: FeaturedCard[], frame: FrameSize, width: number, sides: number,
+  failed: ReadonlySet<string>, reject: (url: string) => void
 }) {
   const intl = useIntl()
   const direction = isRightToLeft(intl.locale) ? -1 : 1
@@ -136,7 +134,6 @@ export default function TrendingShelf({ name, title, cards, frame, failed, rejec
   const dragged = useRef(false)
   const hover = useRef(0)
   const last = useRef(0)
-  const [width, setWidth] = useState(0)
   const [selection, setSelection] = useState<Selection>(() => ({
     media: cards[rowLeft(name + ' selected') ?? 0] ?? cards[0]!, position: 0, leaving: [],
   }))
@@ -144,25 +141,16 @@ export default function TrendingShelf({ name, title, cards, frame, failed, rejec
   const count = cards.length
   const media = cards.find(card => isSameShow(card, selection.media))
     ?? cards.find(card => standsInFor(card, selection.media)) ?? cards[0]!
-  const featured = useArtwork(media, band, frame, failed)
+  const featured = useArtwork(media, band, frame, failed, anime)
   const index = cards.indexOf(media)
   const item = (by: number) => cards[wrap(index + by, count)]!
   const titleText = useName(media)
   const language = useTitlePreference()
-  const sides = width > 650 && count >= 5 ? 2 : 1
   const layout = { width, sides, direction }
   const slots = range(2 * sides + 1).map(i => i - sides)
   // Keep one extra neighbour on either edge so a drag never reveals a blank strip.
-  const planes = new Set([...leaving, position].flatMap(at => range(sides * 2 + 3).map(i => at + i - sides - 1)))
+  const planes = count === 1 ? [position] : new Set([...leaving, position].flatMap(at => range(sides * 2 + 3).map(i => at + i - sides - 1)))
 
-  useLayoutEffect(() => {
-    const element = band.current!
-    const measure = () => setWidth(element.clientWidth)
-    const observer = new ResizeObserver(measure)
-    observer.observe(element)
-    measure()
-    return () => observer.disconnect()
-  }, [])
   useLayoutEffect(() => showRow(name + ' selected', () => index), [name, index])
   useLayoutEffect(() => {
     if (media._id !== selection.media._id) setSelection(held => ({ ...held, media }))
@@ -195,7 +183,7 @@ export default function TrendingShelf({ name, title, cards, frame, failed, rejec
       if (!retired) setSelection(held => held.position === position ? { ...held, leaving: [] } : held)
     })
     return () => { retired = true }
-  }, [position, width, sides, direction, calm])
+  }, [position, width, sides, count, direction, calm])
 
   const select = (step: number) => {
     hover.current = 0
@@ -231,29 +219,27 @@ export default function TrendingShelf({ name, title, cards, frame, failed, rejec
     .filter((fact): fact is string => !!fact)
   const description = media.shortDescriptions[0]?.shortDescription
   const stepStart = Math.max(0, Math.min(count - 7, index - 3))
-  return <section className="home-row" data-shelf={name} data-trending="" data-sides={sides} css={trendingStyle}
-    aria-label={title} onKeyDown={event => {
-      if (!event.currentTarget.contains(event.target as Node) || event.altKey || event.ctrlKey || event.metaKey) return
-      const step = { ArrowLeft: -direction, ArrowRight: direction, Home: -index, End: count - 1 - index }[event.key]
-      if (step === undefined) return
-      event.preventDefault()
-      if (event.repeat) return
-      select(step)
-      if ((event.target as HTMLElement).closest('.steps')) {
-        const root = event.currentTarget
-        requestAnimationFrame(() => root.querySelector<HTMLButtonElement>('[aria-current]')?.focus({ preventScroll: true }))
-      }
-    }}>
-    <div className="trend-heading">
-      <RowTitle title={title}/>
+  return <div className="trend-content" onKeyDown={event => {
+    if (count === 1 || !event.currentTarget.contains(event.target as Node) || event.altKey || event.ctrlKey || event.metaKey) return
+    const step = { ArrowLeft: -direction, ArrowRight: direction, Home: -index, End: count - 1 - index }[event.key]
+    if (step === undefined) return
+    event.preventDefault()
+    if (event.repeat) return
+    select(step)
+    if ((event.target as HTMLElement).closest('.steps')) {
+      const root = event.currentTarget
+      requestAnimationFrame(() => root.querySelector<HTMLButtonElement>('[aria-current]')?.focus({ preventScroll: true }))
+    }
+  }}>
+    {count > 1 && <div className="trend-controls">
       <button type="button" className="arrow previous" aria-label={intl.formatMessage({ id: 'Previous', defaultMessage: 'Previous' })}
         onClick={() => select(-1)}><ChevronLeft size={20} aria-hidden="true"/></button>
       <button type="button" className="arrow next" aria-label={intl.formatMessage({ id: 'Next', defaultMessage: 'Next' })}
         onClick={() => select(1)}><ChevronRight size={20} aria-hidden="true"/></button>
-    </div>
+    </div>}
     <div className="band" ref={band}
       onPointerDown={event => {
-        if (!event.isPrimary || event.button !== 0) return
+        if (count === 1 || !event.isPrimary || event.button !== 0) return
         dragged.current = false
         if ((event.target as HTMLElement).closest('.trend-actions, .steps')) return
         gesture.current = { x: event.clientX, y: event.clientY, id: event.pointerId, time: event.timeStamp, dragging: false }
@@ -304,13 +290,13 @@ export default function TrendingShelf({ name, title, cards, frame, failed, rejec
           <TrendingListAction media={media}/>
         </div>
       </div>
-      <div className="steps">
+      {count > 1 && <div className="steps">
         {cards.slice(stepStart, stepStart + 7).map((card, i) => {
           const step = stepStart + i - index
           return <button type="button" key={i} aria-label={preferredTitle(card.titles, language)?.title} aria-current={step === 0 ? 'true' : undefined}
             onClick={() => select(Math.abs(step) > count / 2 ? step - Math.sign(step) * count : step)}/>
         })}
-      </div>
+      </div>}
     </div>
-  </section>
+  </div>
 }

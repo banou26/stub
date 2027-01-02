@@ -10,14 +10,22 @@ export const bandHeight = css`
 export const trendingStyle = css`
   position: relative;
   container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  row-gap: 1.5rem;
   color: var(--stub-text, #fff);
 
+  .trend-content { display: contents; }
   .trend-heading {
+    margin-inline: 10rem 1rem;
+    h2 { margin: 0; padding: 0; }
+    h2 a { width: fit-content; max-width: 100%; overflow-wrap: anywhere; padding-bottom: 0; }
+  }
+  .trend-controls {
     display: flex;
     gap: 1rem;
-    align-items: center;
-    margin: 0 10rem 1.5rem;
-    h2 { margin: 0; padding: 0; flex: 1; min-width: 0; }
+    margin-inline-end: 10rem;
   }
   button, a {
     color: inherit;
@@ -41,8 +49,11 @@ export const trendingStyle = css`
   }
   .arrow:hover { background: var(--stub-hover, #ffffff25); }
   .arrow:dir(rtl) svg { transform: scaleX(-1); }
-  .band {
+  .band, .pending-art {
     ${bandHeight}
+    grid-column: 1 / -1;
+  }
+  .band {
     container-type: size;
     --slope: 2.75cqw;
     --wing: 23%;
@@ -56,6 +67,8 @@ export const trendingStyle = css`
     cursor: grab;
   }
   &[data-sides="1"] .band { --slope: 3.75cqw; --wing: 16.8%; }
+  &[data-sides="0"] .band { --wing: 0%; }
+  .band:not(:has(.steps)) { cursor: auto; touch-action: auto; }
   .band[data-dragging], .band[data-dragging] * { cursor: grabbing; }
   .track, [data-plane], .shade, .picture, .picture > img, .picture::after {
     position: absolute;
@@ -219,7 +232,9 @@ export const trendingStyle = css`
     .steps button { transition: flex-grow .52s cubic-bezier(.2, .7, .2, 1); }
   }
   @media (max-width: 768px) {
-    .trend-heading { margin-inline: 1.5rem; margin-bottom: .8rem; }
+    row-gap: .8rem;
+    .trend-heading { margin-inline-start: 1.5rem; }
+    .trend-controls { margin-inline-end: 1.5rem; }
   }
   @container (max-width: 1050px) {
     .feature-copy { width: 33%; gap: .65rem; }
@@ -227,6 +242,7 @@ export const trendingStyle = css`
   }
   @container (max-width: 650px) {
     .feature-copy { inset-inline-start: 22.5%; width: 55%; gap: .65rem; bottom: 14%; }
+    &[data-sides="0"] .feature-copy { inset-inline-start: 5%; width: 75%; }
     .feature-name { font-size: clamp(2rem, 6cqw, 3.3rem); }
     .feature-name .brand { width: 78%; height: clamp(3.6rem, 10cqw, 6rem); }
     .feature-name.long { font-size: 1.75rem; }

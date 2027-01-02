@@ -33,6 +33,7 @@ vi.mock('../../../src/router/home/media-section', () => ({
     {!mediaNodes.length && (empty || (retry && <button onClick={retry}/>))}
   </div>,
 }))
+vi.mock('../../../src/router/home/ranked-section', async () => import('../../../src/router/home/media-section'))
 
 const card = (uri: string) => ({ uri, titles: [{ title: uri }], covers: [{ url: 'https://s4.anilist.co/poster.jpg' }], isAdult: false })
 let host: HTMLElement

@@ -2,7 +2,7 @@ import type { GetReleasingMediaPageSubscription } from '../../generated/graphql'
 
 import { hasCoverImage, isAniListCover } from '../../sources/cover'
 import { headerImages, loadedSize, probeImage } from '../../utils/use-cover-url'
-import { panel } from './trending-motion'
+import { panel, panelSides } from './trending-motion'
 
 type Card = GetReleasingMediaPageSubscription['mediaPage']['nodes'][number]
 export type FeaturedCard = Card & { artwork: string }
@@ -42,11 +42,11 @@ export const fittingArt = async (urls: readonly string[], frame: FrameSize, sign
   }
 }
 
-/** Keep ranking order, regardless of network completion order. A three or four
- * title carousel uses a wider centre than one with two neighbours per side. */
+/** Keep ranking order, regardless of network completion order. Recheck the
+ * wider centre if dropping titles reduces the number of neighbours. */
 export const featuredArt = async (
   candidates: { id: string, urls: string[] }[], band: FrameSize, signal: AbortSignal,
-  sides = band.width > 650 && candidates.length >= 5 ? 2 : 1, limit = budget(),
+  sides = panelSides(band.width, candidates.length), limit = budget(),
 ): Promise<Map<string, string>> => {
   const frame = { width: panel(band.width, sides, 0).width, height: band.height }
   const results = new Map<string, string>()
@@ -59,8 +59,9 @@ export const featuredArt = async (
       if (results.size === 7) break
     }
   }
-  if (sides === 2 && results.size >= 3 && results.size < 5) {
-    return featuredArt(candidates.filter(row => results.has(row.id)), band, signal, 1, limit)
+  const next = panelSides(band.width, results.size)
+  if (next < sides && results.size) {
+    return featuredArt(candidates.filter(row => results.has(row.id)), band, signal, next, limit)
   }
   return results
 }
