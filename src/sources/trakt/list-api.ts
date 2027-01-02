@@ -92,7 +92,9 @@ export type TraktLists = {
   meta: {
     shows: ReadonlyMap<number, ListedMedia>
     movies: ReadonlyMap<number, ListedMedia>
-    updatedAt: ReadonlyMap<string, string>
+    listedAt: ReadonlyMap<string, string>
+    droppedAt: ReadonlyMap<number, string>
+    ratedAt: ReadonlyMap<string, string | null>
   }
 }
 
@@ -105,6 +107,7 @@ type Item = {
   rating?: unknown
   rated_at?: unknown
   listed_at?: unknown
+  hidden_at?: unknown
   last_watched_at?: unknown
   reset_at?: unknown
   plays?: unknown
@@ -121,6 +124,10 @@ const itemsOf = (body: unknown[]): Item[] => body.filter((item): item is Item =>
 
 const wholeOf = (value: unknown) => typeof value === 'number' && Number.isInteger(value) ? value : undefined
 const strOf = (value: unknown) => typeof value === 'string' && value !== '' ? value : null
+const ratingOf = (item: Item) => {
+  const n = wholeOf(item.rating)
+  return n !== undefined && n >= 1 && n <= 10 ? n : undefined
+}
 
 const mediaMetaOf = (raw?: { title?: unknown, ids?: RawIds }): ListedMedia | undefined => {
   const trakt = wholeOf(raw?.ids?.trakt)
@@ -145,8 +152,8 @@ export const ratingsOf = (body: unknown[]): Map<string, number> => {
   const ratings = new Map<string, number>()
   for (const item of itemsOf(body)) {
     const key = keyOf(item)
-    const rating = wholeOf(item.rating)
-    if (key?.includes(':') && rating !== undefined && rating >= 1 && rating <= 10) ratings.set(key, rating)
+    const rating = ratingOf(item)
+    if (key?.includes(':') && rating !== undefined) ratings.set(key, rating)
   }
   return ratings
 }
@@ -156,8 +163,8 @@ export const movieRatingsOf = (body: unknown[]): Map<number, number> => {
   const ratings = new Map<number, number>()
   for (const item of itemsOf(body)) {
     const movie = wholeOf(item.movie?.ids?.trakt)
-    const rating = wholeOf(item.rating)
-    if (movie !== undefined && rating !== undefined && rating >= 1 && rating <= 10) ratings.set(movie, rating)
+    const rating = ratingOf(item)
+    if (movie !== undefined && rating !== undefined) ratings.set(movie, rating)
   }
   return ratings
 }
@@ -196,19 +203,26 @@ export const buildLists = (raw: {
 }): TraktLists => {
   const shows = new Map<number, ListedMedia>()
   const movies = new Map<number, ListedMedia>()
-  const updatedAt = new Map<string, string>()
-  const keepTime = (k: string, t: string | null) => {
-    if (!t) return
-    const prev = updatedAt.get(k)
-    if (!prev || t > prev) updatedAt.set(k, t)
+  const listedAt = new Map<string, string>()
+  const droppedAt = new Map<number, string>()
+  const ratedAt = new Map<string, string | null>()
+  // A rating can change years after the last play. Neither timestamp dates the other.
+  const keepTimes = (key: string, item: Item) => {
+    const listed = strOf(item.listed_at)
+    if (listed && listed > (listedAt.get(key) ?? '')) listedAt.set(key, listed)
+    if (ratingOf(item) !== undefined) {
+      const rated = strOf(item.rated_at)
+      ratedAt.set(key, rated && Number.isFinite(Date.parse(rated)) ? rated : null)
+    }
   }
   for (const list of [raw.ratingsSeasons, raw.watchlistShows, raw.watchlistSeasons, raw.droppedItems ?? []]) {
     for (const item of itemsOf(list)) {
       const meta = mediaMetaOf(item.show)
       if (!meta) continue
       shows.set(meta.trakt, meta)
-      const s = wholeOf(item.season?.number)
-      keepTime(s !== undefined ? seasonKey(meta.trakt, s) : String(meta.trakt), strOf(item.rated_at) ?? strOf(item.listed_at))
+      const hidden = strOf(item.hidden_at)
+      if (hidden) droppedAt.set(meta.trakt, hidden)
+      keepTimes(keyOf(item)!, item)
     }
   }
   for (const list of [raw.ratingsMovies, raw.watchlistMovies, raw.watchedMovies]) {
@@ -216,7 +230,7 @@ export const buildLists = (raw: {
       const meta = mediaMetaOf(item.movie)
       if (!meta) continue
       movies.set(meta.trakt, meta)
-      keepTime(`m:${meta.trakt}`, strOf(item.last_watched_at) ?? strOf(item.rated_at) ?? strOf(item.listed_at))
+      keepTimes(`m:${meta.trakt}`, item)
     }
   }
   return {
@@ -226,7 +240,7 @@ export const buildLists = (raw: {
     movieWatchlist: movieWatchlistOf(raw.watchlistMovies),
     dropped: new Set(raw.dropped),
     watchedMovies: watchedMoviesOf(raw.watchedMovies),
-    meta: { shows, movies, updatedAt },
+    meta: { shows, movies, listedAt, droppedAt, ratedAt },
   }
 }
 
@@ -427,17 +441,19 @@ export const listItemsOf = (
         tracker: TRAKT_TRACKER_ID,
         mediaUri: showMediaUri(meta, season),
         status,
-        progress: watched,
+        progress: status ? watched : null,
         score: rating === undefined ? null : rating * 10,
         startedAt: null,
         completedAt: null,
         rewatchCount: null,
-        updatedAt: prog?.watchedAt ?? lists.meta.updatedAt.get(key) ?? lists.meta.updatedAt.get(String(showId)) ?? null,
+        updatedAt: prog?.watchedAt ?? (dropped ? lists.meta.droppedAt.get(showId)
+          : lists.meta.listedAt.get(key) ?? lists.meta.listedAt.get(String(showId))) ?? null,
         url: `${TRAKT_URL}/shows/${meta.slug ?? showId}/seasons/${season}`,
         title: meta.title,
         cover: null,
         episodeCount,
       },
+      scoreUpdatedAt: lists.meta.ratedAt.get(key) ?? null,
       episodeCount,
       mediaStatus: null,
       type: 'TV',
@@ -463,7 +479,7 @@ export const listItemsOf = (
         startedAt: null,
         completedAt: null,
         rewatchCount: null,
-        updatedAt: lists.meta.updatedAt.get(String(showId)) ?? null,
+        updatedAt: (dropped ? lists.meta.droppedAt.get(showId) : lists.meta.listedAt.get(String(showId))) ?? null,
         url: `${TRAKT_URL}/shows/${meta.slug ?? showId}`,
         title: meta.title,
         cover: null,
@@ -482,8 +498,10 @@ export const listItemsOf = (
       entry: {
         ...entry,
         mediaUri: movieMediaUri(meta),
-        updatedAt: entry.updatedAt ?? lists.meta.updatedAt.get(`m:${movieId}`) ?? null,
+        progress: entry.status ? entry.progress : null,
+        updatedAt: entry.updatedAt ?? lists.meta.listedAt.get(`m:${movieId}`) ?? null,
       },
+      scoreUpdatedAt: lists.meta.ratedAt.get(`m:${movieId}`) ?? null,
       episodeCount: 1,
       mediaStatus: null,
       type: 'MOVIE',

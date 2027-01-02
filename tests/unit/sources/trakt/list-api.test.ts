@@ -14,7 +14,7 @@ import { droppedPage, movieRatingItem, movieWatchlistItem, progress, ratingItem,
 
 const answer = (status: number, body: unknown = {}, retryAfter: number | null = null) => ({ kind: 'answer' as const, status, body, retryAfter, pageCount: null })
 
-const emptyLists = () => buildLists({
+const listsWith = (fields: Partial<Parameters<typeof buildLists>[0]> = {}) => buildLists({
   ratingsSeasons: [],
   ratingsMovies: [],
   watchlistShows: [],
@@ -22,6 +22,7 @@ const emptyLists = () => buildLists({
   watchlistMovies: [],
   dropped: [],
   watchedMovies: [],
+  ...fields,
 })
 
 describe('one answer', () => {
@@ -96,6 +97,49 @@ describe("a run's status and tracker capabilities", () => {
 describe('entries and viewerLists items', () => {
   const SECOND_RUN: TraktRange = { show: { trakt: 198225, slug: 'frieren-beyond-journey-s-end', title: 'Frieren' }, season: 1, from: 29, to: 38 }
   const DUNE = { trakt: 486228, slug: 'dune-2021', title: 'Dune' }
+
+  test('a newer rating keeps its own date without changing the last watch of a season or movie', () => {
+    const played = '2026-06-11T14:30:00.000Z'
+    const seasonRating = '2026-10-01T00:00:00.000Z'
+    const movieRating = '2026-12-13T23:02:10.000Z'
+    const lists = listsWith({
+      ratingsSeasons: [ratingItem(42, 1, 8)], ratingsMovies: [{ ...movieRatingItem(42, 9), rated_at: movieRating }],
+      watchedMovies: [watchedMovieItem(42, played)],
+    })
+    const items = listItemsOf('viewer', lists, [watchedShowItem(42, { 1: [1, 2] }, played)])
+    expect(items).toMatchObject([
+      { type: 'TV', scoreUpdatedAt: seasonRating, entry: { progress: 2, score: 80, updatedAt: played } },
+      { type: 'MOVIE', scoreUpdatedAt: movieRating, entry: { progress: 1, score: 90, updatedAt: played } },
+    ])
+  })
+
+  test('a rating alone supplies no progress and leaves the watchlist date intact', () => {
+    const planned = '2026-04-01T00:00:00.000Z'
+    const rated = '2026-10-01T00:00:00.000Z'
+    const lists = listsWith({
+      ratingsSeasons: [ratingItem(1, 1, 5), ratingItem(1, 2, 6)],
+      ratingsMovies: [movieRatingItem(1, 7), movieRatingItem(2, 8)],
+      watchlistSeasons: [{ ...watchlistItem(1, 2), listed_at: planned }],
+      watchlistMovies: [{ ...movieWatchlistItem(2), listed_at: planned }],
+    })
+    expect(listItemsOf('viewer', lists, [])).toMatchObject([
+      { scoreUpdatedAt: rated, entry: { score: 50, status: null, progress: null, updatedAt: null } },
+      { scoreUpdatedAt: rated, entry: { score: 60, status: 'PLANNING', progress: 0, updatedAt: planned } },
+      { scoreUpdatedAt: rated, entry: { score: 70, status: null, progress: null, updatedAt: null } },
+      { scoreUpdatedAt: rated, entry: { score: 80, status: 'PLANNING', progress: 0, updatedAt: planned } },
+    ])
+  })
+
+  test('a dropped show with no play carries its hidden date, including a season with an undated rating', () => {
+    const lists = listsWith({
+      dropped: [1, 2], droppedItems: droppedPage([1, 2]),
+      ratingsSeasons: [{ ...ratingItem(1, 2, 8), rated_at: null }],
+    })
+    const [rated, show] = listItemsOf('viewer', lists, [])
+    expect(rated?.entry).toMatchObject({ score: 80, status: 'DROPPED', updatedAt: '2026-10-01T00:00:00.000Z' })
+    expect(rated?.scoreUpdatedAt).toBeNull()
+    expect(show?.entry).toMatchObject({ status: 'DROPPED', updatedAt: '2026-10-01T00:00:00.000Z' })
+  })
 
   test('counts only the run episodes, handles updatedAt and status priorities', () => {
     const body = progress({ 1: { watched: [...Array.from({ length: 28 }, (_, n) => n + 1), 29, 30, 31], aired: 38, at: '2026-01-30T15:00:00.000Z' } })
@@ -179,7 +223,7 @@ describe('write and removal planning', () => {
   const NOW = '2026-11-23T12:00:00.000Z'
 
   test('refuses PAUSED, REWATCHING, bad numbers, Watching at 0, Planning above 0, and Dropped movies', () => {
-    const empty = emptyLists()
+    const empty = listsWith()
     const prog = progress({ 1: { watched: [29], aired: 38 } })
     expect(planShowWrite(RUN, prog, empty, { status: 'PAUSED' }, NOW)).toMatchObject({ error: inEnglish('Trakt has no Paused status') })
     expect(planShowWrite(RUN, prog, empty, { status: 'REWATCHING' }, NOW)).toMatchObject({ error: inEnglish('Trakt rewatching can only be started on Trakt itself') })
@@ -190,7 +234,7 @@ describe('write and removal planning', () => {
   })
 
   test('plans adding plays, removing trailing plays, rating, dropped, and Remove preserving history', () => {
-    const empty = emptyLists()
+    const empty = listsWith()
     expect(planShowWrite(RUN, progress({ 1: { watched: [29], aired: 38 } }), empty, { progress: 3, score: 80 }, NOW)).toEqual({
       steps: [
         { path: '/sync/history', body: { shows: [{ ids: { trakt: 198225 }, seasons: [{ number: 1, episodes: [{ number: 30, watched_at: NOW }, { number: 31, watched_at: NOW }] }] }] } },
