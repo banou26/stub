@@ -3,7 +3,7 @@ import type { GetReleasingMediaPageSubscription } from '../../generated/graphql'
 import type { RowCard, RowCellProps } from './card-row'
 
 import { css } from '@emotion/react'
-import { useEffect, useLayoutEffect, useState } from 'preact/compat'
+import { useCallback, useEffect, useLayoutEffect, useState } from 'preact/compat'
 import { useIntl } from 'react-intl'
 import { useSubscription } from 'urql'
 import { GetMediaDetailsDocument, MediaDescriptionContentType } from '../../generated/graphql'
@@ -102,8 +102,9 @@ type PreviewItem = Parameters<typeof MediaPreview>[0]['media']
 const HoverPreview = ({ media, destination, ready, dismiss }: { media: PreviewItem, destination: string, ready: boolean, dismiss: () => void }) => {
   // Hold the address for this one lift. New sources can extend the URI without changing the work.
   const [input] = useState(() => ({ uri: media.uri }))
-  const [incomplete] = useState(() => !media.genres?.length || !bookCategoryOf(media.type)
+  const [incomplete, setIncomplete] = useState(() => !media.genres?.length || !bookCategoryOf(media.type)
     && (!media.trailers.some(clip => clip.url) || (!isMovieMedia(media) && !media.episodeCount)))
+  const requestDetails = useCallback(() => setIncomplete(true), [])
   const [result] = useSubscription({
     query: GetMediaDetailsDocument,
     variables: { input, descriptionInput: { type: MediaDescriptionContentType.Html } },
@@ -113,7 +114,8 @@ const HoverPreview = ({ media, destination, ready, dismiss }: { media: PreviewIt
   const details = currentMedia(result, input.uri)
   const hidden = details && !visible(details)
   useLayoutEffect(() => { if (hidden) dismiss() }, [hidden, dismiss])
-  return hidden ? null : <MediaPreview media={media} destination={destination} details={details} play={ready}/>
+  return hidden ? null : <MediaPreview media={media} destination={destination} details={details} play={ready}
+    requestDetails={incomplete || bookCategoryOf(media.type) ? undefined : requestDetails}/>
 }
 
 /** The same poster, title link and hover preview for catalogue and list entries on Home. */

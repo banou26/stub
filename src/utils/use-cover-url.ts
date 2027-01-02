@@ -12,24 +12,28 @@ type Options = {
   portraitCount?: number
 }
 
-const probeResults = new Map<string, Promise<boolean>>()
+const probeResults = new Map<string, Promise<Box | undefined>>()
 const loaded = new Map<string, Box>()
 const FAILED_PROBE_TTL_MS = 30_000
 const UPGRADE = 1.25
 const EXTRA_PORTRAITS = 2
 
-const probe = (url: string) => {
+/** Reuse the dimensions measured for cards without starting another download. */
+export const loadedSize = (url: string) => loaded.get(url)
+
+export const probeImage = (url: string) => {
   const existing = probeResults.get(url)
   if (existing) return existing
-  const result = new Promise<boolean>(resolve => {
+  const result = new Promise<Box | undefined>(resolve => {
     const image = new Image()
     image.onload = () => {
-      loaded.set(url, { width: image.naturalWidth, height: image.naturalHeight })
-      resolve(true)
+      const size = { width: image.naturalWidth, height: image.naturalHeight }
+      loaded.set(url, size)
+      resolve(size)
     }
     image.onerror = () => {
       setTimeout(() => probeResults.delete(url), FAILED_PROBE_TTL_MS)
-      resolve(false)
+      resolve(undefined)
     }
     image.src = url
   })
@@ -110,7 +114,7 @@ export const useCoverUrl = (
       let limit = urls.length
       for (const [index, candidate] of urls.entries()) {
         if (index >= limit) break
-        const available = await probe(candidate)
+        const available = await probeImage(candidate)
         if (cancelled) return
         if (!available) continue
         if (best && box && sharpness(candidate, box) < UPGRADE * sharpness(best, box)) continue

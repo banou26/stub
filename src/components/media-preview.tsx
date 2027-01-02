@@ -17,7 +17,7 @@ import { genreLabel } from '../router/search/params'
 import { bookCount, episodesLabel } from '../router/title/facts'
 import { bookCategoryOf } from '../worker/graph/plugins/origins'
 import YoutubeMinimalPlayer from './yt-minimal-player'
-import { useCoverUrl } from '../utils/use-cover-url'
+import { PreviewArt } from './preview-art'
 import { slowConnection, type ConnectionReading } from '../utils/theater'
 import { useMediaQuery } from '../utils/use-media-query'
 import { useDisplayTitle } from '../utils/use-title-preference'
@@ -28,8 +28,7 @@ import KindTag, { type Kinded } from './kind-tag'
 const style = css`
   position: absolute;
   inset: 0;
-  background-size: cover;
-  background-position: center 32%;
+  &:has([data-preview-art]) { background: #08080a; }
   opacity: var(--lift-art, 1);
   color: #fff;
 
@@ -121,16 +120,16 @@ type PreviewProps = HTMLAttributes<HTMLDivElement> & {
     & CoverOwner & Kinded & Partial<Pick<Media, 'banners' | 'genres' | 'studios' | 'ratings' | 'duration'>>
   details?: DetailsMedia
   play?: boolean
+  requestDetails?: () => void
 }
 
 /** Keep the shelf's link and artwork while a sparse entry gains its title details. */
-export const MediaPreview = ({ ref, media, destination, details, play = true, ...rest }: PreviewProps) => {
+export const MediaPreview = ({ ref, media, destination, details, play = true, requestDetails, ...rest }: PreviewProps) => {
   const intl = useIntl()
   const title = useDisplayTitle(media.titles, details?.titles)?.title || intl.formatMessage({ id: 'Unknown title', defaultMessage: 'Unknown title' })
   const name = media.titles[0]?.title || details?.titles[0]?.title || title
   const to = destination ?? getRoutePath(Route.MEDIA, { uri: media.uri, name })
   const shortDescription = media.shortDescriptions[0]?.shortDescription
-  const banner = useCoverUrl(details?.banners?.length ? details.banners : media.banners, media)
   const work = {
     type: (details?.type ?? media.type) as MediaType,
     categories: details?.categories?.length ? details.categories : media.categories,
@@ -151,8 +150,8 @@ export const MediaPreview = ({ ref, media, destination, details, play = true, ..
   const trailer = clips.find(clip => clip.url === playing)?.url ?? clips[0]?.url
   useEffect(() => { if (trailer) pin(trailer) }, [trailer])
   return (
-    <div ref={ref} className="title-hovercard" css={style}
-      style={{ backgroundImage: banner && `url("${banner}")` }} {...rest}>
+    <div ref={ref} className="title-hovercard" css={style} {...rest}>
+      <PreviewArt key={media._id ?? media.uri} media={media} details={details} ready={play} slow={slow} requestDetails={requestDetails}/>
       {trailer && (
         <div className="title-hovercard-player">
           <YoutubeMinimalPlayer key={trailer} url={trailer} volume={0} waitForPlayback

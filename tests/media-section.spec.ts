@@ -184,6 +184,123 @@ const hover = async (page: Page, index: number) => {
   await page.mouse.move(x + width / 2 + 10, y + height / 2 + 10, { steps: 4 })
 }
 
+const strip = { url: ORIGIN + '/art/strip.svg' }
+const scene = { url: ORIGIN + '/art/scene.svg' }
+const completeShow = {
+  ...poster('Show 2', '#cc88ff'), genres: ['Adventure'], episodeCount: 12,
+  trailers: [{ uri: 'yt:preview0001', url: 'https://www.youtube.com/watch?v=preview0001' }],
+}
+const backdrop = (width: number, height: number, edges = false) => ({
+  contentType: 'image/svg+xml',
+  body: `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">
+    <rect width="100%" height="100%" fill="navy"/>
+    ${edges ? '<rect width="8%" height="100%" fill="red"/><rect x="92%" width="8%" height="100%" fill="lime"/>' : ''}
+  </svg>`,
+})
+
+const drawPreviews = async (page: Page, shows: object[], markStrip = false) => {
+  const images = new Set<string>()
+  const details: string[] = []
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  page.on('request', request => {
+    if (request.resourceType() === 'image') images.add(request.url())
+    if (request.url() === ORIGIN + '/graphql') details.push(request.postDataJSON().variables.input.uri)
+  })
+  await page.route(scene.url, route => route.fulfill(backdrop(1280, 720, true)))
+  await page.route(strip.url, route => route.fulfill(backdrop(3800, 800, markStrip)))
+  await page.goto(ORIGIN)
+  await page.waitForFunction(() => 'draw' in window)
+  await draw(page, 4, true, shows)
+  return { images, details }
+}
+
+// Filling the whole card with a 16:9 scene would crop off both coloured bands.
+const expectSceneEdges = async (page: Page) => {
+  const preview = page.locator('.title-hovercard')
+  await expect(preview).toBeVisible()
+  await expect.poll(async () => {
+    const { data, width, height } = PNG.sync.read(await preview.screenshot())
+    const at = (x: number) => 4 * (Math.floor(height * .35) * width + Math.floor(width * x))
+    const left = at(.04), right = at(.96)
+    return { redLeft: data[left] - data[left + 1] > 150, greenRight: data[right + 1] - data[right] > 150 }
+  }).toEqual({ redLeft: true, greenRight: true })
+}
+
+for (const [image, name] of [[scene, '16:9 scene'], [strip, 'wide strip']] as const) {
+  test(`hover artwork keeps a single ${name} in frame above the caption`, async ({ page }) => {
+    const { images, details } = await drawPreviews(page, [{}, {}, { ...completeShow, banners: [image] }], true)
+    await hover(page, 2)
+    await expectSceneEdges(page)
+    await expect.poll(() => details).toEqual(image === strip ? ['ag:(anilist:2)'] : [])
+    expect([...images]).toEqual([image.url])
+  })
+}
+
+test('hover artwork centers an uncropped portrait in either text direction', async ({ page }) => {
+  await drawPreviews(page, [completeShow])
+  await hover(page, 0)
+  const image = page.locator('[data-preview-art]')
+  await expect(image).toBeVisible()
+  for (const direction of ['ltr', 'rtl']) {
+    const { offset, ratio } = await image.evaluate((element, dir) => {
+      const parent = element.parentElement!
+      parent.dir = dir
+      const frame = parent.getBoundingClientRect(), rect = element.getBoundingClientRect()
+      return { offset: rect.left + rect.width / 2 - frame.left - frame.width / 2, ratio: rect.width / rect.height }
+    }, direction)
+    expect(ratio).toBeCloseTo(250 / 350, 2)
+    expect(offset).toBeCloseTo(0, 1)
+  }
+})
+
+test('hover artwork looks beyond a single strip even with complete metadata and keeps both edges of the scene', async ({ page }) => {
+  await page.clock.install()
+  await page.route(ORIGIN + '/graphql', route => {
+    const { uri } = route.request().postDataJSON().variables.input
+    return route.fulfill({ json: { data: { media: { uri, banners: [strip, scene] } } } })
+  })
+  const { images, details } = await drawPreviews(page, [{}, {}, { ...completeShow, banners: [strip] }])
+  const card = page.locator('.category-item').nth(2)
+  await expect(card).toHaveCSS('background-image', /data:image/)
+  const portrait = await card.evaluate(el => getComputedStyle(el).backgroundImage)
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 500))
+  await hover(page, 2)
+  await page.clock.runFor(60)
+  expect([...images, ...details]).toEqual([])
+  await page.clock.resume()
+  const preview = card.locator('.title-hovercard')
+  await expect(preview).toBeVisible()
+  await expect.poll(() => details).toEqual(['ag:(anilist:2)'])
+  await expect(preview.locator('[data-preview-art]')).toHaveAttribute('src', scene.url)
+  await expectSceneEdges(page)
+  await page.mouse.move(0, 0)
+  await expect(preview).toHaveCount(0)
+  await expect(card).toHaveCSS('background-image', portrait)
+})
+
+test('hover artwork ignores a better scene that arrives after switching cards', async ({ page }) => {
+  const late = { url: ORIGIN + '/art/late.svg' }
+  const held = Promise.withResolvers<void>()
+  await page.route(late.url, async route => {
+    await held.promise
+    await route.fulfill(backdrop(1920, 1080))
+  })
+  await drawPreviews(page, [
+    { ...poster('First', '#cc88ff'), banners: [strip, late] },
+    { ...poster('Second', '#ccbbaa'), banners: [strip, scene] },
+  ])
+  const preview = page.locator('.title-hovercard')
+  try {
+    const [pending] = await Promise.all([page.waitForRequest(late.url, { timeout: 5000 }), hover(page, 0)])
+    await hover(page, 1)
+    await expect(preview.locator('[data-preview-art]')).toHaveAttribute('src', scene.url)
+    held.resolve()
+    await (await pending.response())?.finished()
+    await expectSceneEdges(page)
+    await expect(preview.locator('.title')).toHaveText('Second')
+  } finally { held.resolve() }
+})
+
 test('only the expanded poster asks for details and plays its resolved trailer muted', async ({ page }) => {
   const reads: string[] = []
   await page.emulateMedia({ reducedMotion: 'no-preference' })
