@@ -8,6 +8,7 @@ import { useEffect, useLayoutEffect } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 
 import { getRouterRoutePath, Route } from './path'
+import { observeHistory } from './history'
 import { useAppLocation, usePageLocation, usePageSearch, usePageUnder } from './page-under'
 import { legacySearchTerm, READING_CATEGORIES, searchPath } from './search/params'
 import { pluginHref } from '../plugin-url'
@@ -118,6 +119,7 @@ const showsTrackers = () => /^\/(list|calendar|continue|media|title|read|watch)(
 
 const Browsing = () => {
   const entry = useInterfaceEntry()
+  useLayoutEffect(observeHistory, [])
   const tracking = useLocationProperty(showsTrackers)
   useLayoutEffect(() => setTrackerView(!entry && tracking), [entry, tracking])
   return entry ? <InterfaceBrowser key={entry.visit.id} entry={entry}/> : (

@@ -8,7 +8,10 @@ import { type Choice, CANDIDATE_KEY, permitted, samePin, savedChoice, setChoice 
 import { accountDevice, accountGeneration, preview } from '../../interfaces/navigation'
 import { STUB_UI_PROTOCOL } from '../../plugin-sdk'
 import { onTrackerAccountChange } from '../../tracking/fkn-cloud-live'
+import { historyButtons } from '../../utils/navigation-preferences'
 import { typedPluginUri } from '../../utils/plugin-links'
+import { useSetting } from '../../utils/use-setting'
+import { Switch } from './playback'
 
 const appName = 'Stub'
 const packageName = (pin: Choice) => pin.version ? `${pin.name} ${pin.version}` : pin.name
@@ -20,7 +23,7 @@ const style = css`
     justify-content: space-between;
     gap: .8rem;
     align-items: center;
-    margin-block-end: .8rem;
+    margin-block: 2rem .8rem;
   }
   li {
     display: flex;
@@ -65,6 +68,7 @@ const Sample = () => (
 
 export function Appearance() {
   const intl = useIntl()
+  const buttons = useSetting(historyButtons.read, historyButtons.watch)
   const [address, setAddress] = useState('')
   const [chosen, choose] = useState<Choice>()
   const [device, setDevice] = useState('')
@@ -128,6 +132,11 @@ export function Appearance() {
   if (chosen) pins.push(chosen)
   return (
     <div css={style}>
+      <div className="rows">
+        <Switch on={buttons} set={historyButtons.set}>
+          {intl.formatMessage({ id: 'Back and Forward buttons', defaultMessage: 'Back and Forward buttons' })}
+        </Switch>
+      </div>
       <div className="part">
         <h3>{intl.formatMessage({ id: 'Interface', defaultMessage: 'Interface' })}</h3>
         <button type="button" data-choose-interface className="secondary" disabled={busy} onClick={() => void pick()}>

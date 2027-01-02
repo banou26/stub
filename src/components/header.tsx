@@ -5,15 +5,18 @@ import {
   autoUpdate, flip, FloatingFocusManager, FloatingPortal, offset, shift,
   useDismiss, useFloating, useInteractions, useRole
 } from '@floating-ui/react'
-import { CalendarDays, ChevronDown, ListVideo, Menu, Search, Settings, X } from 'lucide-react'
+import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, ListVideo, Menu, Search, Settings, X } from 'lucide-react'
 import { defineMessages, useIntl } from 'react-intl'
 import { Link, useLocation, useRoute, useSearch } from 'wouter'
 import { useEffect, useRef, useState } from 'preact/hooks'
+import { useLocationProperty } from 'wouter/use-browser-location'
 
 import { getRouterRoutePath, getRoutePath, Route } from '../router/path'
 import { READING_CATEGORIES, parseSearchFilters, readingCategory, searchPath } from '../router/search/params'
 import { PictureButton, usePictureInput, usePictureSearch } from '../router/search/picture'
 import { pageOver } from '../router/page-under'
+import { canGoBack, canGoForward, goBack, goForward } from '../router/history'
+import { historyButtons } from '../utils/navigation-preferences'
 import { askForTop } from '../router/scroll-reset'
 import { readerSidebar, watchReaderSidebar } from '../router/read/sidebar'
 import AccountWidget, { menuStyle } from './account-widget'
@@ -171,6 +174,28 @@ const style = css`
     gap: 0.6rem;
   }
 
+  .history {
+    display: flex;
+    gap: .2rem;
+    button {
+      display: grid;
+      place-items: center;
+      width: 3.2rem;
+      height: 3.6rem;
+      background: none;
+      border: none;
+      border-radius: .7rem;
+      color: #eee;
+      cursor: pointer;
+    }
+    button:hover:not([aria-disabled='true']) { background: #ffffff1a; }
+    button[aria-disabled='true'] { color: #888; cursor: default; }
+    button:focus-visible { outline: 2px solid white; }
+    @media (max-width: 629px) {
+      gap: 0;
+      button { width: 2.6rem; height: 3.4rem; }
+    }
+  }
   &[data-folded] {
     .sites { display: none; }
     .sites-toggle { display: flex; }
@@ -665,7 +690,7 @@ const SiteLinks = ({ className, current }: { className?: string, current: string
  * The wordmark goes home on a tap. On a host with site links, the arrow before it opens them as a menu, and so does a
  * long press on the wordmark itself.
  */
-const Wordmark = ({ current, home, narrow }: { current: string, home: string, narrow: boolean }) => {
+const Wordmark = ({ current, home, narrow, historyInMenu }: { current: string, home: string, narrow: boolean, historyInMenu: boolean }) => {
   const intl = useIntl()
   const [open, setOpen] = useState(false)
   const press = useRef<{ at: number, timer: ReturnType<typeof setTimeout>, opened?: true }>(undefined)
@@ -691,7 +716,7 @@ const Wordmark = ({ current, home, narrow }: { current: string, home: string, na
     press.current = undefined
   }
   const sites = siteLinks.length > 0
-  const hasMenu = sites || narrow
+  const hasMenu = sites || narrow || historyInMenu
   const [onCalendar] = useRoute(getRouterRoutePath(Route.CALENDAR))
   const [onList] = useRoute(getRouterRoutePath(Route.LIST))
   useEffect(() => {
@@ -777,6 +802,7 @@ const Wordmark = ({ current, home, narrow }: { current: string, home: string, na
               css={[menuStyle, currentSiteStyle]}
               {...getFloatingProps({ onClick: () => setOpen(false) })}
             >
+              {historyInMenu && <><HistoryButtons menu/><hr/></>}
               {sites && <SiteLinks current={current} className="item"/>}
               {offersCalendar()
                 ? (
@@ -799,6 +825,30 @@ const Wordmark = ({ current, home, narrow }: { current: string, home: string, na
           </FloatingFocusManager>
         </FloatingPortal>
       )}
+    </span>
+  )
+}
+
+const HistoryButtons = ({ menu }: { menu?: boolean }) => {
+  const intl = useIntl()
+  const back = useLocationProperty(canGoBack)
+  const forward = useLocationProperty(canGoForward)
+  const previous = intl.formatMessage({ id: 'Back', defaultMessage: 'Back' })
+  const next = intl.formatMessage({ id: 'Forward#browser history', defaultMessage: 'Forward', description: 'browser history' })
+  if (menu) return (
+    <>
+      <button type="button" className="item" disabled={!back} onClick={goBack}><ChevronLeft size={18} aria-hidden="true"/>{previous}</button>
+      <button type="button" className="item" disabled={!forward} onClick={goForward}><ChevronRight size={18} aria-hidden="true"/>{next}</button>
+    </>
+  )
+  return (
+    <span className="history">
+      <button type="button" title={previous} aria-label={previous} aria-disabled={!back} onClick={goBack}>
+        <ChevronLeft size={20} aria-hidden="true"/>
+      </button>
+      <button type="button" title={next} aria-label={next} aria-disabled={!forward} onClick={goForward}>
+        <ChevronRight size={20} aria-hidden="true"/>
+      </button>
     </span>
   )
 }
@@ -843,7 +893,9 @@ const Navigation = ({ docked, reader }: { docked?: boolean, reader?: ComponentCh
   const [query, setQuery] = useState(routeQuery)
   const inputRef = useRef<HTMLInputElement>(null)
   const formRef = useRef<HTMLFormElement>(null)
-  useHeaderFit(inputRef, intl.locale, LINKS_FROM)
+  const historyVisible = useSetting(historyButtons.read, historyButtons.watch) && !inReader
+  const historyInMenu = useMediaQuery('(max-width: 389px)') && historyVisible
+  useHeaderFit(inputRef, intl.locale, LINKS_FROM, historyVisible)
   // on the search page the page itself takes a pasted or dropped picture
   const { searchPicture } = usePictureSearch()
   usePictureInput(searchPicture, !onSearch, formRef)
@@ -885,7 +937,8 @@ const Navigation = ({ docked, reader }: { docked?: boolean, reader?: ComponentCh
 
   const start = (
     <div className="start">
-      <Wordmark current={current} home={section?.path ?? getRoutePath(Route.HOME)} narrow={narrow}/>
+      {historyVisible && !historyInMenu && <HistoryButtons/>}
+      <Wordmark historyInMenu={historyInMenu} current={current} home={section?.path ?? getRoutePath(Route.HOME)} narrow={narrow}/>
       {!inReader && siteLinks.length > 0 && (
         <nav className="sites">
           <SiteLinks current={current}/>

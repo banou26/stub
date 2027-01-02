@@ -16,7 +16,7 @@ export const searchFits = (start: Span, search: Span, actions: Span, width: numb
  * Measure each choice on the actual row, so the party's state, the account and the page's font count at their
  * drawn size. Only watch the row's outer size and its controls' content, never the widths the choice itself changes.
  */
-export const useHeaderFit = (field: { current: HTMLInputElement | null }, locale: string, linksFrom: number) => {
+export const useHeaderFit = (field: { current: HTMLInputElement | null }, locale: string, linksFrom: number, historyVisible: boolean) => {
   useLayoutEffect(() => {
     const input = field.current
     const row = input?.closest('header')
@@ -49,5 +49,5 @@ export const useHeaderFit = (field: { current: HTMLInputElement | null }, locale
       changed.disconnect()
       document.fonts?.removeEventListener('loadingdone', fit)
     }
-  }, [field, locale, linksFrom])
+  }, [field, locale, linksFrom, historyVisible])
 }
