@@ -2296,6 +2296,23 @@ test('the diagonal carousel tries a larger backdrop for the same film before dro
   await expect.poll(() => still.evaluate((img: HTMLImageElement) => [img.naturalWidth, img.naturalHeight])).toEqual([1920, 1080])
 })
 
+test('the diagonal carousel restores the verified banner if a larger Anime still fails on display', async ({ page }) => {
+  await carouselArt(page)
+  const banner = 'https://s4.anilist.co/banner-999821.jpg'
+  const upgrade = 'https://s4.anilist.co/cover-999821.jpg'
+  await page.route(banner, route => route.fulfill(artwork(1900, 400)))
+  await page.route(upgrade, route => route.fulfill(artwork(1920, 1080)))
+  await showRankings(page, 'anime.localhost', true)
+  const shelf = page.locator('section[data-trending]')
+  await shelf.scrollIntoViewIfNeeded()
+  const still = shelf.locator('[data-plane="0"] .art')
+  await expect(still).toHaveAttribute('src', upgrade)
+  await still.dispatchEvent('error')
+  await expect(still).toHaveAttribute('src', banner)
+  await expect.poll(() => still.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1900)
+  await expect(shelf.locator('.feature-name')).toHaveAttribute('aria-label', 'Blue Planet')
+})
+
 test('the diagonal carousel falls back to ordinary cards with only two usable backdrops', async ({ page }) => {
   await carouselArt(page)
   await page.route(/s4\.anilist\.co\/.*\/banner\/105398-/, route => route.abort())
