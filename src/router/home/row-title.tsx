@@ -13,8 +13,8 @@ const titleStyle = css`
   margin-inline-start: 10rem;
   font-size: 4rem;
   font-weight: bold;
-  color: rgb(255, 255, 255);
-  text-shadow: rgba(0, 0, 0, 0.8) -1px -1px 0px, rgba(0, 0, 0, 0.8) -1px 1px 0px, rgba(0, 0, 0, 0.8) 1px -1px 0px, rgba(0, 0, 0, 0.8) 1px 1px 0px;
+  color: var(--stub-text, rgb(255, 255, 255));
+  text-shadow: var(--stub-heading-shadow, rgba(0, 0, 0, 0.8) -1px -1px 0px, rgba(0, 0, 0, 0.8) -1px 1px 0px, rgba(0, 0, 0, 0.8) 1px -1px 0px, rgba(0, 0, 0, 0.8) 1px 1px 0px);
   padding-bottom: 0.5rem;
   user-select: none;
 
@@ -32,7 +32,7 @@ const titleStyle = css`
   }
 
   a:focus-visible {
-    outline: 2px solid rgba(255, 255, 255, 0.85);
+    outline: 2px solid var(--stub-text, rgba(255, 255, 255, 0.85));
     outline-offset: 0.4rem;
     border-radius: 0.4rem;
   }
@@ -45,9 +45,9 @@ const titleStyle = css`
     width: 3.2rem;
     height: 3.2rem;
     border-radius: 50%;
-    border: 1px solid rgba(255, 255, 255, 0.22);
-    background: rgba(255, 255, 255, 0.12);
-    color: rgba(255, 255, 255, 0.9);
+    border: 1px solid var(--stub-edge, rgba(255, 255, 255, 0.22));
+    background: var(--stub-hover, rgba(255, 255, 255, 0.12));
+    color: var(--stub-text, rgba(255, 255, 255, 0.9));
     transition: background 150ms ease, border-color 150ms ease, transform 150ms ease;
   }
 
@@ -64,9 +64,9 @@ const titleStyle = css`
 
   a:hover .more,
   a:focus-visible .more {
-    background: rgba(255, 255, 255, 0.24);
-    border-color: rgba(255, 255, 255, 0.45);
-    color: #fff;
+    background: var(--stub-hover, rgba(255, 255, 255, 0.24));
+    border-color: var(--stub-edge, rgba(255, 255, 255, 0.45));
+    color: var(--stub-text, #fff);
     transform: translateX(0.3rem);
   }
 

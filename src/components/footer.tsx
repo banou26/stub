@@ -12,16 +12,16 @@ const style = css`
   gap: 2rem;
   margin-top: 4rem;
   padding: 2.5rem 3rem;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-top: 1px solid var(--stub-edge, rgba(255, 255, 255, 0.08));
 
   .wordmark {
     font-size: 1.8rem;
     font-weight: 800;
     letter-spacing: 0.05em;
-    color: rgba(255, 255, 255, 0.8);
+    color: var(--stub-text, rgba(255, 255, 255, 0.8));
 
     &:hover {
-      color: #fff;
+      color: var(--stub-text, #fff);
     }
   }
 
@@ -35,22 +35,22 @@ const style = css`
   .version {
     font-size: 1.2rem;
     font-variant-numeric: tabular-nums;
-    color: rgba(255, 255, 255, 0.35);
+    color: var(--stub-muted, rgba(255, 255, 255, 0.35));
   }
 
   .commit {
     /* dimmer than the version: it identifies a build for a bug report, it is not a thing to read */
     font-family: ui-monospace, monospace;
-    color: rgba(255, 255, 255, 0.25);
+    color: var(--stub-muted, rgba(255, 255, 255, 0.25));
   }
 
   .nav-link {
     font-size: 1.4rem;
     white-space: nowrap;
-    color: rgba(255, 255, 255, 0.55);
+    color: var(--stub-muted, rgba(255, 255, 255, 0.55));
 
     &:hover {
-      color: #fff;
+      color: var(--stub-text, #fff);
     }
   }
 
@@ -61,14 +61,14 @@ const style = css`
     padding: 0.4rem;
     margin: -1.3rem -0.4rem;
     border-radius: 0.6rem;
-    color: rgba(255, 255, 255, 0.55);
+    color: var(--stub-muted, rgba(255, 255, 255, 0.55));
 
     &:hover {
-      color: #fff;
+      color: var(--stub-text, #fff);
     }
 
     &:focus-visible {
-      outline: 2px solid rgba(255, 255, 255, 0.8);
+      outline: 2px solid var(--stub-text, rgba(255, 255, 255, 0.8));
       outline-offset: 2px;
     }
   }

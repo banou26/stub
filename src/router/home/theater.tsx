@@ -32,11 +32,14 @@ import { currentMedia, pageMedium } from './modal-media'
 const style = css`
 position: relative;
 overflow-x: clip;
+overflow-y: var(--stub-hero-clip, visible);
 height: 70vh;
+min-height: var(--stub-hero-min, 0);
+color: #fff;
 .player-wrapper {
   position: absolute;
   width: 100%;
-  height: calc(100vh - 5rem);
+  height: var(--stub-theater-height, calc(100vh - 5rem));
   user-select: none;
   background-size: cover;
   background-position: center 20%;
@@ -51,8 +54,8 @@ height: 70vh;
     background:
       linear-gradient(
         0deg,
-        rgba(15, 15, 15, 1) 0%,
-        rgba(15, 15, 15, 0.5) calc(100% - 10rem),
+        var(--stub-background, rgba(15, 15, 15, 1)) 0%,
+        var(--stub-fade, rgba(15, 15, 15, 0.5)) calc(100% - 10rem),
         rgba(15, 15, 15, 0) 100%
       );
   }
@@ -69,11 +72,11 @@ height: 70vh;
 
 .information {
   position: absolute;
-  inset-block: 0;
+  inset-block: var(--stub-hero-top, 0px) 0;
   inset-inline: 10rem 1.5rem;
   margin-block: auto;
   height: max-content;
-  max-height: 100%;
+  max-height: calc(100% - var(--stub-hero-top, 0px));
   max-width: 75rem;
   display: flex;
   flex-direction: column;
@@ -165,6 +168,7 @@ height: 70vh;
 
   /* reserved before the button arrives, since the block is centred and would otherwise move up */
   .actions {
+    flex: none;
     height: 4.4rem;
     max-width: 100%;
   }
@@ -221,6 +225,10 @@ height: 70vh;
     }
 
     .title {
+      display: -webkit-box;
+      -webkit-line-clamp: var(--stub-hero-lines, none);
+      -webkit-box-orient: vertical;
+      overflow: hidden;
       font-size: 2.6rem;
     }
 

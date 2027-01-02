@@ -39,8 +39,8 @@ const style = css`
     width: 100%;
     min-width: 0;
     padding: 0.7rem;
-    border: 1px solid #66666c;
-    background: #101013;
+    border: 1px solid var(--stub-edge, #66666c);
+    background: var(--stub-background, #101013);
     border-radius: 0.5rem;
     font: inherit;
     color: inherit;
@@ -49,13 +49,13 @@ const style = css`
   input[aria-invalid=true] { border-color: #ff9292; }
   .choices, .submit { display: flex; flex-wrap: wrap; gap: 0.6rem 1.5rem; }
   .choices label { display: flex; align-items: center; min-height: 3rem; cursor: pointer; }
-  input[type=checkbox] { margin: 0; width: 1.6rem; height: 1.6rem; flex-shrink: 0; accent-color: #fff; }
+  input[type=checkbox] { margin: 0; width: 1.6rem; height: 1.6rem; flex-shrink: 0; accent-color: var(--stub-accent, #fff); }
   fieldset { padding: 0; margin: 0; border: 0; min-width: 0; }
   legend { padding: 0; font-weight: 600; }
   .submit { align-items: center; justify-content: flex-end; }
-  .submit button[type=submit] { color: #17171a; background: white; font-weight: 600; }
+  .submit button[type=submit] { color: var(--stub-on-accent, #17171a); background: var(--stub-accent, white); font-weight: 600; }
   button[aria-disabled=true] { cursor: wait; opacity: 0.65; }
-  [role=alert] { color: #ffacac; overflow-wrap: anywhere; }
+  [role=alert] { color: var(--stub-error, #ffacac); overflow-wrap: anywhere; }
   :focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 `
 

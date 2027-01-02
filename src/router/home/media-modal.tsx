@@ -9,6 +9,7 @@ import { useIntl } from 'react-intl'
 import { useSubscription } from 'urql'
 import { Link, Redirect, useLocation, useParams } from 'wouter'
 
+import { darkSurface } from '../../components/dark-surface'
 import { MediaDescriptionContentType } from '../../generated/graphql'
 import YoutubeMinimalPlayer from '../../components/yt-minimal-player'
 import { MediaFriends } from '../../components/media-friends'
@@ -71,7 +72,7 @@ scrollbar-gutter: stable;
   flex-direction: column;
   width: 100%;
   max-width: 80rem;
-  background-color: rgb(35, 35, 35);
+  background-color: var(--stub-surface, rgb(35, 35, 35));
   border-radius: 1rem;
   box-shadow: hsl(206 22% 7% / 35%) 0px 10px 38px -10px, hsl(206 22% 7% / 20%) 0px 10px 20px -15px;
   overflow: hidden;
@@ -205,6 +206,8 @@ scrollbar-gutter: stable;
   /* the poster, line and title over the foot of the trailer, a film's date or Play under them */
   & > .hero {
     display: grid;
+    ${darkSurface}
+    background: rgb(35, 35, 35);
 
     /* one cell, so a block taller than the picture grows the hero rather than being cut at the modal's top */
     & > .trailer, & > .over {
@@ -633,7 +636,7 @@ scrollbar-gutter: stable;
         margin: 0;
         font-size: 2rem;
         font-weight: 700;
-        color: rgba(255, 255, 255, 0.75);
+        color: var(--stub-text, rgba(255, 255, 255, 0.75));
       }
 
       & > .side > .score {
@@ -647,8 +650,8 @@ scrollbar-gutter: stable;
         flex-wrap: wrap;
         gap: 1rem 1.8rem;
         padding: 0.9rem 0;
-        border-top: 1px solid rgba(255, 255, 255, 0.08);
-        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        border-top: 1px solid var(--stub-edge, rgba(255, 255, 255, 0.08));
+        border-bottom: 1px solid var(--stub-edge, rgba(255, 255, 255, 0.08));
 
         & > .rating-chip {
           display: inline-flex;
@@ -660,7 +663,7 @@ scrollbar-gutter: stable;
             font-size: 1.15rem;
             font-weight: 500;
             line-height: 1.2;
-            color: rgba(255, 255, 255, 0.55);
+            color: var(--stub-muted, rgba(255, 255, 255, 0.55));
           }
 
           & > .rating-value {
@@ -668,7 +671,7 @@ scrollbar-gutter: stable;
             font-weight: 700;
             line-height: 1.2;
             font-variant-numeric: tabular-nums;
-            color: #fff;
+            color: var(--stub-text, #fff);
           }
         }
       }
@@ -686,7 +689,7 @@ scrollbar-gutter: stable;
         line-height: 1.5;
 
         dt {
-          color: rgba(255, 255, 255, 0.55);
+          color: var(--stub-muted, rgba(255, 255, 255, 0.55));
           font-size: 1.3rem;
         }
 
@@ -723,7 +726,7 @@ scrollbar-gutter: stable;
             height: 3.2rem;
             width: 3.2rem;
             border-radius: 0.5rem;
-            background: rgba(255, 255, 255, 0.1);
+            background: var(--stub-hover, rgba(255, 255, 255, 0.1));
             font-size: 1.5rem;
             font-weight: 700;
           }
@@ -733,9 +736,9 @@ scrollbar-gutter: stable;
       .links > :is(.more, .browse) {
         padding: 0.8rem 1.4rem;
         border-radius: 0.6rem;
-        border: 0.1rem solid rgba(255, 255, 255, 0.18);
-        background: rgba(255, 255, 255, 0.05);
-        color: #fff;
+        border: 0.1rem solid var(--stub-line, rgba(255, 255, 255, 0.18));
+        background: var(--stub-control, rgba(255, 255, 255, 0.05));
+        color: var(--stub-text, #fff);
         font-size: 1.4rem;
         font-weight: 600;
         text-decoration: none;
@@ -750,10 +753,10 @@ scrollbar-gutter: stable;
         font-family: inherit;
 
         &:disabled { opacity: 0.6; cursor: default; }
-        &:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+        &:focus-visible { outline: 2px solid var(--stub-text, #fff); outline-offset: 2px; }
       }
 
-      .links > :is(.more, .browse:enabled):hover { background: rgba(255, 255, 255, 0.12); }
+      .links > :is(.more, .browse:enabled):hover { background: var(--stub-hover, rgba(255, 255, 255, 0.12)); }
     }
 
     & > .relations, & > .seasons, & > .episode-list, & > .chapter-list {

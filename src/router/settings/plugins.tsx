@@ -36,7 +36,7 @@ const style = css`
     min-width: 0;
   }
 
-  .plugin .name { font-size: 1.4rem; font-weight: 600; color: #fff; overflow-wrap: anywhere; }
+  .plugin .name { font-size: 1.4rem; font-weight: 600; color: var(--stub-text, #fff); overflow-wrap: anywhere; }
   .plugin .meta { font-size: 1.25rem; color: var(--settings-muted); overflow-wrap: anywhere; }
   .plugin .uri { font-family: monospace; }
 
@@ -66,7 +66,7 @@ const style = css`
 
   .row.plugin p.failure {
     grid-column: 1 / -1;
-    color: #f87171;
+    color: var(--stub-error, #f87171);
     font-size: 1.3rem;
   }
 
@@ -92,16 +92,16 @@ const style = css`
     min-width: 0;
     height: 3.6rem;
     padding: 0 0.8rem;
-    border: 1px solid rgba(255, 255, 255, 0.15);
+    border: 1px solid var(--stub-line, rgba(255, 255, 255, 0.15));
     border-radius: 0.6rem;
-    background: rgba(255, 255, 255, 0.04);
-    color: #fff;
+    background: var(--stub-control, rgba(255, 255, 255, 0.04));
+    color: var(--stub-text, #fff);
     font: inherit;
     font-size: 1.4rem;
     outline: none;
   }
 
-  .plugin form input:focus { border-color: rgba(255, 255, 255, 0.5); }
+  .plugin form input:focus { border-color: var(--stub-muted, rgba(255, 255, 255, 0.5)); }
   .plugin form button { align-self: flex-start; }
   .plugin form button[aria-disabled='true'] { opacity: 0.6; cursor: default; }
 
@@ -134,13 +134,13 @@ const style = css`
     align-items: center;
     gap: 0.4rem;
     padding: 0.4rem;
-    border: 1px solid rgba(255, 255, 255, 0.15);
+    border: 1px solid var(--stub-line, rgba(255, 255, 255, 0.15));
     border-radius: 0.6rem;
-    background: rgba(255, 255, 255, 0.04);
+    background: var(--stub-control, rgba(255, 255, 255, 0.04));
     transition: border-color 0.15s;
   }
 
-  .group:focus-within { border-color: rgba(255, 255, 255, 0.5); }
+  .group:focus-within { border-color: var(--stub-muted, rgba(255, 255, 255, 0.5)); }
   .group.invalid, .group.invalid:focus-within { border-color: #f87171; }
 
   /* the input takes the row and the button only its width; once wrapped, alone on its row, the button takes all of it */
@@ -151,7 +151,7 @@ const style = css`
     padding: 0 0.8rem;
     border: none;
     background: none;
-    color: #fff;
+    color: var(--stub-text, #fff);
     font-family: ui-monospace, monospace;
     font-size: 1.4rem;
     outline: none;
@@ -166,12 +166,12 @@ const style = css`
     min-width: 9.6rem;
     padding: 0 1.4rem;
     border-radius: 0.4rem;
-    background: rgba(255, 255, 255, 0.12);
-    color: #fff;
+    background: var(--stub-hover, rgba(255, 255, 255, 0.12));
+    color: var(--stub-text, #fff);
   }
 
-  .group button:hover:not(:disabled) { background: rgba(255, 255, 255, 0.2); }
-  .group button:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.8); outline-offset: 0; }
+  .group button:hover:not(:disabled) { background: var(--stub-hover, rgba(255, 255, 255, 0.2)); }
+  .group button:focus-visible { outline: 2px solid var(--stub-text, rgba(255, 255, 255, 0.8)); outline-offset: 0; }
 
   .by-address .note { font-size: 1.35rem; overflow-wrap: anywhere; }
 `

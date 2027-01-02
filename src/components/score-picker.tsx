@@ -21,8 +21,8 @@ const style = css`
     max-width: 24rem;
     padding: 0.8rem;
     border-radius: 0.8rem;
-    border: 1px solid rgba(255, 255, 255, 0.15);
-    background: #17171a;
+    border: 1px solid var(--stub-line, rgba(255, 255, 255, 0.15));
+    background: var(--stub-surface, #17171a);
     box-shadow: 0 1.2rem 3rem rgba(0, 0, 0, 0.6);
     display: flex;
     flex-direction: column;
@@ -32,8 +32,8 @@ const style = css`
   .grid.faces { grid-template-columns: repeat(3, 3.4rem); }
   .grid button { justify-content: center; padding: 0; }
   .grid button[aria-pressed='true'] { background: #facc15; border-color: #facc15; color: #000; }
-  .caption { font-size: 1.2rem; color: rgba(255, 255, 255, 0.6); }
-  .exact { display: flex; align-items: center; gap: 0.6rem; font-size: 1.2rem; color: rgba(255, 255, 255, 0.6); }
+  .caption { font-size: 1.2rem; color: var(--stub-muted, rgba(255, 255, 255, 0.6)); }
+  .exact { display: flex; align-items: center; gap: 0.6rem; font-size: 1.2rem; color: var(--stub-muted, rgba(255, 255, 255, 0.6)); }
   .exact input { width: 7rem; }
 `
 

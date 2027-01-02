@@ -25,10 +25,10 @@ import { crunchyroll, prime, settingsSaved, sites, status } from './wiring'
 const icons = { sources: Layers, plugins: Plug, tracking: ListChecks, playback: CirclePlay, appearance: Palette, language: Languages }
 
 const style = css`
-  --settings-panel: #181819;
-  --settings-line: #303033;
-  --settings-muted: #aaaab0;
-  --settings-accent: #ff9554;
+  --settings-panel: var(--stub-surface, #181819);
+  --settings-line: var(--stub-line, #303033);
+  --settings-muted: var(--stub-muted, #aaaab0);
+  --settings-accent: var(--stub-accent, #ff9554);
   --settings-pad: 1.6rem;
   display: grid;
   grid-template-columns: 19rem minmax(0, 1fr);
@@ -36,13 +36,13 @@ const style = css`
   max-width: 110rem;
   margin-inline: auto;
   padding: calc(var(--stub-header-height) + 3rem) 2.8rem 5rem;
-  color: #ededee;
+  color: var(--stub-text, #ededee);
   font-size: 1.4rem;
   line-height: 1.45;
   overflow-wrap: anywhere;
 
   h1, #settings-section-title {
-    color: #fafafa;
+    color: var(--stub-text, #fafafa);
     font-size: 2.3rem;
     font-weight: 650;
     line-height: 1.3;
@@ -67,11 +67,11 @@ const style = css`
     padding: .7rem 1.2rem;
     border-radius: .8rem;
     font-weight: 500;
-    color: #b9b9bf;
+    color: var(--stub-muted, #b9b9bf);
   }
   .index svg { flex: none; }
-  .index a:hover { color: #fff; background: #ffffff0b; }
-  .index a[aria-current] { color: var(--settings-accent); background: #ff88421c; font-weight: 600; }
+  .index a:hover { color: var(--stub-text, #fff); background: var(--stub-control, #ffffff0b); }
+  .index a[aria-current] { color: var(--settings-accent); background: var(--stub-tint, #ff88421c); font-weight: 600; }
 
   & :is(a, button, select, input, textarea):focus-visible {
     outline: 2px solid var(--settings-accent);
@@ -122,10 +122,10 @@ const style = css`
       text-align: center;
       border: 0;
       border-radius: .6rem;
-      background: #ffffff08;
+      background: var(--stub-control, #ffffff08);
       margin-block-end: 0;
     }
-    .index a[aria-current] { background: #ff88421c; }
+    .index a[aria-current] { background: var(--stub-tint, #ff88421c); }
   }
 `
 

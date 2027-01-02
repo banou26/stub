@@ -26,14 +26,14 @@ const style = css`
   & > li {
     padding: 1rem 1.2rem;
     border-radius: 0.6rem;
-    background: rgba(255, 255, 255, 0.05);
+    background: var(--stub-control, rgba(255, 255, 255, 0.05));
   }
 
   .theme { display: flex; align-items: center; gap: 1rem; }
-  .kind { flex: none; min-width: 3.6rem; color: rgba(255, 255, 255, 0.7); }
-  .group { max-width: 28%; font-size: 1.2rem; color: rgba(255, 255, 255, 0.7); }
+  .kind { flex: none; min-width: 3.6rem; color: var(--stub-muted, rgba(255, 255, 255, 0.7)); }
+  .group { max-width: 28%; font-size: 1.2rem; color: var(--stub-muted, rgba(255, 255, 255, 0.7)); }
   .song { flex: 1 1 0; min-width: 0; }
-  .artists { flex: 1 1 0; min-width: 0; text-align: end; color: rgba(255, 255, 255, 0.7); }
+  .artists { flex: 1 1 0; min-width: 0; text-align: end; color: var(--stub-muted, rgba(255, 255, 255, 0.7)); }
 
   .versions { display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; margin-top: 0.4rem; padding-inline-start: 4.6rem; }
   .versions > * {
@@ -41,7 +41,7 @@ const style = css`
     gap: 0.6rem;
     align-items: center;
     font-size: 1.3rem;
-    color: rgba(255, 255, 255, 0.7);
+    color: var(--stub-muted, rgba(255, 255, 255, 0.7));
   }
   .versions > button, .playback {
     background: transparent;

@@ -120,16 +120,16 @@ const heading = css`
     font: inherit;
     font-weight: 600;
     font-size: 1.5rem;
-    color: #fff;
-    background: #222;
-    border: 1px solid #777;
+    color: var(--stub-text, #fff);
+    background: var(--stub-control, #222);
+    border: 1px solid var(--stub-edge, #777);
     border-radius: 0.8rem;
     cursor: pointer;
   }
-  [role="alert"] { font-size: 1.4rem; color: #ffbc85; }
-  button:enabled:hover { background: #333; }
+  [role="alert"] { font-size: 1.4rem; color: var(--stub-accent, #ffbc85); }
+  button:enabled:hover { background: var(--stub-hover, #333); }
   button:disabled { cursor: wait; }
-  button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+  button:focus-visible { outline: 2px solid var(--stub-text, #fff); outline-offset: 3px; }
 `
 
 /** A viewer caught up on every show can still opt in before the next episode airs. */

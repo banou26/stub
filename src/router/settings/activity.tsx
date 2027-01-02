@@ -49,8 +49,8 @@ const layout = css`
     font-weight: 500;
   }
   .history-actions > button:first-of-type { margin-inline-start: -.6rem; }
-  .history-actions > button:last-child { margin-inline: auto -.6rem; color: #ff9c91; }
-  .history-actions > button.secondary:hover:not(:disabled) { background: #ffffff0e; }
+  .history-actions > button:last-child { margin-inline: auto -.6rem; color: var(--stub-error, #ff9c91); }
+  .history-actions > button.secondary:hover:not(:disabled) { background: var(--stub-control, #ffffff0e); }
   & > .note { padding: .5rem var(--settings-pad) 1rem; }
   @container settings (max-width: 50rem) {
     .automatic { grid-template-columns: minmax(0, 1fr) auto; }

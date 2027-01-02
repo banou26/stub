@@ -86,14 +86,35 @@ const style = css`
   }
 
   [data-gamepad-focus] {
-    outline: 3px solid white !important;
+    outline: 3px solid var(--stub-text, white) !important;
     outline-offset: -3px !important;
   }
   [data-gamepad-focus][data-gamepad-edit] { outline-color: #ff9554 !important; }
 
-  /* Keep the document background dark during overscroll. */
+  :root[data-stub-palette], :root[data-stub-enlarged] {
+    --stub-hero-top: var(--stub-header-height);
+    --stub-hero-min: calc(var(--stub-header-height) + 23rem);
+    --stub-hero-lines: 2;
+  }
+  :root[data-stub-palette] {
+    --stub-line: color-mix(in srgb, var(--stub-text) 18%, var(--stub-surface));
+    --stub-edge: color-mix(in srgb, var(--stub-text) 32%, var(--stub-surface));
+    --stub-heading-shadow: none;
+    --stub-theater-height: 100%;
+    --stub-hero-clip: clip;
+    --stub-fade: color-mix(in srgb, var(--stub-background) 78%, transparent);
+    --stub-solid-header: color-mix(in srgb, var(--stub-background) 96%, transparent);
+    --stub-on-accent: black;
+  }
+  :root[data-stub-palette=light] {
+    color-scheme: light;
+    --stub-error: #a62016;
+    --stub-ok: #0b633b;
+    --stub-on-accent: white;
+  }
+
   html {
-    font-size: 62.5%;
+    font-size: calc(62.5% * var(--stub-preview-size, var(--stub-size, 1)));
     height: 100vh;
     width: 100%;
     background-color: #0f0f0f;
@@ -106,7 +127,12 @@ const style = css`
     min-height: 100vh;
     width: 100%;
     font-size: 1.6rem;
+    color: var(--stub-text, #fff);
     background-color: #0f0f0f;
+  }
+
+  :root[data-stub-palette], :root[data-stub-palette] body {
+    background-color: var(--stub-background);
   }
 
   #stub-root {
@@ -115,12 +141,12 @@ const style = css`
   }
 
   a {
-    color: #777777;
+    color: var(--stub-muted, #777777);
     text-decoration: none;
   }
 
   a:hover {
-    color: #fff;
+    color: var(--stub-text, #fff);
   }
 
   ul {

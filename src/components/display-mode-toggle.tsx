@@ -21,7 +21,7 @@ export const segmented = css`
   gap: 0.4rem;
   padding: 0.4rem;
   border-radius: 0.6rem;
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--stub-control, rgba(255, 255, 255, 0.05));
 
   button {
     display: flex;
@@ -32,16 +32,16 @@ export const segmented = css`
     border: none;
     border-radius: 0.4rem;
     background: transparent;
-    color: rgba(255, 255, 255, 0.45);
+    color: var(--stub-muted, rgba(255, 255, 255, 0.45));
     cursor: pointer;
     transition: background 0.15s, color 0.15s;
   }
 
-  button:hover { color: #fff; }
+  button:hover { color: var(--stub-text, #fff); }
 
   button[aria-pressed="true"] {
-    background: rgba(255, 255, 255, 0.12);
-    color: #fff;
+    background: var(--stub-hover, rgba(255, 255, 255, 0.12));
+    color: var(--stub-text, #fff);
   }
 `
 

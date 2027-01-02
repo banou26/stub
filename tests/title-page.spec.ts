@@ -349,6 +349,24 @@ test('an unreleased episode AniList schedules reads when it airs, the next count
   await expect(modal(page).locator('.episode .number').nth(3)).toHaveCSS('opacity', '0.45')
 })
 
+test('episode dates fit when the interface is enlarged on a phone', async ({ page }) => {
+  await page.addInitScript(() => {
+    if (window === parent) localStorage.setItem('stub.appearance.size', '140')
+  })
+  await page.setViewportSize({ width: 360, height: 780 })
+  for (const path of ['/title/', '/media/']) {
+    await page.goto(origin + path + AIRING)
+    const dates = page.locator(path === '/media/' ? '.modal .episode .side .date' : '[data-episodes] .episode .side .date')
+    await expect(dates).toHaveCount(6)
+    const clipped = await dates.evaluateAll(items => items.filter(el => {
+      const bounds = el.closest('.episode')!.getBoundingClientRect()
+      const text = el.getBoundingClientRect()
+      return text.left < bounds.left - 1 || text.right > bounds.right + 1 || text.bottom > bounds.bottom + 1
+    }).map(el => el.textContent))
+    expect(clipped).toEqual([])
+  }
+})
+
 test('unreleased episodes stay dim while the spoiler button stays visible and usable', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('stub.episodes.hide-spoilers', 'on'))
   await page.goto(origin + '/title/' + AIRING)
@@ -5274,6 +5292,7 @@ test('Export My list downloads the selected device history and Simkl entries wit
   await page.route(url => url.href.startsWith(stub), route => route.continue())
   await page.addInitScript(() => {
     if (window !== window.top) return
+    localStorage.setItem('stub.appearance.theme', JSON.stringify({ name: 'light' }))
     localStorage.setItem('stub.sessions', JSON.stringify(['simkl']))
     Object.assign(window, { simklFixture: { progress: 3, edits: [], reads: 0 } } satisfies SimklFixture)
   })
@@ -5331,6 +5350,8 @@ test('Export My list downloads the selected device history and Simkl entries wit
   await panel.getByRole('button', { name: 'View JSON' }).click()
   const text = panel.getByRole('textbox', { name: 'JSON' })
   await expect(text).toBeFocused()
+  await expect(text).toHaveCSS('background-color', 'rgb(246, 246, 244)')
+  await expect(text).toHaveCSS('color', 'rgb(28, 28, 33)')
   expect(JSON.parse(await text.inputValue())).toEqual(all)
   expect(await text.evaluate((field: HTMLTextAreaElement) =>
     field.readOnly && field.selectionStart === 0 && field.selectionEnd === field.value.length)).toBe(true)

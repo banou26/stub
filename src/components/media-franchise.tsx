@@ -7,6 +7,7 @@ import { lazy, Suspense } from 'preact/compat'
 import { useState } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 
+import { darkSurface } from './dark-surface'
 import { layer } from '../layers'
 import { Route } from '../router/path'
 import ErrorBoundary from './error-boundary'
@@ -21,10 +22,10 @@ const triggerStyle = css`
   gap: 0.6rem;
   min-width: 0;
   padding: 0.5rem 1.1rem;
-  border: 1px solid rgba(255, 255, 255, 0.18);
+  border: 1px solid var(--stub-line, rgba(255, 255, 255, 0.18));
   border-radius: 0.5rem;
   background: transparent;
-  color: rgba(255, 255, 255, 0.75);
+  color: var(--stub-text, rgba(255, 255, 255, 0.75));
   font-family: inherit;
   font-size: 1.3rem;
   font-weight: 600;
@@ -36,9 +37,9 @@ const triggerStyle = css`
   transition: all 0.15s ease;
 
   &:hover {
-    color: #fff;
-    border-color: rgba(255, 255, 255, 0.4);
-    background: rgba(255, 255, 255, 0.06);
+    color: var(--stub-text, #fff);
+    border-color: var(--stub-edge, rgba(255, 255, 255, 0.4));
+    background: var(--stub-control, rgba(255, 255, 255, 0.06));
   }
 
   svg { flex-shrink: 0; width: 1.5rem; height: 1.5rem; }
@@ -61,8 +62,9 @@ const overlayStyle = css`
     width: 100%;
     height: 100%;
     max-width: 170rem;
+    ${darkSurface}
     background: rgb(18, 18, 20);
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    border: 1px solid var(--stub-line, rgba(255, 255, 255, 0.1));
     border-radius: 0.8rem;
     overflow: hidden;
   }
@@ -76,12 +78,12 @@ const overlayStyle = css`
     /* the end padding clears the close button, which is positioned rather than in the flow */
     padding-block: 1.5rem;
     padding-inline: 2rem 7rem;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    border-bottom: 1px solid var(--stub-edge, rgba(255, 255, 255, 0.08));
 
     & > .title {
       font-size: 1.8rem;
       font-weight: 700;
-      color: #fff;
+      color: var(--stub-text, #fff);
       flex-shrink: 0;
     }
   }
@@ -95,13 +97,13 @@ const overlayStyle = css`
     justify-content: center;
     width: 3.4rem;
     height: 3.4rem;
-    border: 1px solid rgba(255, 255, 255, 0.15);
+    border: 1px solid var(--stub-line, rgba(255, 255, 255, 0.15));
     border-radius: 50%;
     background: transparent;
-    color: rgba(255, 255, 255, 0.7);
+    color: var(--stub-muted, rgba(255, 255, 255, 0.7));
     cursor: pointer;
 
-    &:hover { color: #fff; border-color: rgba(255, 255, 255, 0.4); }
+    &:hover { color: var(--stub-text, #fff); border-color: var(--stub-edge, rgba(255, 255, 255, 0.4)); }
     svg { width: 1.7rem; height: 1.7rem; }
   }
 

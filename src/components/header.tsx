@@ -97,7 +97,7 @@ const collapsedSearch = css`
       top: 50%;
       transform: translateY(-50%);
       width: auto;
-      background: #232323;
+      background: var(--stub-control, #232323);
     }
   }
 
@@ -119,7 +119,7 @@ const collapsedSearch = css`
     padding: 0 1rem;
     border: none;
     background: transparent;
-    color: rgba(255, 255, 255, 0.6);
+    color: var(--stub-muted, rgba(255, 255, 255, 0.6));
   }
 `
 
@@ -143,7 +143,7 @@ const style = css`
      kept in sync with one */
   height: var(--stub-header-height);
   padding: 0 3rem;
-  background: linear-gradient(180deg, rgba(15, 15, 15, 0.95) 0%, rgba(15, 15, 15, 0.55) 55%, rgba(15, 15, 15, 0) 100%);
+  background: var(--stub-solid-header, linear-gradient(180deg, rgba(15, 15, 15, 0.95) 0%, rgba(15, 15, 15, 0.55) 55%, rgba(15, 15, 15, 0) 100%));
   pointer-events: none;
 
   & > * {
@@ -158,14 +158,14 @@ const style = css`
      The border costs no height: box-sizing is border-box globally, so --stub-header-height still IS
      the bar, which is what the pages reserving it measure. */
   &.docked {
-    background: #0f0f0f;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    background: var(--stub-background, #0f0f0f);
+    border-bottom: 1px solid var(--stub-edge, rgba(255, 255, 255, 0.08));
     pointer-events: auto;
   }
 
   /* The wordmark, site links and button names sit over the home theater's trailer, so they take its title's outline. */
   .start, .actions .label {
-    text-shadow: rgb(0 0 0 / 80%) -1px -1px 0, rgb(0 0 0 / 80%) -1px 1px 0, rgb(0 0 0 / 80%) 1px -1px 0, rgb(0 0 0 / 80%) 1px 1px 0;
+    text-shadow: var(--stub-heading-shadow, rgb(0 0 0 / 80%) -1px -1px 0, rgb(0 0 0 / 80%) -1px 1px 0, rgb(0 0 0 / 80%) 1px -1px 0, rgb(0 0 0 / 80%) 1px 1px 0);
   }
 
   .start {
@@ -186,12 +186,12 @@ const style = css`
       background: none;
       border: none;
       border-radius: .7rem;
-      color: #eee;
+      color: var(--stub-text, #eee);
       cursor: pointer;
     }
-    button:hover:not([aria-disabled='true']) { background: #ffffff1a; }
-    button[aria-disabled='true'] { color: #888; cursor: default; }
-    button:focus-visible { outline: 2px solid white; }
+    button:hover:not([aria-disabled='true']) { background: var(--stub-hover, #ffffff1a); }
+    button[aria-disabled='true'] { color: var(--stub-muted, #888); cursor: default; }
+    button:focus-visible { outline: 2px solid var(--stub-text, white); }
     @media (max-width: 629px) {
       gap: 0;
       button { width: 2.6rem; height: 3.4rem; }
@@ -216,11 +216,11 @@ const style = css`
       display: inline-block;
       line-height: 2.4rem;
       white-space: nowrap;
-      color: rgba(255, 255, 255, 0.75);
+      color: var(--stub-text, rgba(255, 255, 255, 0.75));
 
       &:hover,
       &[aria-current='page'] {
-        color: #fff;
+        color: var(--stub-text, #fff);
       }
     }
 
@@ -245,11 +245,11 @@ const style = css`
     border: none;
     border-radius: 50%;
     background: transparent;
-    color: rgba(255, 255, 255, 0.7);
+    color: var(--stub-muted, rgba(255, 255, 255, 0.7));
     cursor: pointer;
 
     &:hover {
-      color: #fff;
+      color: var(--stub-text, #fff);
     }
 
     svg {
@@ -271,10 +271,10 @@ const style = css`
     letter-spacing: 0.05em;
     /* one lockup: from 769 to 900 px the row's 1fr track otherwise squeezes it and the icon wraps over the word */
     white-space: nowrap;
-    color: #fff;
+    color: var(--stub-text, #fff);
 
     &:hover {
-      color: #fff;
+      color: var(--stub-text, #fff);
     }
 
     /* centred on the capitals, so it stands over the word as far above as below */
@@ -313,26 +313,26 @@ const style = css`
     flex-shrink: 0;
     width: 4rem;
     height: 4rem;
-    border: 1px solid rgba(255, 255, 255, 0.15);
+    border: 1px solid var(--stub-line, rgba(255, 255, 255, 0.15));
     border-radius: 50%;
     background: transparent;
-    color: rgba(255, 255, 255, 0.6);
+    color: var(--stub-muted, rgba(255, 255, 255, 0.6));
     /* Escape returns focus to the search button as the field closes. Visibility must change immediately. */
     transition: color 0.15s, border-color 0.15s;
 
     &:hover {
-      color: rgba(255, 255, 255, 0.9);
-      border-color: rgba(255, 255, 255, 0.35);
+      color: var(--stub-text, rgba(255, 255, 255, 0.9));
+      border-color: var(--stub-edge, rgba(255, 255, 255, 0.35));
     }
 
     &:focus-visible {
-      outline: 2px solid rgba(255, 255, 255, 0.8);
+      outline: 2px solid var(--stub-text, rgba(255, 255, 255, 0.8));
       outline-offset: 2px;
     }
   }
 
   /* Watch party keeps its status colour and, even with its icon alone, its accessible name. */
-  .actions > :not(.live, .over) .label { color: #fff; }
+  .actions > :not(.live, .over) .label { color: var(--stub-text, #fff); }
   .actions > button .label {
     position: absolute;
     width: 1px;
@@ -385,15 +385,15 @@ const style = css`
     display: flex;
     align-items: center;
     width: 100%;
-    background: rgba(35, 35, 35, 0.85);
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: var(--stub-surface, rgba(35, 35, 35, 0.85));
+    border: 1px solid var(--stub-line, rgba(255, 255, 255, 0.1));
     border-radius: 0.8rem;
     backdrop-filter: blur(8px);
     transition: border-color 0.2s ease, background 0.2s ease;
 
     &:focus-within {
-      border-color: rgba(255, 255, 255, 0.35);
-      background: rgba(35, 35, 35, 0.95);
+      border-color: var(--stub-edge, rgba(255, 255, 255, 0.35));
+      background: var(--stub-surface, rgba(35, 35, 35, 0.95));
     }
 
     & > svg {
@@ -403,7 +403,7 @@ const style = css`
       transform: translateY(-50%);
       /* it labels the field, it is not a target of its own: a click on it belongs to the input under it */
       pointer-events: none;
-      color: rgba(255, 255, 255, 0.6);
+      color: var(--stub-muted, rgba(255, 255, 255, 0.6));
     }
 
     input {
@@ -414,12 +414,12 @@ const style = css`
       background: transparent;
       border: none;
       outline: none;
-      color: #fff;
+      color: var(--stub-text, #fff);
       font-family: inherit;
       font-size: 1.5rem;
 
       &::placeholder {
-        color: rgba(255, 255, 255, 0.4);
+        color: var(--stub-muted, rgba(255, 255, 255, 0.4));
       }
     }
 
@@ -435,17 +435,17 @@ const style = css`
       border: none;
       border-radius: 50%;
       background: transparent;
-      color: rgba(255, 255, 255, 0.6);
+      color: var(--stub-muted, rgba(255, 255, 255, 0.6));
       cursor: pointer;
 
       &:hover {
-        color: #fff;
+        color: var(--stub-text, #fff);
       }
 
       /* drawn inside the button, so it never crosses the field's border, whatever the field's height in the fallback
          font (1 px short on GitHub's runner, 2026-11-06) */
       &:focus-visible {
-        outline: 2px solid rgba(255, 255, 255, 0.8);
+        outline: 2px solid var(--stub-text, rgba(255, 255, 255, 0.8));
         outline-offset: -2px;
       }
     }
@@ -459,17 +459,17 @@ const style = css`
     display: none;
     position: absolute;
     inset-inline-end: .7rem;
-    color: #ccc;
+    color: var(--stub-muted, #ccc);
     font: inherit;
     font-size: 1.3rem;
     width: 2.4rem;
     height: 2.4rem;
-    background: #ffffff08;
-    border: 1px solid #ffffff3b;
+    background: var(--stub-control, #ffffff08);
+    border: 1px solid var(--stub-edge, #ffffff3b);
     border-radius: .5rem;
     cursor: pointer;
-    &:hover { color: white; border-color: #ffffff80; }
-    &:focus-visible { outline: 2px solid white; }
+    &:hover { color: var(--stub-text, white); border-color: var(--stub-accent, #ffffff80); }
+    &:focus-visible { outline: 2px solid var(--stub-text, white); }
   }
   .search:has(.picture) .jump-key { inset-inline-end: 4rem; }
   &[data-shortcut] .search:has(input:placeholder-shown) .jump-key { display: block; }
@@ -561,6 +561,18 @@ const style = css`
     ${collapsedSearch}
   }
 
+  /* The account button reserves 150px even at the largest text size. */
+  @media (max-width: 479px) {
+    &:not(.reader-nav) {
+      .logo { font-size: min(1.7rem, 18px); min-width: 24px; }
+      .sites-toggle { width: min(2.4rem, 24px); }
+      .menu-button { max-width: 34px; }
+      .actions, .start { gap: min(.4rem, 4px); }
+      .actions > .icon-button { width: min(3.4rem, 34px); height: min(3.4rem, 34px); }
+      .search-toggle { width: min(2.8rem, 28px); }
+    }
+  }
+
   /* the row's ends leave comfortable room beside the search button at 380 px and below */
   @media (max-width: 380px) {
     padding: 0 0.4rem;
@@ -571,13 +583,13 @@ const style = css`
     place-items: center;
     width: 4rem;
     height: 4.4rem;
-    color: #ddd;
+    color: var(--stub-text, #ddd);
     border-radius: 0.7rem;
     border: none;
     padding: 0;
     background: none;
     cursor: pointer;
-    &[aria-expanded='true'] { color: #fff; background: #272727; }
+    &[aria-expanded='true'] { color: var(--stub-text, #fff); background: var(--stub-control, #272727); }
   }
   &:has(.menu-button) {
     .logo { display: flex; align-items: center; justify-content: center; min-height: 4rem; }
@@ -625,7 +637,7 @@ const style = css`
     .search { width: min(29vw, 38rem); }
     .list-link { display: flex; }
     .logo, .icon-button, .sites-toggle {
-      &:focus-visible { outline: 2px solid white; outline-offset: 2px; }
+      &:focus-visible { outline: 2px solid var(--stub-text, white); outline-offset: 2px; }
     }
 
     @media (max-width: 1099px) {
@@ -647,7 +659,7 @@ const style = css`
         width: 4.4rem;
         height: 4.4rem;
         border: none;
-        color: rgba(255, 255, 255, 0.85);
+        color: var(--stub-text, rgba(255, 255, 255, 0.85));
       }
       .logo .icon { width: 2.4rem; height: 2.4rem; }
     }
@@ -663,14 +675,14 @@ const currentSiteStyle = css`
   }
 
   [aria-current='page'] {
-    color: #fff;
+    color: var(--stub-text, #fff);
   }
 
   hr {
     width: 100%;
     margin: 0.4rem 0;
     border: none;
-    border-block-start: 1px solid rgba(255, 255, 255, 0.12);
+    border-block-start: 1px solid var(--stub-line, rgba(255, 255, 255, 0.12));
   }
 `
 

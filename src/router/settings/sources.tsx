@@ -42,7 +42,7 @@ const style = css`
     min-width: 0;
     width: 24rem;
     padding-inline: 1rem .2rem;
-    border: 1px solid #39393d;
+    border: 1px solid var(--stub-edge, #39393d);
     border-radius: .8rem;
     color: var(--settings-muted);
     background: var(--settings-panel);
@@ -54,7 +54,7 @@ const style = css`
     height: 3.4rem;
     font: inherit;
     font-size: 1.35rem;
-    color: white;
+    color: var(--stub-text, white);
     background: none;
     border: none;
     outline: none;
@@ -73,7 +73,7 @@ const style = css`
     margin: 2rem 0 0.8rem;
     font-size: 1.4rem;
     font-weight: 600;
-    color: #ededee;
+    color: var(--stub-text, #ededee);
   }
 
   .part-head {
@@ -143,13 +143,13 @@ const style = css`
     width: 2.8rem;
     height: 2.8rem;
     border-radius: 0.7rem;
-    background: #ffffff0f;
+    background: var(--stub-control, #ffffff0f);
     overflow: hidden;
     transition: opacity 0.15s;
   }
 
   .card .icon img { width: 1.9rem; height: 1.9rem; object-fit: contain; }
-  .card .icon .letter { font-size: 1.4rem; font-weight: 600; color: #dedee0; }
+  .card .icon .letter { font-size: 1.4rem; font-weight: 600; color: var(--stub-text, #dedee0); }
 
   .card .title { flex: 1; min-width: 0; }
   /* two digits wide, so the icons of a list past nine line up */
@@ -164,7 +164,7 @@ const style = css`
     width: 2.6rem;
     height: 3.8rem;
     margin-inline-end: -0.6rem;
-    color: #8d8d93;
+    color: var(--stub-muted, #8d8d93);
     cursor: grab;
     touch-action: none;
     user-select: none;
@@ -173,7 +173,7 @@ const style = css`
     svg { width: 1.6rem; height: 1.6rem; }
   }
 
-  .card .grip:hover { color: #fff; }
+  .card .grip:hover { color: var(--stub-text, #fff); }
 
   /* it takes no pointer, so the card under the pointer can be found */
   .card[data-dragging] {
@@ -200,9 +200,9 @@ const style = css`
     svg { width: 1.7rem; height: 1.7rem; }
   }
 
-  .card .order button:hover:not([aria-disabled='true']) { color: #fff; background: #ffffff12; }
+  .card .order button:hover:not([aria-disabled='true']) { color: var(--stub-text, #fff); background: var(--stub-hover, #ffffff12); }
   .card .order button[aria-disabled='true'] { opacity: 0.35; cursor: default; }
-  .card h4 { font-size: 1.4rem; font-weight: 600; color: #f2f2f3; overflow-wrap: anywhere; transition: color 0.15s; }
+  .card h4 { font-size: 1.4rem; font-weight: 600; color: var(--stub-text, #f2f2f3); overflow-wrap: anywhere; transition: color 0.15s; }
   .card h4 a { color: inherit; text-decoration: none; }
   .card h4 a:hover, .card h4 a:focus-visible { color: var(--settings-accent); text-decoration: underline; text-underline-offset: 0.2em; }
   .card h4:focus-visible, .card h4 a:focus-visible { outline: 2px solid var(--settings-accent); outline-offset: 3px; }
@@ -233,7 +233,7 @@ const style = css`
   }
   .switches label > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .icon-switch { grid-column: 2; border-radius: .6rem; }
-  .icon-switch:hover { color: white; background: #ffffff0d; }
+  .icon-switch:hover { color: var(--stub-text, white); background: #ffffff0d; }
   .icon-switch input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
   .icon-switch:has(:focus-visible) { outline: 2px solid var(--settings-accent); outline-offset: 1px; }
 
@@ -249,7 +249,7 @@ const style = css`
 
   ol.cards .account { padding-inline-start: 2.6rem; }
   .card .account .state { margin-inline-end: auto; font-size: 1.25rem; }
-  .card .account .state.on { color: #4ade80; }
+  .card .account .state.on { color: var(--stub-ok, #4ade80); }
   .card .account .actions { margin-inline-start: auto; }
   .card .account .actions button { display: inline-flex; align-items: center; gap: 0.6rem; }
   .card .account .actions .confirm + .sync { display: none; }
@@ -294,7 +294,7 @@ const style = css`
     font-weight: 600;
   }
 
-  button.link-button:hover:not([aria-disabled='true']) { color: #ffad77; }
+  button.link-button:hover:not([aria-disabled='true']) { color: var(--stub-accent, #ffad77); }
   button.link-button[aria-disabled='true'] { color: var(--settings-muted); cursor: default; }
 
   .row.empty {

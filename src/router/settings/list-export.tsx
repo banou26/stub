@@ -16,19 +16,19 @@ const style = css`
   margin: 0;
   padding: .6rem var(--settings-pad) 1.2rem;
   border: 0;
-  legend { font-size: 1.4rem; font-weight: 600; color: #fff; }
+  legend { font-size: 1.4rem; font-weight: 600; color: var(--stub-text, #fff); }
   label { display: flex; align-items: center; gap: .9rem; min-height: 3.6rem; font-size: 1.35rem; cursor: pointer; }
-  input { width: 1.8rem; height: 1.8rem; accent-color: #f47521; }
+  input { width: 1.8rem; height: 1.8rem; accent-color: var(--stub-accent, #f47521); }
   .history { margin-inline-start: 2.7rem; }
   .actions { margin-block-start: 1rem; }
   textarea {
     box-sizing: border-box;
     width: 100%;
     padding: 1rem;
-    border: 1px solid #ffffff40;
+    border: 1px solid var(--stub-edge, #ffffff40);
     border-radius: .5rem;
-    background: #141414;
-    color: #fff;
+    background: var(--stub-background, #141414);
+    color: var(--stub-text, #fff);
     font: 1.4rem/1.5 monospace;
     resize: vertical;
     user-select: text;

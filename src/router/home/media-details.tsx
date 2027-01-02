@@ -599,7 +599,7 @@ export const SourceLinks = (
 }
 
 const episodesStyle = css`
-  border-top: 0.1rem solid rgba(255, 255, 255, 0.1);
+  border-top: 0.1rem solid var(--stub-line, rgba(255, 255, 255, 0.1));
 
   /* the room a row's loading mark hangs into, or a wrapped title's mark reaches the date; held after the marks go, so
      nothing moves */
@@ -610,8 +610,8 @@ const episodesStyle = css`
   .episode {
     position: relative;
     display: flex;
-    border-bottom: 0.1rem solid rgba(255, 255, 255, 0.1);
-    color: rgb(255, 255, 255);
+    border-bottom: 0.1rem solid var(--stub-line, rgba(255, 255, 255, 0.1));
+    color: var(--stub-text, rgb(255, 255, 255));
     text-decoration: none;
     overflow: hidden;
     height: 10rem;
@@ -626,17 +626,17 @@ const episodesStyle = css`
 
     /* inside the row, which clips what is drawn past it */
     & > .episode-link:focus-visible {
-      outline: 2px solid rgba(255, 255, 255, 0.8);
+      outline: 2px solid var(--stub-text, rgba(255, 255, 255, 0.8));
       outline-offset: -2px;
     }
 
     &:hover {
-      background-color: rgba(255, 255, 255, 0.05);
+      background-color: var(--stub-control, rgba(255, 255, 255, 0.05));
     }
 
     /* the episode playing */
     &:has(> .episode-link[aria-current]) {
-      background-color: rgba(255, 255, 255, 0.08);
+      background-color: var(--stub-hover, rgba(255, 255, 255, 0.08));
       box-shadow: inset calc(0.3rem * var(--inline-sign, 1)) 0 0 #fff;
     }
 
@@ -661,7 +661,7 @@ const episodesStyle = css`
       margin: auto 0;
       height: 7.5rem;
       aspect-ratio: 16 / 9;
-      background-color: rgb(35, 35, 35);
+      background-color: var(--stub-control, rgb(35, 35, 35));
       border-radius: .5rem;
       margin-inline-end: 2.5rem;
       /* decorative only, let the row link under it take hovers and clicks */
@@ -747,7 +747,7 @@ const episodesStyle = css`
           padding: 0.15em 0.45em;
           border: 1px solid currentColor;
           border-radius: 0.4rem;
-          color: rgba(255, 255, 255, 0.8);
+          color: var(--stub-text, rgba(255, 255, 255, 0.8));
           font-size: 1.2rem;
           font-weight: 600;
           vertical-align: 0.12em;
@@ -802,7 +802,7 @@ const episodesStyle = css`
       & > .date {
         font-size: 1.5rem;
         font-weight: 600;
-        color: rgba(255, 255, 255, 0.8);
+        color: var(--stub-text, rgba(255, 255, 255, 0.8));
         white-space: nowrap;
         text-align: end;
       }
@@ -814,8 +814,8 @@ const episodesStyle = css`
         align-items: center;
         padding: 0.2rem 0.6rem;
         border-radius: 0.4rem;
-        border: 0.1rem solid rgba(255, 255, 255, 0.14);
-        background: rgba(255, 255, 255, 0.06);
+        border: 0.1rem solid var(--stub-line, rgba(255, 255, 255, 0.14));
+        background: var(--stub-control, rgba(255, 255, 255, 0.06));
         color: inherit;
         font: inherit;
         font-size: 1.3rem;
@@ -825,12 +825,12 @@ const episodesStyle = css`
           cursor: pointer;
 
           &:hover {
-            background: rgba(255, 255, 255, 0.12);
-            border-color: rgba(255, 255, 255, 0.28);
+            background: var(--stub-hover, rgba(255, 255, 255, 0.12));
+            border-color: var(--stub-edge, rgba(255, 255, 255, 0.28));
           }
 
           &:focus-visible {
-            outline: 2px solid rgba(255, 255, 255, 0.8);
+            outline: 2px solid var(--stub-text, rgba(255, 255, 255, 0.8));
             outline-offset: 2px;
           }
         }
@@ -863,7 +863,7 @@ const episodesStyle = css`
 
   & > .empty {
     padding: 3rem 0;
-    color: rgba(255, 255, 255, 0.6);
+    color: var(--stub-muted, rgba(255, 255, 255, 0.6));
     font-size: 1.6rem;
     text-align: center;
   }
@@ -882,7 +882,7 @@ const episodesStyle = css`
       height: 12.5rem;
       padding: 0.8rem 0;
 
-      &:has(.src:nth-child(5)) { height: auto; min-height: 12.5rem; }
+      &:has(.src:nth-child(5)), &:has(.side > .date) { height: auto; min-height: 12.5rem; }
 
       .number {
         grid-row: span 2;
@@ -933,6 +933,8 @@ const episodesStyle = css`
         gap: 0.8rem;
         padding-block: 0.4rem 0;
         padding-inline: 0 1rem;
+        min-width: 0;
+        & > .date { white-space: normal; overflow-wrap: anywhere; text-align: start; }
       }
     }
   }
@@ -1124,7 +1126,7 @@ export const jumpStyle = css`
     align-items: center;
     gap: 0.8rem;
     font-size: 1.4rem;
-    color: rgba(255, 255, 255, 0.8);
+    color: var(--stub-text, rgba(255, 255, 255, 0.8));
   }
 
   & input {
@@ -1132,9 +1134,9 @@ export const jumpStyle = css`
     height: 3.2rem;
     padding: 0 0.8rem;
     border-radius: 0.6rem;
-    border: 0.1rem solid rgba(255, 255, 255, 0.18);
-    background: rgb(30, 30, 30);
-    color: #fff;
+    border: 0.1rem solid var(--stub-line, rgba(255, 255, 255, 0.18));
+    background: var(--stub-surface, rgb(30, 30, 30));
+    color: var(--stub-text, #fff);
     font: inherit;
     font-variant-numeric: tabular-nums;
   }

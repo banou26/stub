@@ -22,16 +22,16 @@ const selectStyle = css`
   max-width: 100%;
   min-height: 4.4rem;
   border-radius: .8rem;
-  border: 1px solid #ffffff40;
-  background: #232326;
-  color: #fff;
+  border: 1px solid var(--stub-edge, #ffffff40);
+  background: var(--stub-control, #232326);
+  color: var(--stub-text, #fff);
   padding-inline: 1.2rem;
   cursor: pointer;
   font: inherit;
   font-size: 1.5rem;
   font-weight: 600;
-  &:hover { border-color: #ffffff90; }
-  &:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+  &:hover { border-color: var(--stub-edge, #ffffff90); }
+  &:focus-visible { outline: 2px solid var(--stub-text, #fff); outline-offset: 3px; }
 `
 
 const useRanking = (active: boolean, animeShelf: AnimeShelf, genre?: string) => {

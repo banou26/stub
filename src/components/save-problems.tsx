@@ -12,15 +12,15 @@ const style = css`
   flex-wrap: wrap;
   gap: 0.8rem;
   font-size: 1.2rem;
-  color: #f87171;
+  color: var(--stub-error, #f87171);
 
   button {
     height: 2.6rem;
     padding: 0 1rem;
     border-radius: 0.6rem;
-    border: 0.1rem solid rgba(255, 255, 255, 0.18);
-    background: rgba(255, 255, 255, 0.05);
-    color: #fff;
+    border: 0.1rem solid var(--stub-line, rgba(255, 255, 255, 0.18));
+    background: var(--stub-control, rgba(255, 255, 255, 0.05));
+    color: var(--stub-text, #fff);
     font: inherit;
     cursor: pointer;
     &:disabled { opacity: 0.5; cursor: default; }

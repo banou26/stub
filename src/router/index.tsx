@@ -18,6 +18,7 @@ import { pluginHref } from '../plugin-url'
 import { useInterfaceEntry } from '../interfaces/navigation'
 import { InterfaceBrowser } from '../interfaces/browser'
 import Header from '../components/header'
+import BuiltinAppearance from '../components/builtin-appearance'
 import Footer from '../components/footer'
 import PluginNotice from '../components/plugin-notice'
 import Home, { ReadingHome } from './home'
@@ -129,6 +130,7 @@ const Browsing = () => {
   useLayoutEffect(() => setTrackerView(!entry && tracking), [entry, tracking])
   return entry ? <InterfaceBrowser key={entry.visit.id} entry={entry}/> : (
     <>
+      <BuiltinAppearance/>
       <Header/>
       <main className="content">
         <Pages/>

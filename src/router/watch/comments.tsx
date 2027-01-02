@@ -34,15 +34,15 @@ const tabs = css`
     border: none;
     border-block-end: 2px solid transparent;
     background: none;
-    color: rgba(255, 255, 255, 0.7);
+    color: var(--stub-muted, rgba(255, 255, 255, 0.7));
     font: inherit;
     font-size: 2rem;
     font-weight: 700;
     overflow-wrap: anywhere;
     cursor: pointer;
 
-    &:hover, &[aria-expanded] { color: #fff; }
-    &[aria-selected='true'] { border-block-end-color: #fff; color: #fff; }
+    &:hover, &[aria-expanded] { color: var(--stub-text, #fff); }
+    &[aria-selected='true'] { border-block-end-color: var(--stub-text, #fff); color: var(--stub-text, #fff); }
     &:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
     &[aria-expanded='true'] > svg { rotate: 180deg; }
   }

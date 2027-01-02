@@ -14,20 +14,21 @@ export const statusTabs = css`
     gap: 0.6rem;
     padding: 0.5rem 1.3rem;
     border-radius: 2rem;
-    border: 1px solid rgba(255, 255, 255, 0.15);
+    border: 1px solid var(--stub-line, rgba(255, 255, 255, 0.15));
     background: transparent;
-    color: rgba(255, 255, 255, 0.6);
+    color: var(--stub-muted, rgba(255, 255, 255, 0.6));
     font-size: 1.4rem;
     font-family: inherit;
     cursor: pointer;
   }
 
-  .tab:hover { color: rgba(255, 255, 255, 0.9); }
+  .tab:hover { color: var(--stub-text, rgba(255, 255, 255, 0.9)); }
   .tab .count { font-variant-numeric: tabular-nums; opacity: 0.6; }
+  :root[data-stub-palette] & .tab .count { opacity: 1; }
 
   .tab[aria-pressed='true'] {
-    background: #fff;
-    color: #000;
-    border-color: #fff;
+    background: var(--stub-accent, #fff);
+    color: var(--stub-on-accent, #000);
+    border-color: var(--stub-accent, #fff);
   }
 `

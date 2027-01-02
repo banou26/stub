@@ -3,12 +3,13 @@ import type { GridProps } from 'react-window'
 
 import { css } from '@emotion/react'
 import { Grid, useGridCallbackRef } from 'react-window'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/compat'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'preact/compat'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useIntl } from 'react-intl'
 
 import Draggable from '../../components/draggable'
 import { LANDSCAPE_BOX } from '../../components/media-title'
+import { readSize, watchSize } from '../../utils/appearance'
 import { dismissOnDrag } from './poster-lift'
 import { rowLeft, showRow } from '../scroll-reset'
 
@@ -81,7 +82,7 @@ const style = css`
     grid-gap: 1rem;
     padding-bottom: 0.5rem;
     scrollbar-width: thin;
-    scrollbar-color: rgb(134, 132, 141) rgb(15, 15, 15);
+    scrollbar-color: var(--stub-muted, rgb(134, 132, 141)) var(--stub-background, rgb(15, 15, 15));
   }
 
   @media ${PHONE} {
@@ -101,8 +102,12 @@ export const useRowCard = (landscape = false): RowCard => {
     query.addEventListener('change', change)
     return () => query.removeEventListener('change', change)
   }, [query])
-  if (landscape) return phone ? PHONE_LANDSCAPE_CARD : LANDSCAPE_CARD
-  return phone ? PHONE_ROW_CARD : ROW_CARD
+  const size = useSyncExternalStore(watchSize, readSize)
+  const card = landscape ? (phone ? PHONE_LANDSCAPE_CARD : LANDSCAPE_CARD) : (phone ? PHONE_ROW_CARD : ROW_CARD)
+  return useMemo(() => size === 100 ? card : {
+    width: Math.round(card.width * size / 100),
+    height: Math.round(card.height * size / 100),
+  }, [card, size])
 }
 
 /** What a row draws in each cell: `style` places the cell, `card` is its size. */

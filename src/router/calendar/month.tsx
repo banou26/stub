@@ -29,7 +29,7 @@ const style = css`
     padding: 0 0.6rem 0.4rem;
     font-size: 1.3rem;
     font-weight: 600;
-    color: rgba(255, 255, 255, 0.65);
+    color: var(--stub-muted, rgba(255, 255, 255, 0.65));
   }
 
   .cell {
@@ -43,24 +43,24 @@ const style = css`
     padding: 0.8rem;
     border: 1px solid transparent;
     border-radius: 1rem;
-    background: rgb(22, 22, 24);
-    color: #fff;
+    background: var(--stub-surface, rgb(22, 22, 24));
+    color: var(--stub-text, #fff);
     font: inherit;
     text-align: start;
     cursor: pointer;
 
-    &:hover { background: rgb(32, 32, 35); }
+    &:hover { background: var(--stub-control, rgb(32, 32, 35)); }
     &:focus-visible {
-      outline: 2px solid rgba(255, 255, 255, 0.8);
+      outline: 2px solid var(--stub-text, rgba(255, 255, 255, 0.8));
       outline-offset: 2px;
     }
     &[aria-pressed='true'] {
-      border-color: #fff;
+      border-color: var(--stub-muted, #fff);
     }
     &:disabled { cursor: default; }
     &.other {
-      background: rgb(17, 17, 18);
-      color: rgba(255, 255, 255, 0.65);
+      background: var(--stub-surface, rgb(17, 17, 18));
+      color: var(--stub-muted, rgba(255, 255, 255, 0.65));
     }
   }
 
@@ -104,7 +104,7 @@ const style = css`
     flex-shrink: 0;
     font-size: 1.3rem;
     font-weight: 700;
-    color: rgba(255, 255, 255, 0.85);
+    color: var(--stub-text, rgba(255, 255, 255, 0.85));
   }
 
   .agenda {
@@ -112,7 +112,7 @@ const style = css`
     max-width: 84rem;
     padding: 1.2rem;
     border-radius: 1.2rem;
-    background: rgb(22, 22, 24);
+    background: var(--stub-surface, rgb(22, 22, 24));
   }
 
   @media (max-width: 1400px) {
@@ -134,7 +134,7 @@ const style = css`
       display: block;
       font-size: 1.2rem;
       font-weight: 700;
-      color: rgba(255, 255, 255, 0.85);
+      color: var(--stub-text, rgba(255, 255, 255, 0.85));
     }
     .agenda { padding: 0.8rem 0.4rem; }
   }

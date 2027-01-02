@@ -88,22 +88,22 @@ const style = css`
     height: 3.4rem;
     padding: 0 1rem;
     border-radius: 0.6rem;
-    border: 0.1rem solid rgba(255, 255, 255, 0.18);
-    background: rgba(255, 255, 255, 0.05);
-    color: #fff;
+    border: 0.1rem solid var(--stub-line, rgba(255, 255, 255, 0.18));
+    background: var(--stub-control, rgba(255, 255, 255, 0.05));
+    color: var(--stub-text, #fff);
     font: inherit;
     font-size: 1.4rem;
   }
   button { cursor: pointer; }
   button:disabled, select:disabled { opacity: 0.5; cursor: default; }
   .star .value { font-weight: 600; }
-  select option { background: #17171a; }
+  select option { background: var(--stub-surface, #17171a); }
   /* the width "Plan to watch" gave it, so offering Remove from list never widens it and wraps the row; the longest
      status fits in it in DejaVu Sans only with this inset (Russian's Просмотрено, 2026-10-31) */
   select { width: 14rem; padding: 0 0.6rem; }
 
   button.watched svg { opacity: 0.35; }
-  button.watched.on { border-color: rgba(74, 222, 128, 0.5); background: rgba(74, 222, 128, 0.12); color: #4ade80; }
+  button.watched.on { border-color: rgba(74, 222, 128, 0.5); background: rgba(74, 222, 128, 0.12); color: var(--stub-ok, #4ade80); }
   button.watched.on svg { opacity: 1; }
 
   .progress-field {
@@ -112,22 +112,22 @@ const style = css`
       width: 4.4ch;
       padding: 0;
       border: none;
-      border-bottom: 0.1rem solid rgba(255, 255, 255, 0.3);
+      border-bottom: 0.1rem solid var(--stub-edge, rgba(255, 255, 255, 0.3));
       background: none;
-      color: #fff;
+      color: var(--stub-text, #fff);
       font: inherit;
       text-align: center;
       -moz-appearance: textfield;
       &::-webkit-inner-spin-button { display: none; }
     }
-    .of { color: rgba(255, 255, 255, 0.6); }
+    .of { color: var(--stub-muted, rgba(255, 255, 255, 0.6)); }
     .more {
       justify-content: center;
       width: 2.6rem;
       height: 2.6rem;
       padding: 0;
       border-radius: 50%;
-      border-color: rgba(255, 255, 255, 0.25);
+      border-color: var(--stub-edge, rgba(255, 255, 255, 0.25));
     }
   }
   .differs { width: 0.7rem; height: 0.7rem; border-radius: 50%; background: #fb923c; }
@@ -173,7 +173,7 @@ const style = css`
     width: 2.2rem;
     height: 2.2rem;
     border-radius: 0.5rem;
-    background: rgba(255, 255, 255, 0.08);
+    background: var(--stub-hover, rgba(255, 255, 255, 0.08));
     font-size: 1.2rem;
     font-weight: 700;
     overflow: hidden;
@@ -183,15 +183,15 @@ const style = css`
   .chip {
     position: relative;
     padding: 0 0.6rem;
-    border-color: rgba(255, 255, 255, 0.12);
+    border-color: var(--stub-line, rgba(255, 255, 255, 0.12));
     background: none;
-    &:focus-within { outline: 0.2rem solid #fff; outline-offset: 0.1rem; }
+    &:focus-within { outline: 0.2rem solid var(--stub-text, #fff); outline-offset: 0.1rem; }
     > .logo-button { height: auto; padding: 0; border: none; background: none; }
     /* the check takes the chip's free area, the gap and the padding beside it included */
     > label { display: flex; align-items: center; align-self: stretch; margin: 0 -0.6rem; padding: 0 0.6rem; cursor: pointer; }
     .slot { display: flex; align-items: center; justify-content: center; width: 1.6rem; height: 1.6rem; }
     .check { width: 1.6rem; height: 1.6rem; border-radius: 50%; background: #4ade80; color: #000; display: flex; align-items: center; justify-content: center; }
-    .ring { width: 1.4rem; height: 1.4rem; border-radius: 50%; border: 0.15rem solid rgba(255, 255, 255, 0.45); }
+    .ring { width: 1.4rem; height: 1.4rem; border-radius: 50%; border: 0.15rem solid var(--stub-edge, rgba(255, 255, 255, 0.45)); }
     .badge { position: absolute; top: 0.2rem; inset-inline-start: 2.4rem; width: 0.8rem; height: 0.8rem; border-radius: 50%; }
     .badge.amber { background: #fb923c; }
     .badge.red { background: #f87171; }
@@ -216,8 +216,8 @@ const style = css`
     max-width: calc(100vw - 1.6rem);
     padding: 1.2rem;
     border-radius: 0.8rem;
-    border: 0.1rem solid rgba(255, 255, 255, 0.15);
-    background: #17171a;
+    border: 0.1rem solid var(--stub-line, rgba(255, 255, 255, 0.15));
+    background: var(--stub-surface, #17171a);
     box-shadow: 0 1.2rem 3rem rgba(0, 0, 0, 0.6);
     cursor: default;
     &:has([data-entry-edit]) {
@@ -226,14 +226,14 @@ const style = css`
       overscroll-behavior: contain;
     }
     .head { display: flex; align-items: center; gap: 0.8rem; font-weight: 600; }
-    .account { font-weight: normal; color: rgba(255, 255, 255, 0.55); }
-    .why { max-width: 34rem; font-size: 1.2rem; color: rgba(255, 255, 255, 0.6); }
+    .account { font-weight: normal; color: var(--stub-muted, rgba(255, 255, 255, 0.55)); }
+    .why { max-width: 34rem; font-size: 1.2rem; color: var(--stub-muted, rgba(255, 255, 255, 0.6)); }
   }
   .spin { animation: tracking-spin 1s linear infinite; }
   @keyframes tracking-spin { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
 
-  .notes { display: flex; flex-direction: column; gap: 0.4rem; font-size: 1.2rem; color: rgba(255, 255, 255, 0.6); }
+  .notes { display: flex; flex-direction: column; gap: 0.4rem; font-size: 1.2rem; color: var(--stub-muted, rgba(255, 255, 255, 0.6)); }
   .note { display: flex; align-items: center; gap: 0.8rem; flex-wrap: wrap; }
   .note button { height: 2.6rem; font-size: 1.2rem; }
 

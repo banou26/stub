@@ -18,9 +18,9 @@ const style = css`
   position: relative;
   --card-gutter: 100px;
   .discovery-tabs { margin-inline: var(--card-gutter); }
-  .status { padding-inline: var(--card-gutter); font-size: 1.6rem; color: #bbb; }
+  .status { padding-inline: var(--card-gutter); font-size: 1.6rem; color: var(--stub-muted, #bbb); }
   .status a, .status button {
-    color: #fff; font: inherit; text-decoration: underline; text-underline-offset: 0.25em;
+    color: var(--stub-text, #fff); font: inherit; text-decoration: underline; text-underline-offset: 0.25em;
     cursor: pointer; background: none; border: 0; padding: 0.8rem 0;
   }
   @media (max-width: 768px) { --card-gutter: 1.5rem; }

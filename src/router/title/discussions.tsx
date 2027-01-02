@@ -33,8 +33,8 @@ const style = css`
     scroll-margin-block: 9rem;
   }
 
-  .action:hover, .row a:hover { text-decoration: underline; color: #fff; }
-  :is(.action, .row a, .opening, .topics):focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  .action:hover, .row a:hover { text-decoration: underline; color: var(--stub-text, #fff); }
+  :is(.action, .row a, .opening, .topics):focus-visible { outline: 2px solid var(--stub-text, #fff); outline-offset: 2px; }
   .action[aria-expanded='true'] > svg { rotate: 180deg; }
   .action > svg { flex: none; }
 
@@ -49,13 +49,13 @@ const style = css`
   .topics > li {
     padding-inline: 1.2rem 0.4rem;
     border-radius: 0.6rem;
-    background: rgba(255, 255, 255, 0.05);
+    background: var(--stub-control, rgba(255, 255, 255, 0.05));
   }
 
   .row { display: flex; align-items: center; gap: 0.8rem; }
   .row > .action { flex: 1; min-width: 0; padding-block: 0.7rem; }
   .row a { justify-content: center; width: 4.4rem; }
-  .row a, .count { flex: none; color: rgba(255, 255, 255, 0.7); }
+  .row a, .count { flex: none; color: var(--stub-muted, rgba(255, 255, 255, 0.7)); }
   .reading { padding-block: 0.8rem 1.6rem; padding-inline-end: 0.8rem; }
   .opening { margin: 0 0 2rem; max-width: 75ch; line-height: 1.5; white-space: pre-wrap; }
   .status:not(:empty) { margin-block: 1rem; }

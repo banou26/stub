@@ -27,10 +27,10 @@ const style = css`
   height: 23rem;
   border-radius: 0.8rem;
   overflow: hidden;
-  background: rgba(255, 255, 255, 0.04);
-  color: rgba(255, 255, 255, 0.85);
+  background: var(--stub-control, rgba(255, 255, 255, 0.04));
+  color: var(--stub-text, rgba(255, 255, 255, 0.85));
 
-  &:hover { color: rgba(255, 255, 255, 0.85); }
+  &:hover { color: var(--stub-text, rgba(255, 255, 255, 0.85)); }
   &:hover .title { color: #fff; }
 
   .cover {
@@ -89,19 +89,19 @@ const style = css`
   }
 
   .airing-label {
-    color: rgba(255, 255, 255, 0.5);
+    color: var(--stub-muted, rgba(255, 255, 255, 0.5));
     font-size: 1.3rem;
   }
 
   .airing-value {
     font-size: 1.8rem;
     font-weight: 500;
-    color: #fff;
+    color: var(--stub-text, #fff);
   }
 
   .meta {
     font-size: 1.3rem;
-    color: rgba(255, 255, 255, 0.5);
+    color: var(--stub-muted, rgba(255, 255, 255, 0.5));
   }
 
   /* NOT flex: 1. A line clamp puts the ellipsis on the clamp line but leaves the lines after it in
@@ -111,7 +111,7 @@ const style = css`
   .description {
     font-size: 1.3rem;
     line-height: 1.5;
-    color: rgba(255, 255, 255, 0.6);
+    color: var(--stub-muted, rgba(255, 255, 255, 0.6));
     display: -webkit-box;
     -webkit-line-clamp: 5;
     -webkit-box-orient: vertical;

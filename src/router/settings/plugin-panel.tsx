@@ -18,8 +18,8 @@ const panel = css`
     margin: auto;
     width: min(54rem, 100%);
     height: min(56rem, 100%);
-    background: #181818;
-    color: #fff;
+    background: var(--stub-surface, #181818);
+    color: var(--stub-text, #fff);
     border-radius: 1rem;
     overflow: hidden;
     outline: none;

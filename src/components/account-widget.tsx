@@ -24,17 +24,17 @@ const style = css`
   padding-block: 0.4rem;
   padding-inline: 1.2rem 0.6rem;
   height: 4rem;
-  border: 1px solid rgba(255, 255, 255, 0.15);
+  border: 1px solid var(--stub-line, rgba(255, 255, 255, 0.15));
   border-radius: 2rem;
   background: transparent;
-  color: rgba(255, 255, 255, 0.6);
+  color: var(--stub-muted, rgba(255, 255, 255, 0.6));
   font-family: inherit;
   cursor: pointer;
   transition: all 0.15s;
 
   &:hover, &[aria-expanded='true'] {
-    color: rgba(255, 255, 255, 0.9);
-    border-color: rgba(255, 255, 255, 0.35);
+    color: var(--stub-text, rgba(255, 255, 255, 0.9));
+    border-color: var(--stub-edge, rgba(255, 255, 255, 0.35));
   }
 
   .who {
@@ -53,7 +53,7 @@ const style = css`
     white-space: nowrap;
     font-size: 1.4rem;
     font-weight: 600;
-    color: rgba(255, 255, 255, 0.85);
+    color: var(--stub-text, rgba(255, 255, 255, 0.85));
   }
 
   .tier {
@@ -63,8 +63,8 @@ const style = css`
     letter-spacing: 0.06em;
   }
 
-  .tier.premium { color: #7dd3a0; }
-  .tier.free { color: rgba(255, 255, 255, 0.45); }
+  .tier.premium { color: var(--stub-ok, #7dd3a0); }
+  .tier.free { color: var(--stub-muted, rgba(255, 255, 255, 0.45)); }
 
   .chevron { flex-shrink: 0; }
 
@@ -104,9 +104,9 @@ export const menuStyle = css`
   flex-direction: column;
   min-width: 18rem;
   padding: 0.6rem;
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  border: 1px solid var(--stub-line, rgba(255, 255, 255, 0.12));
   border-radius: 0.8rem;
-  background: rgba(25, 25, 25, 0.97);
+  background: var(--stub-surface, rgba(25, 25, 25, 0.97));
   backdrop-filter: blur(8px);
   box-shadow: 0 1.2rem 3rem rgba(0, 0, 0, 0.5);
 
@@ -118,7 +118,7 @@ export const menuStyle = css`
     border: none;
     border-radius: 0.5rem;
     background: transparent;
-    color: rgba(255, 255, 255, 0.7);
+    color: var(--stub-muted, rgba(255, 255, 255, 0.7));
     font-family: inherit;
     font-size: 1.4rem;
     text-align: start;
@@ -127,8 +127,8 @@ export const menuStyle = css`
     transition: background 0.15s, color 0.15s;
 
     &:hover:not(:disabled) {
-      background: rgba(255, 255, 255, 0.08);
-      color: #fff;
+      background: var(--stub-hover, rgba(255, 255, 255, 0.08));
+      color: var(--stub-text, #fff);
     }
 
     &:disabled {

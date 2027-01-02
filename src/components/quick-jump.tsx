@@ -25,28 +25,28 @@ const style = css`
   max-width: none;
   max-height: 80dvh;
   margin: min(13dvh, 10rem) auto auto;
-  border: 1px solid #444447;
+  border: 1px solid var(--stub-edge, #444447);
   border-radius: 1.4rem;
-  color: #efefef;
-  background: #1a1a1c;
+  color: var(--stub-text, #efefef);
+  background: var(--stub-surface, #1a1a1c);
   box-shadow: 0 2rem 6rem #0007;
   overflow: hidden;
   &::backdrop { background: #0009; }
   .field, li { display: flex; align-items: center; gap: 1.2rem; }
-  .field { padding: 1rem 1.2rem 1rem 1.8rem; border-bottom: 1px solid #363639; }
+  .field { padding: 1rem 1.2rem 1rem 1.8rem; border-bottom: 1px solid var(--stub-line, #363639); }
   input, button { background: none; border: none; font: inherit; color: inherit; }
   input { flex: 1; min-width: 0; outline: none; font-size: 1.7rem; }
-  input::placeholder { color: #adadb1; }
-  .field:focus-within { border-color: #ff9554; }
+  input::placeholder { color: var(--stub-muted, #adadb1); }
+  .field:focus-within { border-color: var(--stub-accent, #ff9554); }
   button { display: grid; place-items: center; width: 3.6rem; height: 3.6rem; border-radius: .6rem; cursor: pointer; }
-  button:focus-visible { outline: 2px solid #ff9554; }
+  button:focus-visible { outline: 2px solid var(--stub-accent, #ff9554); }
   ul { max-height: min(48rem, 80dvh - 6rem); overflow-y: auto; overscroll-behavior: contain; padding: .7rem; }
   li { min-height: 4.4rem; padding: .7rem 1rem; border-radius: .8rem; font-size: 1.45rem; cursor: pointer; }
-  svg { flex: none; color: #b6b6bc; }
-  li[aria-selected=true], button:hover { background: #303033; color: white; }
-  li[aria-selected=true] svg { color: #ffa268; }
+  svg { flex: none; color: var(--stub-muted, #b6b6bc); }
+  li[aria-selected=true], button:hover { background: var(--stub-control, #303033); color: var(--stub-text, white); }
+  li[aria-selected=true] svg { color: var(--stub-accent, #ffa268); }
   bdi { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  small { color: #bdbdc2; }
+  small { color: var(--stub-muted, #bdbdc2); }
   img { width: 3rem; height: 4.2rem; border-radius: .35rem; object-fit: cover; }
 `
 

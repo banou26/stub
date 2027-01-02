@@ -19,7 +19,7 @@ const style = css`
   gap: 0.8rem;
   margin-top: 1rem;
   font-size: 1.3rem;
-  color: rgba(255, 255, 255, 0.7);
+  color: var(--stub-muted, rgba(255, 255, 255, 0.7));
 
   .line {
     display: flex;
@@ -32,12 +32,12 @@ const style = css`
   button {
     padding: 0.4rem 1.1rem;
     border-radius: 0.6rem;
-    border: 0.1rem solid rgba(255, 255, 255, 0.2);
+    border: 0.1rem solid var(--stub-edge, rgba(255, 255, 255, 0.2));
     background: none;
     color: inherit;
     font: inherit;
     cursor: pointer;
-    &:hover { background: rgba(255, 255, 255, 0.08); }
+    &:hover { background: var(--stub-hover, rgba(255, 255, 255, 0.08)); }
     &:disabled { opacity: 0.5; cursor: default; }
   }
 `

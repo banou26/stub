@@ -19,7 +19,7 @@ const style = css`
   section { padding: 1.6rem var(--settings-pad); }
   h3 { font-variant-numeric: tabular-nums; }
   h3:first-of-type { color: var(--settings-accent); }
-  ul { margin-block-start: .6rem; padding-inline-start: 1.8rem; list-style: disc; color: #dddde2; }
+  ul { margin-block-start: .6rem; padding-inline-start: 1.8rem; list-style: disc; color: var(--stub-text, #dddde2); }
   li + li { margin-block-start: .4rem; }
   li::marker { color: var(--settings-muted); }
   ul + h3 { margin-block-start: 1.6rem; }

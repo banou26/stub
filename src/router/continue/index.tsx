@@ -13,7 +13,7 @@ const style = css`
     margin-bottom: 2rem;
     font-size: 2.4rem;
     font-weight: 600;
-    color: rgba(255, 255, 255, 0.85);
+    color: var(--stub-text, rgba(255, 255, 255, 0.85));
   }
 
   .grid {
@@ -27,7 +27,7 @@ const style = css`
 
   .status {
     font-size: 1.8rem;
-    color: rgba(255, 255, 255, 0.5);
+    color: var(--stub-muted, rgba(255, 255, 255, 0.5));
   }
 
   @media (max-width: 768px) {

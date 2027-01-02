@@ -13,6 +13,7 @@ import { gamepad, historyButtons } from '../../utils/navigation-preferences'
 import { typedPluginUri } from '../../utils/plugin-links'
 import { useSetting } from '../../utils/use-setting'
 import { Switch } from './playback'
+import DisplaySettings from './display'
 
 const appName = 'Stub'
 const packageName = (pin: Choice) => pin.version ? `${pin.name} ${pin.version}` : pin.name
@@ -135,6 +136,7 @@ export function Appearance() {
   if (chosen) pins.push(chosen)
   return (
     <div css={style}>
+      <DisplaySettings/>
       <div className="rows">
         <Switch on={buttons} set={historyButtons.set}>
           {intl.formatMessage({ id: 'Back and Forward buttons', defaultMessage: 'Back and Forward buttons' })}

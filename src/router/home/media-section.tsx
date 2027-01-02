@@ -32,16 +32,16 @@ position: relative;
 & > .list-container > .pending {
   display: flex;
   gap: 10px;
-  height: ${ROW_CARD.height + 5}px;
+  height: calc(${ROW_CARD.height}px * var(--stub-size, 1) + 5px);
   padding-inline-start: var(--card-gutter);
   overflow: hidden;
 
-  & > * { flex: 0 0 ${ROW_CARD.width}px; height: ${ROW_CARD.height}px; border-radius: 1rem; }
+  & > * { flex: 0 0 calc(${ROW_CARD.width}px * var(--stub-size, 1)); height: calc(${ROW_CARD.height}px * var(--stub-size, 1)); border-radius: 1rem; }
 }
 
 &[data-landscape] .pending {
-  height: ${LANDSCAPE_CARD.height + 5}px;
-  & > * { flex-basis: ${LANDSCAPE_CARD.width}px; height: ${LANDSCAPE_CARD.height}px; }
+  height: calc(${LANDSCAPE_CARD.height}px * var(--stub-size, 1) + 5px);
+  & > * { flex-basis: calc(${LANDSCAPE_CARD.width}px * var(--stub-size, 1)); height: calc(${LANDSCAPE_CARD.height}px * var(--stub-size, 1)); }
 }
 
 & > .shelf-heading {
@@ -59,7 +59,7 @@ position: relative;
   margin: 0;
   padding-inline: var(--card-gutter);
   font-size: 1.8rem;
-  color: rgba(255, 255, 255, 0.5);
+  color: var(--stub-muted, rgba(255, 255, 255, 0.5));
 }
 
 & > .retry {
@@ -78,13 +78,13 @@ position: relative;
   --card-gutter: 1.5rem;
 
   & > .list-container > .pending {
-    height: ${PHONE_ROW_CARD.height + 5}px;
+    height: calc(${PHONE_ROW_CARD.height}px * var(--stub-size, 1) + 5px);
 
-    & > * { flex-basis: ${PHONE_ROW_CARD.width}px; height: ${PHONE_ROW_CARD.height}px; }
+    & > * { flex-basis: calc(${PHONE_ROW_CARD.width}px * var(--stub-size, 1)); height: calc(${PHONE_ROW_CARD.height}px * var(--stub-size, 1)); }
   }
   &[data-landscape] .pending {
-    height: ${PHONE_LANDSCAPE_CARD.height + 5}px;
-    & > * { flex-basis: ${PHONE_LANDSCAPE_CARD.width}px; height: ${PHONE_LANDSCAPE_CARD.height}px; }
+    height: calc(${PHONE_LANDSCAPE_CARD.height}px * var(--stub-size, 1) + 5px);
+    & > * { flex-basis: calc(${PHONE_LANDSCAPE_CARD.width}px * var(--stub-size, 1)); height: calc(${PHONE_LANDSCAPE_CARD.height}px * var(--stub-size, 1)); }
   }
 }
 `

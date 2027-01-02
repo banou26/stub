@@ -3,7 +3,7 @@ import type { Frame, Locator, Page } from '@playwright/test'
 import type { UiHost, UiSurface } from '../src/plugin-sdk'
 
 import { expect, test } from '@playwright/test'
-import { createReadStream, existsSync, mkdtempSync, rmSync, statSync } from 'node:fs'
+import { createReadStream, existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { dirname, extname, join, relative, resolve } from 'node:path'
@@ -2476,4 +2476,144 @@ test('Appearance hides adult titles by default and remembers the catalogue switc
   await expect(control).toBeChecked()
   await control.click()
   await expect(control).not.toBeChecked()
+})
+
+test('built-in themes are immediate, follow system changes, and keep only validated palette data', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.goto(origin + '/settings#appearance')
+  const theme = (name: string) => page.getByRole('radio', { name, exact: true })
+  const background = () => page.locator('body').evaluate(node => getComputedStyle(node).backgroundColor)
+  await expect(theme('Dark')).toBeChecked()
+  const original = await background()
+  await theme('Light').check()
+  const light = await background()
+  expect(light).not.toBe(original)
+  await page.reload()
+  await expect(theme('Light')).toBeChecked()
+  expect(await background()).toBe(light)
+  await theme('System').check()
+  await expect.poll(background).toBe(original)
+  await page.emulateMedia({ colorScheme: 'light' })
+  await expect.poll(background).toBe(light)
+  await theme('Dracula').check()
+  const dark = await background()
+  expect(dark).not.toBe(original)
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Export colors' }).click()
+  const file = await download
+  const colors = JSON.parse(readFileSync(await file.path(), 'utf8'))
+  expect(colors['--stub-background']).toMatch(/^#[\da-f]{6}$/i)
+  const upload = (value: unknown) => page.locator('input[type=file][data-colors]').setInputFiles({
+    name: 'colors.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(value)),
+  })
+  for (const bad of [{ ...colors, '--stub-text': 'inherit' }, { ...colors, '--stub-text': colors['--stub-background'] }, { ...colors, extra: true }]) {
+    await upload(bad)
+    await expect(page.locator('[data-appearance] [role=alert]')).toBeVisible()
+    expect(await background()).toBe(dark)
+  }
+  await upload({ ...colors, '--stub-background': '#161515' })
+  await expect(theme('Custom')).toBeChecked()
+  await expect.poll(background).toBe('rgb(22, 21, 21)')
+  await expect(page.locator('[data-appearance] [role=alert]')).toHaveCount(0)
+  await page.goto(origin + '/settings#sources')
+  expect(await background()).toBe('rgb(22, 21, 21)')
+  await page.goto(origin + '/settings#appearance')
+  await theme('Dark').check()
+  await expect.poll(background).toBe(original)
+})
+
+test('interface size changes require confirmation, time out safely and survive reload only after Keep', async ({ page }) => {
+  await page.clock.install()
+  await page.setViewportSize({ width: 360, height: 680 })
+  await page.goto(origin + '/settings#appearance')
+  const slider = page.getByRole('slider', { name: 'Interface size' })
+  const size = () => page.locator('html').evaluate(node => getComputedStyle(node).fontSize)
+  await expect(slider).toHaveValue('100')
+  const before = await size()
+  const apply = page.getByRole('button', { name: 'Try size' })
+  const question = page.getByRole('dialog', { name: 'Keep this size?' })
+  await slider.fill('140')
+  expect(await size()).toBe(before)
+  await apply.click()
+  await expect(question).toBeVisible()
+  await expect.poll(size).not.toBe(before)
+  expect(await page.evaluate(() => localStorage.getItem('stub.appearance.size'))).toBeNull()
+  expect(await question.evaluate(el => el.clientWidth >= el.scrollWidth && el.getBoundingClientRect().right <= innerWidth)).toBe(true)
+  await page.clock.fastForward(16_000)
+  await expect(question).toHaveCount(0)
+  await expect.poll(size).toBe(before)
+  await expect(slider).toHaveValue('100')
+  await slider.fill('80')
+  await apply.click()
+  await page.keyboard.press('Escape')
+  await expect.poll(size).toBe(before)
+  await slider.fill('120')
+  await apply.click()
+  await question.getByRole('button', { name: 'Keep', exact: true }).click()
+  const kept = await size()
+  expect(kept).not.toBe(before)
+  await page.reload()
+  await expect(slider).toHaveValue('120')
+  expect(await size()).toBe(kept)
+  await slider.fill('140')
+  await apply.click()
+  await page.reload()
+  await expect(slider).toHaveValue('120')
+  expect(await size()).toBe(kept)
+  await page.locator('[data-appearance]').getByRole('button', { name: 'Reset', exact: true }).click()
+  await expect.poll(size).toBe(before)
+})
+
+test('an installed interface and its surrounding controls keep their own colors and size', async ({ page }) => {
+  const { choose, preview, frame, back } = await openAppearance(page)
+  await page.getByRole('radio', { name: 'Light', exact: true }).check()
+  await page.getByRole('slider', { name: 'Interface size' }).fill('120')
+  await page.getByRole('button', { name: 'Try size' }).click()
+  await page.getByRole('button', { name: 'Keep', exact: true }).click()
+  await expect(page.locator('html')).toHaveAttribute('data-stub-palette', 'light')
+  await expect(page.locator('html')).toHaveCSS('font-size', '12px')
+  await choose.click()
+  await preview.click()
+  await expect(frame).toBeVisible()
+  await expect(page.locator('html')).not.toHaveAttribute('data-stub-palette')
+  await expect(page.locator('html')).toHaveCSS('font-size', '10px')
+  await back.click()
+  await expect(choose).toBeVisible()
+  await expect(page.locator('html')).toHaveAttribute('data-stub-palette', 'light')
+  await expect(page.locator('html')).toHaveCSS('font-size', '12px')
+})
+
+test('the light theme stays legible on every settings page up to the largest interface size', async ({ page }) => {
+  await page.addInitScript(() => {
+    if (window !== parent) return
+    localStorage.setItem('stub.appearance.theme', JSON.stringify({ name: 'light' }))
+    localStorage.setItem('stub.appearance.size', '140')
+  })
+  await page.goto(origin + '/settings#appearance')
+  await expect(page.locator('html')).toHaveCSS('font-size', '14px')
+  await expect(page.locator('header .start')).toHaveCSS('text-shadow', 'none')
+  await expect(page.locator('meta[name=theme-color]')).toHaveAttribute('content', '#f6f6f4')
+  for (const width of [320, 360, 390, 480, 768, 1280, 1440]) {
+    await page.setViewportSize({ width, height: 820 })
+    const parts = await page.locator('header').first().evaluate(header =>
+      [...header.querySelectorAll(':scope > .start, :scope > .search, :scope > .search-toggle, :scope > .actions')]
+        .map(el => el.getBoundingClientRect()).filter(box => box.width).sort((a, b) => a.left - b.left)
+        .map(box => ({ left: box.left, right: box.right })))
+    expect(parts.length).toBeGreaterThanOrEqual(3)
+    expect(parts.every((box, i) => box.left >= (parts[i - 1]?.right ?? 0) && box.right <= width), JSON.stringify({ width, parts })).toBe(true)
+    if (width !== 360 && width !== 1440) continue
+    for (const id of ['sources', 'plugins', 'tracking', 'playback', 'language', 'appearance']) {
+      await page.locator(`a[href="#${id}"]`).first().click()
+      await expect(panel(page)).toHaveAttribute('data-section', id)
+      const fit = await page.evaluate(() => {
+        const section = document.querySelector('[data-section]')!
+        return {
+          body: getComputedStyle(document.body).backgroundColor,
+          heading: getComputedStyle(document.querySelector('#settings-section-title')!).color,
+          overflow: Math.max(document.documentElement.scrollWidth - innerWidth, section.scrollWidth - section.clientWidth),
+        }
+      })
+      expect(fit, id + ' at ' + width).toEqual({ body: 'rgb(246, 246, 244)', heading: 'rgb(28, 28, 33)', overflow: 0 })
+    }
+  }
 })

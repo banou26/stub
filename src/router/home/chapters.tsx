@@ -175,7 +175,7 @@ const style = css`
     gap: 0.4rem;
     padding: 0.4rem;
     border-radius: 0.6rem;
-    background: rgba(255, 255, 255, 0.05);
+    background: var(--stub-control, rgba(255, 255, 255, 0.05));
 
     & > button {
       display: flex;
@@ -186,17 +186,17 @@ const style = css`
       border: none;
       border-radius: 0.4rem;
       background: transparent;
-      color: rgba(255, 255, 255, 0.7);
+      color: var(--stub-muted, rgba(255, 255, 255, 0.7));
       cursor: pointer;
     }
 
-    & > button:hover { color: #fff; }
+    & > button:hover { color: var(--stub-text, #fff); }
     & > button[aria-pressed='true'] {
-      background: rgba(255, 255, 255, 0.14);
-      color: #fff;
+      background: var(--stub-hover, rgba(255, 255, 255, 0.14));
+      color: var(--stub-text, #fff);
     }
     & > button:focus-visible {
-      outline: 2px solid rgba(255, 255, 255, 0.8);
+      outline: 2px solid var(--stub-text, rgba(255, 255, 255, 0.8));
       outline-offset: 2px;
     }
   }
@@ -209,7 +209,7 @@ const style = css`
     margin: 0;
     padding: 0;
     list-style: none;
-    border-top: 0.1rem solid rgba(255, 255, 255, 0.1);
+    border-top: 0.1rem solid var(--stub-line, rgba(255, 255, 255, 0.1));
   }
 
   .chapter {
@@ -227,14 +227,14 @@ const style = css`
     min-height: 6.4rem;
     padding-block: 1rem;
     padding-inline: 2rem 2.5rem;
-    border-bottom: 0.1rem solid rgba(255, 255, 255, 0.1);
-    color: #fff;
+    border-bottom: 0.1rem solid var(--stub-line, rgba(255, 255, 255, 0.1));
+    color: var(--stub-text, #fff);
     font-size: 1.6rem;
 
-    &:hover { background-color: rgba(255, 255, 255, 0.05); }
+    &:hover { background-color: var(--stub-control, rgba(255, 255, 255, 0.05)); }
 
     &:has(> .open[aria-current]) {
-      background-color: rgba(255, 255, 255, 0.1);
+      background-color: var(--stub-hover, rgba(255, 255, 255, 0.1));
       box-shadow: inset 0 0 0 0.1rem rgba(255, 255, 255, 0.45);
     }
 
@@ -244,7 +244,7 @@ const style = css`
       z-index: 0;
     }
     & > .open:focus-visible {
-      outline: 2px solid rgba(255, 255, 255, 0.8);
+      outline: 2px solid var(--stub-text, rgba(255, 255, 255, 0.8));
       outline-offset: -2px;
     }
 
@@ -253,7 +253,7 @@ const style = css`
       aspect-ratio: 3 / 2;
       overflow: hidden;
       border-radius: 0.4rem;
-      background-color: rgb(45, 45, 45);
+      background-color: var(--stub-control, rgb(45, 45, 45));
 
       & > img {
         display: block;
@@ -308,7 +308,7 @@ const style = css`
       grid-area: date;
       font-size: 1.4rem;
       font-weight: 600;
-      color: rgba(255, 255, 255, 0.8);
+      color: var(--stub-text, rgba(255, 255, 255, 0.8));
       white-space: nowrap;
     }
   }
@@ -327,8 +327,8 @@ const style = css`
     width: 2.8rem;
     height: 2.8rem;
     border-radius: 0.6rem;
-    background: rgba(255, 255, 255, 0.1);
-    color: #fff;
+    background: var(--stub-hover, rgba(255, 255, 255, 0.1));
+    color: var(--stub-text, #fff);
     font-size: 1.3rem;
     font-weight: 700;
     text-decoration: none;
@@ -340,9 +340,9 @@ const style = css`
       border-radius: 0.6rem;
     }
 
-    &:hover { background: rgba(255, 255, 255, 0.2); }
+    &:hover { background: var(--stub-hover, rgba(255, 255, 255, 0.2)); }
     &:focus-visible {
-      outline: 2px solid rgba(255, 255, 255, 0.8);
+      outline: 2px solid var(--stub-text, rgba(255, 255, 255, 0.8));
       outline-offset: 2px;
     }
 

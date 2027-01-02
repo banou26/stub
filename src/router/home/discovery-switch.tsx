@@ -19,16 +19,16 @@ const standalone = css`
     justify-content: space-between;
     gap: 1.2rem;
     padding: 1.4rem 1.6rem;
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    border: 1px solid var(--stub-line, rgba(255, 255, 255, 0.1));
     border-radius: 0.8rem;
-    background: rgba(255, 255, 255, 0.02);
+    background: var(--stub-control, rgba(255, 255, 255, 0.02));
     font-size: 1.5rem;
     font-weight: 600;
-    color: #fff;
+    color: var(--stub-text, #fff);
     cursor: pointer;
     transition: border-color 0.15s;
 
-    &:hover { border-color: rgba(255, 255, 255, 0.25); }
+    &:hover { border-color: var(--stub-edge, rgba(255, 255, 255, 0.25)); }
   }
 `
 

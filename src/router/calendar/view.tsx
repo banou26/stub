@@ -25,7 +25,7 @@ const timeOf = (intl: IntlShape, at: number) => intl.formatTime(at, { timeStyle:
 // not the window's, so it lays out the same in any box it is put in.
 const style = css`
   container: calendar / inline-size;
-  color: #fff;
+  color: var(--stub-text, #fff);
 
   .days {
     display: flex;
@@ -48,7 +48,7 @@ const style = css`
     margin: 0;
     padding: 0.8rem 1.2rem;
     border-radius: 0.8rem;
-    background: rgb(22, 22, 24);
+    background: var(--stub-surface, rgb(22, 22, 24));
     font-size: 1.6rem;
     font-weight: 700;
   }
@@ -75,7 +75,7 @@ const style = css`
     margin: 0;
     padding: 0.8rem 1.2rem;
     font-size: 1.4rem;
-    color: rgba(255, 255, 255, 0.65);
+    color: var(--stub-muted, rgba(255, 255, 255, 0.65));
   }
 
   .card {
@@ -86,14 +86,14 @@ const style = css`
     gap: 0.2rem 1.4rem;
     padding: 0.8rem 1.2rem;
     border-radius: 1rem;
-    color: #fff;
+    color: var(--stub-text, #fff);
     /* said here too: the view may be drawn where the app's own sheet is not, as in a widget's frame */
     text-decoration: none;
     --cover: 4.8rem;
 
-    &:any-link:hover { background: rgba(255, 255, 255, 0.06); color: #fff; }
+    &:any-link:hover { background: var(--stub-control, rgba(255, 255, 255, 0.06)); color: var(--stub-text, #fff); }
     &:focus-visible {
-      outline: 2px solid rgba(255, 255, 255, 0.8);
+      outline: 2px solid var(--stub-text, rgba(255, 255, 255, 0.8));
       outline-offset: -2px;
     }
   }
@@ -133,7 +133,7 @@ const style = css`
   }
 
   .aired {
-    color: rgba(255, 255, 255, 0.7);
+    color: var(--stub-muted, rgba(255, 255, 255, 0.7));
     font-size: 1.2rem;
     font-weight: 500;
     overflow-wrap: anywhere;
@@ -154,7 +154,7 @@ const style = css`
   .episode {
     grid-area: episode;
     font-size: 1.3rem;
-    color: rgba(255, 255, 255, 0.65);
+    color: var(--stub-muted, rgba(255, 255, 255, 0.65));
     overflow-wrap: anywhere;
   }
 
@@ -200,7 +200,7 @@ const style = css`
     .week .day {
       padding: 0.6rem;
       border-radius: 1.2rem;
-      background: rgb(22, 22, 24);
+      background: var(--stub-surface, rgb(22, 22, 24));
       scroll-snap-align: start;
     }
 
@@ -218,7 +218,7 @@ const style = css`
       grid-template-areas: 'cover title when' 'cover episode when';
       padding: 1.2rem 0;
       border-radius: 0;
-      border-bottom: 1px solid #ffffff1a;
+      border-bottom: 1px solid var(--stub-line, #ffffff1a);
     }
     .when { align-self: center; font-weight: 500; }
     .title { align-self: end; }
@@ -235,7 +235,7 @@ const style = css`
       .day {
         padding: 0.8rem;
         border-radius: 1.2rem;
-        background: rgb(22, 22, 24);
+        background: var(--stub-surface, rgb(22, 22, 24));
       }
 
       .day.today {

@@ -5756,3 +5756,11 @@ test('on a phone comments load at the chapter end, leave the reading count alone
   await close.press('Enter')
   await expect(openComments(page)).toBeFocused()
 })
+
+test('the reader keeps its dark controls legible in the light theme', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.addInitScript(() => { if (window === parent) localStorage.setItem('stub.appearance.theme', '{"name":"light"}') })
+  await openChapter(page, EN_313, 146)
+  await expect(page.locator('html')).toHaveAttribute('data-stub-palette', 'light')
+  await expect(page.locator('.reader-nav .icon-button').first()).toHaveCSS('color', 'rgba(255, 255, 255, 0.85)')
+})

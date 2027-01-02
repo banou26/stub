@@ -16,13 +16,13 @@ const style = css`
   height: 4rem;
   padding: 0;
   border-radius: 0.6rem;
-  border: 0.1rem solid rgba(255, 255, 255, 0.18);
-  background: rgba(255, 255, 255, 0.05);
-  color: #fff;
+  border: 0.1rem solid var(--stub-line, rgba(255, 255, 255, 0.18));
+  background: var(--stub-control, rgba(255, 255, 255, 0.05));
+  color: var(--stub-text, #fff);
   cursor: pointer;
 
   &:hover {
-    background: rgba(255, 255, 255, 0.12);
+    background: var(--stub-hover, rgba(255, 255, 255, 0.12));
   }
 `
 

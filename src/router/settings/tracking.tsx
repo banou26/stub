@@ -30,7 +30,7 @@ const style = css`
     text-align: start;
   }
   button.line.link { max-width: calc(100% - 2 * var(--settings-pad)); }
-  button.link:hover:not(:disabled) { color: #ffb88c; background: none; text-decoration: underline; }
+  button.link:hover:not(:disabled) { color: var(--stub-accent, #ffb88c); background: none; text-decoration: underline; }
 
   .posts {
     display: flex;
@@ -46,22 +46,22 @@ const style = css`
     font-size: 1.25rem;
     padding: .5rem 1rem;
     border-radius: .7rem;
-    border: 1px solid #3a3a3e;
-    background: #222225;
-    color: #cacacf;
+    border: 1px solid var(--stub-line, #3a3a3e);
+    background: var(--stub-control, #222225);
+    color: var(--stub-muted, #cacacf);
   }
   .posts label:has(:checked) {
-    border-color: #704631;
-    color: #ffc29d;
-    background: #36261e;
+    border-color: var(--stub-edge, #704631);
+    color: var(--stub-accent, #ffc29d);
+    background: var(--stub-tint, #36261e);
   }
-  .posts label:hover { border-color: #858589; }
+  .posts label:hover { border-color: var(--stub-edge, #858589); }
   .posts label:has(:focus-visible) { outline: 2px solid var(--settings-accent); outline-offset: 2px; }
   .posts input[role=switch] {
     width: 1.4rem;
     height: 1.4rem;
     background: none;
-    border: 1px solid #8b8b91;
+    border: 1px solid var(--stub-edge, #8b8b91);
     border-radius: .4rem;
     transition: none;
   }
@@ -74,7 +74,7 @@ const style = css`
     top: .1rem;
     width: .45rem;
     height: .85rem;
-    border: solid #251912;
+    border: solid var(--stub-on-accent, #251912);
     border-width: 0 .18rem .18rem 0;
     transform: rotate(45deg);
   }
@@ -87,7 +87,7 @@ const style = css`
     padding-block: .9rem;
   }
   [data-setting='social-never'] > :has(> .control) { display: contents; }
-  .row .label { order: -1; margin-inline-end: auto; font: inherit; font-weight: 500; color: #f3f3f4; }
+  .row .label { order: -1; margin-inline-end: auto; font: inherit; font-weight: 500; color: var(--stub-text, #f3f3f4); }
   .row .control {
     width: auto;
     min-width: 3.4rem;
@@ -95,7 +95,7 @@ const style = css`
     font-size: 1.35rem;
     padding-inline: .9rem;
   }
-  .row .control .chevron, .row .control .value.any { color: #cacacf; }
+  .row .control .chevron, .row .control .value.any { color: var(--stub-muted, #cacacf); }
   /* When removable tags show the selection, keep the summary available to assistive technology. */
   .row .control .value:not(.any) { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
   .row .chip { border-radius: .6rem; font-size: 1.3rem; min-height: 3rem; }
@@ -113,12 +113,12 @@ const style = css`
     gap: 1rem;
     padding: 0 var(--settings-pad) .9rem calc(var(--settings-pad) + 1.6rem);
     overflow-wrap: anywhere;
-    color: rgba(255, 255, 255, 0.74);
+    color: var(--stub-muted, rgba(255, 255, 255, 0.74));
     font-size: 1.4rem;
   }
   .destination > span { display: flex; flex-wrap: wrap; gap: 0.2rem 1rem; }
-  .destination strong { color: #fff; font-weight: 600; }
-  .destination[data-discord-state="expired"] { color: #ffbc85; }
+  .destination strong { color: var(--stub-text, #fff); font-weight: 600; }
+  .destination[data-discord-state="expired"] { color: var(--stub-accent, #ffbc85); }
   .destination button.link { min-height: 3.2rem; padding: 0; font: inherit; font-weight: 600; cursor: pointer; text-align: end; }
   .destination button.link:disabled { opacity: 0.7; cursor: wait; }
 `

@@ -30,6 +30,7 @@ import { AUTOPLAY_KEY } from '../../../src/utils/autoplay'
 import { AUTO_SKIP_KEY, SKIP_FILLER_KEY } from '../../../src/utils/episode-skips'
 import { MISSED_SEQUELS_KEY } from '../../../src/router/home/sequels-setting'
 import { HIDE_EPISODE_SPOILERS_KEY } from '../../../src/utils/episode-spoilers'
+import { THEME_KEY, UI_SIZE_KEY } from '../../../src/utils/appearance'
 import { SHOW_ADULT_TITLES_KEY } from '../../../src/utils/adult-titles'
 import { GAMEPAD_KEY, HISTORY_BUTTONS_KEY } from '../../../src/utils/navigation-preferences'
 import { TITLE_LANGUAGE_KEY } from '../../../src/utils/title-preference'
@@ -73,9 +74,10 @@ describe('what stub keeps per viewer', () => {
     expect(byId('added-sources').keys).toEqual({ store: 'local', names: [ENABLED_PLUGINS_KEY, ACCOUNT_PLUGINS_KEY] })
     expect(byId('source-settings').keys).toEqual({ store: 'local', names: [PLUGIN_VALUES_KEY, ACCOUNT_VALUES_KEY] })
     expect(byId('tab-source-settings').keys).toEqual({ store: 'session', names: [TAB_VALUES_KEY] })
+    expect(byId('interface-size').keys).toEqual({ store: 'local', names: [UI_SIZE_KEY] })
     expect(byId('settings').keys).toEqual({
       store: 'local',
-      names: [DISABLED_SOURCES_KEY, HIDDEN_ICONS_KEY, COUNTRY_KEY, LANGUAGE_KEY, TITLE_LANGUAGE_KEY, GAMEPAD_KEY, HISTORY_BUTTONS_KEY, SHOW_ADULT_TITLES_KEY, AUTOPLAY_KEY, SKIP_FILLER_KEY, AUTO_SKIP_KEY, AUTOMATIC_COMPLETION_KEY, OPEN_IN_NEW_TAB_KEY, BLUR_EPISODE_SCORES_KEY, HIDE_EPISODE_SPOILERS_KEY, WATCH_SOURCE_VIEW_KEY, CHAPTER_VIEW_KEY, READER_WIDTH_KEY, READER_DISPLAY_KEY, READER_MODE_KEY, READER_AMBIENT_KEY, DISPLAY_MODE_KEY, CALENDAR_FILTER_KEY, HOME_DISCOVERY_KEY, MISSED_SEQUELS_KEY, WIDGET_CALENDAR_KEY, COMPACT_PREFS_KEY, PLAY_ORDER_KEY, MERGE_ORDER_KEY, AUDIO_LANGUAGE_KEY, SUBTITLE_LANGUAGE_KEY, ALWAYS_SUBTITLES_KEY, SOCIAL_CATEGORIES_KEY, SOCIAL_NEVER_KEY, DISCORD_PARTY_KEY, ACCOUNT_SETTINGS_KEY],
+      names: [DISABLED_SOURCES_KEY, HIDDEN_ICONS_KEY, COUNTRY_KEY, LANGUAGE_KEY, TITLE_LANGUAGE_KEY, THEME_KEY, GAMEPAD_KEY, HISTORY_BUTTONS_KEY, SHOW_ADULT_TITLES_KEY, AUTOPLAY_KEY, SKIP_FILLER_KEY, AUTO_SKIP_KEY, AUTOMATIC_COMPLETION_KEY, OPEN_IN_NEW_TAB_KEY, BLUR_EPISODE_SCORES_KEY, HIDE_EPISODE_SPOILERS_KEY, WATCH_SOURCE_VIEW_KEY, CHAPTER_VIEW_KEY, READER_WIDTH_KEY, READER_DISPLAY_KEY, READER_MODE_KEY, READER_AMBIENT_KEY, DISPLAY_MODE_KEY, CALENDAR_FILTER_KEY, HOME_DISCOVERY_KEY, MISSED_SEQUELS_KEY, WIDGET_CALENDAR_KEY, COMPACT_PREFS_KEY, PLAY_ORDER_KEY, MERGE_ORDER_KEY, AUDIO_LANGUAGE_KEY, SUBTITLE_LANGUAGE_KEY, ALWAYS_SUBTITLES_KEY, SOCIAL_CATEGORIES_KEY, SOCIAL_NEVER_KEY, DISCORD_PARTY_KEY, ACCOUNT_SETTINGS_KEY],
     })
     expect(byId('connected-sites').keys).toEqual({ store: 'local', names: [CONNECTED_KEY, TRAKT_SESSION_GEN_KEY] })
     expect(byId('site-status').keys).toEqual({ store: 'local', names: [SITE_STATUS_KEY] })

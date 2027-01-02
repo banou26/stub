@@ -7,8 +7,8 @@ const appear = keyframes`
 `
 
 export const focusShelfStyle = css`
-  --height: ${ROW_CARD.height}px;
-  --poster: ${ROW_CARD.width}px;
+  --height: calc(${ROW_CARD.height}px * var(--stub-size, 1));
+  --poster: calc(${ROW_CARD.width}px * var(--stub-size, 1));
   position: relative;
 
   .virtual-list {
@@ -98,8 +98,8 @@ export const focusShelfStyle = css`
   }
 
   @media (max-width: 768px) {
-    --height: ${PHONE_ROW_CARD.height}px;
-    --poster: ${PHONE_ROW_CARD.width}px;
+    --height: calc(${PHONE_ROW_CARD.height}px * var(--stub-size, 1));
+    --poster: calc(${PHONE_ROW_CARD.width}px * var(--stub-size, 1));
     .category-item[data-featured] {
       width: min(calc(100% - 2.4rem), calc(var(--height) * 2));
       &:only-child { width: min(100%, calc(var(--height) * 2)); }

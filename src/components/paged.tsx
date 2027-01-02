@@ -34,23 +34,23 @@ const style = css`
     justify-content: center;
     padding: 0;
     border-radius: 0.6rem;
-    color: #fff;
+    color: var(--stub-text, #fff);
     font: inherit;
     font-size: 1.4rem;
     font-variant-numeric: tabular-nums;
   }
 
   & > nav > button {
-    border: 0.1rem solid rgba(255, 255, 255, 0.18);
-    background: rgba(255, 255, 255, 0.05);
+    border: 0.1rem solid var(--stub-line, rgba(255, 255, 255, 0.18));
+    background: var(--stub-control, rgba(255, 255, 255, 0.05));
     cursor: pointer;
   }
 
-  & > nav > button:hover { background: rgba(255, 255, 255, 0.12); }
-  & > nav > button:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.8); outline-offset: 2px; }
+  & > nav > button:hover { background: var(--stub-hover, rgba(255, 255, 255, 0.12)); }
+  & > nav > button:focus-visible { outline: 2px solid var(--stub-text, rgba(255, 255, 255, 0.8)); outline-offset: 2px; }
 
   & > nav > button[aria-current] {
-    border-color: #fff;
+    border-color: var(--stub-muted, #fff);
     background: #fff;
     color: #000;
     font-weight: 700;
@@ -58,11 +58,11 @@ const style = css`
 
   & > nav > button[aria-disabled='true'] {
     opacity: 0.35;
-    background: rgba(255, 255, 255, 0.05);
+    background: var(--stub-control, rgba(255, 255, 255, 0.05));
     cursor: default;
   }
 
-  & > nav > .gap { color: rgba(255, 255, 255, 0.55); }
+  & > nav > .gap { color: var(--stub-muted, rgba(255, 255, 255, 0.55)); }
 
   & > nav > [role='status'] {
     position: absolute;

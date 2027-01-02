@@ -6,25 +6,25 @@ const style = css`
   max-width: 72rem;
   margin: 0 auto;
   padding: calc(var(--stub-header-height) + 3rem) 3rem 6rem;
-  color: rgba(255, 255, 255, 0.8);
+  color: var(--stub-text, rgba(255, 255, 255, 0.8));
 
   h1 {
     font-size: 3rem;
     font-weight: 700;
-    color: #fff;
+    color: var(--stub-text, #fff);
     margin-bottom: 0.6rem;
   }
 
   .updated {
     font-size: 1.3rem;
-    color: rgba(255, 255, 255, 0.4);
+    color: var(--stub-muted, rgba(255, 255, 255, 0.4));
     margin-bottom: 3rem;
   }
 
   h2 {
     font-size: 1.9rem;
     font-weight: 600;
-    color: #fff;
+    color: var(--stub-text, #fff);
     margin: 3rem 0 1rem;
   }
 
@@ -35,10 +35,10 @@ const style = css`
   }
 
   a {
-    color: #f47521;
+    color: var(--stub-accent, #f47521);
 
     &:hover {
-      color: #ff8a3d;
+      color: var(--stub-accent, #ff8a3d);
     }
   }
 `

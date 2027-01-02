@@ -89,7 +89,7 @@ const style = css`
   min-height: 100vh;
   padding-block: calc(var(--stub-header-height) + 3rem) 6rem;
   padding-inline: 1.6rem;
-  color: rgba(255, 255, 255, 0.9);
+  color: var(--stub-text, rgba(255, 255, 255, 0.9));
 
   @media (min-width: 768px) {
     padding-inline: 4rem;
@@ -120,7 +120,7 @@ const style = css`
     aspect-ratio: 2 / 3;
     border-radius: 0.8rem;
     object-fit: cover;
-    background: rgb(35, 35, 35);
+    background: var(--stub-control, rgb(35, 35, 35));
     display: block;
 
     @media (min-width: 768px) {
@@ -132,7 +132,7 @@ const style = css`
     display: flex;
     align-items: center;
     justify-content: center;
-    color: rgba(255, 255, 255, 0.35);
+    color: var(--stub-muted, rgba(255, 255, 255, 0.35));
   }
 
   & .summary {
@@ -149,7 +149,7 @@ const style = css`
     }
 
     .native {
-      color: rgba(255, 255, 255, 0.6);
+      color: var(--stub-muted, rgba(255, 255, 255, 0.6));
       font-size: 1.5rem;
     }
 
@@ -166,16 +166,16 @@ const style = css`
       padding-block: 0;
       padding-inline: 1rem;
       border-radius: 1.3rem;
-      background: rgba(255, 255, 255, 0.08);
+      background: var(--stub-hover, rgba(255, 255, 255, 0.08));
       font-size: 1.3rem;
-      color: rgba(255, 255, 255, 0.85);
+      color: var(--stub-text, rgba(255, 255, 255, 0.85));
     }
 
     .bio {
       margin: 0;
       font-size: 1.45rem;
       line-height: 1.6;
-      color: rgba(255, 255, 255, 0.8);
+      color: var(--stub-text, rgba(255, 255, 255, 0.8));
       white-space: pre-line;
 
       &.clamped {
@@ -196,13 +196,13 @@ const style = css`
       padding: 0;
       border: 0;
       background: none;
-      color: rgba(255, 255, 255, 0.65);
+      color: var(--stub-muted, rgba(255, 255, 255, 0.65));
       font: inherit;
       font-size: 1.3rem;
       cursor: pointer;
 
       &:hover {
-        color: #fff;
+        color: var(--stub-text, #fff);
         text-decoration: underline;
       }
     }
@@ -221,7 +221,7 @@ const style = css`
       }
 
       dt {
-        color: rgba(255, 255, 255, 0.5);
+        color: var(--stub-muted, rgba(255, 255, 255, 0.5));
         font-size: 1.25rem;
       }
 
@@ -243,14 +243,14 @@ const style = css`
       padding-block: 0.45rem;
       padding-inline: 1rem;
       border-radius: 0.5rem;
-      border: 0.1rem solid rgba(255, 255, 255, 0.16);
-      color: rgba(255, 255, 255, 0.85);
+      border: 0.1rem solid var(--stub-line, rgba(255, 255, 255, 0.16));
+      color: var(--stub-text, rgba(255, 255, 255, 0.85));
       text-decoration: none;
       font-size: 1.3rem;
 
       &:hover {
-        border-color: rgba(255, 255, 255, 0.36);
-        background: rgba(255, 255, 255, 0.06);
+        border-color: var(--stub-edge, rgba(255, 255, 255, 0.36));
+        background: var(--stub-control, rgba(255, 255, 255, 0.06));
       }
     }
   }
@@ -282,26 +282,26 @@ const style = css`
       padding-block: 0;
       padding-inline: 1.2rem;
       border-radius: 0.6rem;
-      border: 0.1rem solid rgba(255, 255, 255, 0.14);
-      background: rgba(255, 255, 255, 0.04);
-      color: rgba(255, 255, 255, 0.8);
+      border: 0.1rem solid var(--stub-line, rgba(255, 255, 255, 0.14));
+      background: var(--stub-control, rgba(255, 255, 255, 0.04));
+      color: var(--stub-text, rgba(255, 255, 255, 0.8));
       font: inherit;
       font-size: 1.35rem;
       font-weight: 600;
       cursor: pointer;
 
       &:hover {
-        background: rgba(255, 255, 255, 0.09);
+        background: var(--stub-hover, rgba(255, 255, 255, 0.09));
       }
 
       &[aria-pressed='true'] {
         border-color: rgb(61, 180, 242);
         background: rgba(61, 180, 242, 0.16);
-        color: #fff;
+        color: var(--stub-text, #fff);
       }
 
       .count {
-        color: rgba(255, 255, 255, 0.55);
+        color: var(--stub-muted, rgba(255, 255, 255, 0.55));
         font-weight: 500;
       }
     }
@@ -321,7 +321,7 @@ const style = css`
       > svg {
         position: absolute;
         inset-inline-start: 0.9rem;
-        color: rgba(255, 255, 255, 0.45);
+        color: var(--stub-muted, rgba(255, 255, 255, 0.45));
         pointer-events: none;
       }
 
@@ -332,14 +332,14 @@ const style = css`
         padding-block: 0;
         padding-inline: 2.9rem 1rem;
         border-radius: 0.6rem;
-        border: 0.1rem solid rgba(255, 255, 255, 0.18);
-        background: rgb(30, 30, 30);
-        color: #fff;
+        border: 0.1rem solid var(--stub-line, rgba(255, 255, 255, 0.18));
+        background: var(--stub-surface, rgb(30, 30, 30));
+        color: var(--stub-text, #fff);
         font: inherit;
         font-size: 1.4rem;
 
         &::placeholder {
-          color: rgba(255, 255, 255, 0.45);
+          color: var(--stub-muted, rgba(255, 255, 255, 0.45));
         }
       }
     }
@@ -349,9 +349,9 @@ const style = css`
       padding-block: 0;
       padding-inline: 0.8rem;
       border-radius: 0.6rem;
-      border: 0.1rem solid rgba(255, 255, 255, 0.18);
-      background: rgb(30, 30, 30);
-      color: #fff;
+      border: 0.1rem solid var(--stub-line, rgba(255, 255, 255, 0.18));
+      background: var(--stub-surface, rgb(30, 30, 30));
+      color: var(--stub-text, #fff);
       font: inherit;
       font-size: 1.4rem;
     }
@@ -381,14 +381,14 @@ const style = css`
     align-items: stretch;
     gap: 1.2rem;
     border-radius: 0.6rem;
-    background: rgba(255, 255, 255, 0.05);
+    background: var(--stub-control, rgba(255, 255, 255, 0.05));
     overflow: hidden;
     color: inherit;
     text-decoration: none;
     transition: background 0.15s ease;
 
     &:hover {
-      background: rgba(255, 255, 255, 0.1);
+      background: var(--stub-hover, rgba(255, 255, 255, 0.1));
     }
 
     > .cover {
@@ -396,7 +396,7 @@ const style = css`
       width: 7rem;
       aspect-ratio: 2 / 3;
       object-fit: cover;
-      background: rgb(35, 35, 35);
+      background: var(--stub-control, rgb(35, 35, 35));
     }
 
     > .body {
@@ -416,7 +416,7 @@ const style = css`
       align-items: center;
       gap: 0.8rem;
       font-size: 1.25rem;
-      color: rgba(255, 255, 255, 0.6);
+      color: var(--stub-muted, rgba(255, 255, 255, 0.6));
 
       .score {
         ${starScoreStyle}
@@ -426,7 +426,7 @@ const style = css`
     .title {
       font-size: 1.5rem;
       font-weight: 600;
-      color: rgba(255, 255, 255, 0.95);
+      color: var(--stub-text, rgba(255, 255, 255, 0.95));
       display: -webkit-box;
       -webkit-line-clamp: 2;
       -webkit-box-orient: vertical;
@@ -447,7 +447,7 @@ const style = css`
         height: 2.2rem;
         border-radius: 50%;
         object-fit: cover;
-        background: rgb(45, 45, 45);
+        background: var(--stub-control, rgb(45, 45, 45));
       }
 
       .role-text {
@@ -461,8 +461,8 @@ const style = css`
   & .empty {
     padding: 1.6rem;
     border-radius: 0.6rem;
-    background: rgba(255, 255, 255, 0.05);
-    color: rgba(255, 255, 255, 0.6);
+    background: var(--stub-control, rgba(255, 255, 255, 0.05));
+    color: var(--stub-muted, rgba(255, 255, 255, 0.6));
     font-size: 1.4rem;
   }
 
@@ -472,16 +472,16 @@ const style = css`
     padding-block: 0;
     padding-inline: 2rem;
     border-radius: 0.6rem;
-    border: 0.1rem solid rgba(255, 255, 255, 0.22);
-    background: rgba(255, 255, 255, 0.08);
-    color: #fff;
+    border: 0.1rem solid var(--stub-edge, rgba(255, 255, 255, 0.22));
+    background: var(--stub-hover, rgba(255, 255, 255, 0.08));
+    color: var(--stub-text, #fff);
     font: inherit;
     font-size: 1.4rem;
     font-weight: 600;
     cursor: pointer;
 
     &:hover:not(:disabled) {
-      background: rgba(255, 255, 255, 0.14);
+      background: var(--stub-hover, rgba(255, 255, 255, 0.14));
     }
 
     &:disabled {

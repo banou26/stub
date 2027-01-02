@@ -25,20 +25,20 @@ const style = css`
   gap: 1.6rem;
   padding: 1rem 1.6rem;
   border-radius: 0.6rem;
-  background: rgba(255, 255, 255, 0.03);
-  color: rgba(255, 255, 255, 0.85);
+  background: var(--stub-control, rgba(255, 255, 255, 0.03));
+  color: var(--stub-text, rgba(255, 255, 255, 0.85));
 
   &:hover {
-    color: rgba(255, 255, 255, 0.85);
+    color: var(--stub-text, rgba(255, 255, 255, 0.85));
     background: var(--accent-wash);
   }
 
-  &:hover .title { color: #fff; }
+  &:hover .title { color: var(--stub-text, #fff); }
 
   .cover {
     height: 7rem;
     border-radius: 0.4rem;
-    background-color: #191919;
+    background-color: var(--stub-control, #191919);
     background-size: cover;
     background-position: center;
   }
@@ -55,7 +55,7 @@ const style = css`
   .title {
     font-size: 1.6rem;
     font-weight: 500;
-    color: rgba(255, 255, 255, 0.9);
+    color: var(--stub-text, rgba(255, 255, 255, 0.9));
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -66,7 +66,7 @@ const style = css`
     display: none;
     margin-top: 0.4rem;
     font-size: 1.3rem;
-    color: rgba(255, 255, 255, 0.7);
+    color: var(--stub-muted, rgba(255, 255, 255, 0.7));
   }
 
   .chips {
@@ -87,7 +87,7 @@ const style = css`
 
   .secondary {
     font-size: 1.3rem;
-    color: rgba(255, 255, 255, 0.45);
+    color: var(--stub-muted, rgba(255, 255, 255, 0.45));
   }
 
   /* one place the numbers can differ in width without the column moving under them */

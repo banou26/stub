@@ -42,7 +42,7 @@ const style = css`
   --calendar-sticky-top: calc(var(--fkn-inset-top, 0px) + var(--stub-header-height));
   padding: calc(var(--stub-header-height) + 3rem) 3rem 4rem;
   min-height: 100vh;
-  color: #fff;
+  color: var(--stub-text, #fff);
 
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -67,7 +67,7 @@ const style = css`
     margin: 0;
     font-size: 2.4rem;
     font-weight: 600;
-    color: rgba(255, 255, 255, 0.85);
+    color: var(--stub-text, rgba(255, 255, 255, 0.85));
   }
 
   .span {
@@ -88,20 +88,20 @@ const style = css`
     min-width: 4.4rem;
     min-height: 4.4rem;
     padding: 0 1.4rem;
-    border: 1px solid rgba(255, 255, 255, 0.3);
+    border: 1px solid var(--stub-edge, rgba(255, 255, 255, 0.3));
     border-radius: 0.6rem;
-    background: rgba(255, 255, 255, 0.06);
-    color: #fff;
+    background: var(--stub-control, rgba(255, 255, 255, 0.06));
+    color: var(--stub-text, #fff);
     font: inherit;
     font-size: 1.4rem;
     font-weight: 600;
     cursor: pointer;
 
-    &:hover { background: rgba(255, 255, 255, 0.14); }
+    &:hover { background: var(--stub-hover, rgba(255, 255, 255, 0.14)); }
     &[aria-disabled='true'] {
       background: transparent;
-      border-color: rgba(255, 255, 255, 0.15);
-      color: rgba(255, 255, 255, 0.5);
+      border-color: var(--stub-line, rgba(255, 255, 255, 0.15));
+      color: var(--stub-muted, rgba(255, 255, 255, 0.5));
       cursor: default;
     }
     &.icon { padding: 0; }
@@ -112,7 +112,7 @@ const style = css`
   .step,
   .tab {
     &:focus-visible {
-      outline: 2px solid rgba(255, 255, 255, 0.8);
+      outline: 2px solid var(--stub-text, rgba(255, 255, 255, 0.8));
       outline-offset: 2px;
     }
   }
@@ -137,13 +137,13 @@ const style = css`
       gap: 0.6rem;
       background: none;
       border: 0;
-      color: #bbb;
+      color: var(--stub-muted, #bbb);
       cursor: pointer;
       padding: 0.4rem 0;
       font: inherit;
       font-size: 1.3rem;
       min-width: 0;
-      &:focus-visible { outline: 2px solid #fff; border-radius: 0.6rem; }
+      &:focus-visible { outline: 2px solid var(--stub-text, #fff); border-radius: 0.6rem; }
       span { overflow: hidden; text-overflow: ellipsis; max-width: 100%; white-space: nowrap; }
       b {
         display: grid;
@@ -151,11 +151,11 @@ const style = css`
         border-radius: 50%;
         width: min(3.6rem, 100%);
         aspect-ratio: 1;
-        color: #fff;
+        color: var(--stub-text, #fff);
         font-size: 1.6rem;
         font-weight: 600;
       }
-      &:hover b { background: #ffffff1f; }
+      &:hover b { background: var(--stub-hover, #ffffff1f); }
       &[aria-current=date] b { box-shadow: inset 0 0 0 1px #ff7658; }
       &[aria-pressed=true] b { background: #ff6949; color: #111; font-weight: 750; }
     }
@@ -164,12 +164,12 @@ const style = css`
   .zone, .incomplete {
     margin: 1.2rem 0 2.4rem;
     font-size: 1.3rem;
-    color: rgba(255, 255, 255, 0.65);
+    color: var(--stub-muted, rgba(255, 255, 255, 0.65));
   }
 
   .incomplete {
     margin-block-start: 0;
-    color: #f8c471;
+    color: var(--stub-accent, #f8c471);
   }
 
   @media (max-width: 1024px) {

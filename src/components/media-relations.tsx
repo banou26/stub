@@ -80,14 +80,14 @@ const cardStyle = css`
   gap: 1.2rem;
   padding: 0;
   border-radius: 0.6rem;
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--stub-control, rgba(255, 255, 255, 0.05));
   overflow: hidden;
   color: inherit;
   text-decoration: none;
   transition: background 0.15s ease;
 
   &:hover {
-    background: rgba(255, 255, 255, 0.1);
+    background: var(--stub-hover, rgba(255, 255, 255, 0.1));
   }
 
   & > .cover {
@@ -96,7 +96,7 @@ const cardStyle = css`
     /* the aspect every cover in this app is, so a missing image leaves a hole the right shape */
     aspect-ratio: 2 / 3;
     object-fit: cover;
-    background-color: rgb(35, 35, 35);
+    background-color: var(--stub-control, rgb(35, 35, 35));
     pointer-events: none;
   }
 
@@ -116,13 +116,13 @@ const cardStyle = css`
     font-size: 1.3rem;
     font-weight: 700;
     /* the one accented thing on the card: it is what the reader is scanning for */
-    color: rgb(61, 180, 242);
+    color: var(--stub-accent, rgb(61, 180, 242));
   }
 
   & .title {
     font-size: 1.5rem;
     font-weight: 600;
-    color: rgba(255, 255, 255, 0.95);
+    color: var(--stub-text, rgba(255, 255, 255, 0.95));
     /* two lines then ellipsis: a light novel title runs long and a ragged card height is worse */
     display: -webkit-box;
     -webkit-line-clamp: 2;
@@ -132,7 +132,7 @@ const cardStyle = css`
 
   & .meta {
     font-size: 1.25rem;
-    color: rgba(255, 255, 255, 0.55);
+    color: var(--stub-muted, rgba(255, 255, 255, 0.55));
   }
 `
 

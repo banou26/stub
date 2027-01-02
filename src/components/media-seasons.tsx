@@ -19,9 +19,9 @@ const style = css`
   & > nav > * {
     padding: 0.5rem 1.3rem;
     border-radius: 2rem;
-    border: 0.1rem solid rgba(255, 255, 255, 0.15);
+    border: 0.1rem solid var(--stub-line, rgba(255, 255, 255, 0.15));
     background: none;
-    color: rgba(255, 255, 255, 0.7);
+    color: var(--stub-muted, rgba(255, 255, 255, 0.7));
     font: inherit;
     font-size: 1.4rem;
     text-decoration: none;
@@ -29,10 +29,10 @@ const style = css`
     cursor: pointer;
   }
 
-  & > nav > *:hover { color: #fff; }
+  & > nav > *:hover { color: var(--stub-text, #fff); }
 
   & > nav > [aria-current], & > nav > [aria-pressed='true'] {
-    border-color: #fff;
+    border-color: var(--stub-muted, #fff);
     background: #fff;
     color: #000;
   }

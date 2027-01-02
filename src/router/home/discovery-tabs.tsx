@@ -12,10 +12,10 @@ const style = css`
   align-items: center;
   gap: clamp(1.2rem, 3vw, 3rem);
   margin-block-end: 1.6rem;
-  border-bottom: 1px solid #ffffff26;
+  border-bottom: 1px solid var(--stub-edge, #ffffff26);
   font-size: 1.8rem;
   font-weight: 600;
-  color: #aaa;
+  color: var(--stub-muted, #aaa);
 
   button, a {
     min-height: 4.4rem;
@@ -25,8 +25,8 @@ const style = css`
     color: inherit;
     font: inherit;
     cursor: pointer;
-    &:hover { color: #fff; }
-    &:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+    &:hover { color: var(--stub-text, #fff); }
+    &:focus-visible { outline: 2px solid var(--stub-text, #fff); outline-offset: 2px; }
   }
   button {
     min-width: 0;
@@ -36,7 +36,7 @@ const style = css`
     border-bottom: 2px solid transparent;
     margin-block-end: -1px;
   }
-  button[aria-pressed="true"] { color: #fff; border-color: currentColor; }
+  button[aria-pressed="true"] { color: var(--stub-text, #fff); border-color: currentColor; }
   a {
     width: 4.4rem;
     flex-shrink: 0;

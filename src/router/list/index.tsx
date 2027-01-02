@@ -62,7 +62,7 @@ const style = css`
     margin: 0;
     font-size: 2.4rem;
     font-weight: 600;
-    color: rgba(255, 255, 255, 0.85);
+    color: var(--stub-text, rgba(255, 255, 255, 0.85));
   }
 
   .tabs {
@@ -86,13 +86,13 @@ const style = css`
     min-height: 4.2rem;
     max-width: 100%;
     overflow-wrap: anywhere;
-    color: #eee;
+    color: var(--stub-text, #eee);
     font-size: 1.5rem;
     font-weight: 600;
   }
-  .rewind svg { flex-shrink: 0; color: #ff805c; }
+  .rewind svg { flex-shrink: 0; color: var(--stub-accent, #ff805c); }
   .rewind:hover { text-decoration: underline; }
-  .rewind:focus-visible { outline: 2px solid white; outline-offset: 3px; }
+  .rewind:focus-visible { outline: 2px solid var(--stub-text, white); outline-offset: 3px; }
 
   .text-field {
     display: flex;
@@ -101,12 +101,12 @@ const style = css`
     height: 4.2rem;
     padding: 0 1.2rem;
     border-radius: 0.6rem;
-    border: 1px solid rgba(255, 255, 255, 0.15);
-    background: rgba(255, 255, 255, 0.04);
-    color: rgba(255, 255, 255, 0.4);
+    border: 1px solid var(--stub-line, rgba(255, 255, 255, 0.15));
+    background: var(--stub-control, rgba(255, 255, 255, 0.04));
+    color: var(--stub-muted, rgba(255, 255, 255, 0.4));
   }
 
-  .text-field:focus-within { border-color: rgba(255, 255, 255, 0.5); }
+  .text-field:focus-within { border-color: var(--stub-muted, rgba(255, 255, 255, 0.5)); }
 
   .text-field input {
     flex: 1;
@@ -114,14 +114,14 @@ const style = css`
     border: none;
     outline: none;
     background: transparent;
-    color: #fff;
+    color: var(--stub-text, #fff);
     font-size: 1.5rem;
     font-family: inherit;
   }
 
   .unread, .status {
     margin-bottom: 1.2rem;
-    color: rgba(255, 255, 255, 0.5);
+    color: var(--stub-muted, rgba(255, 255, 255, 0.5));
   }
 
   .unread { font-size: 1.4rem; }
@@ -148,14 +148,14 @@ const style = css`
     flex-direction: column;
     gap: 0.6rem;
     min-width: 0;
-    color: rgba(255, 255, 255, 0.85);
+    color: var(--stub-text, rgba(255, 255, 255, 0.85));
   }
 
   .cover {
     display: block;
     aspect-ratio: 5 / 7;
     border-radius: 0.8rem;
-    background: #191919;
+    background: var(--stub-control, #191919);
     overflow: hidden;
   }
 
@@ -168,14 +168,14 @@ const style = css`
   .title {
     font-size: 1.5rem;
     font-weight: 500;
-    color: rgba(255, 255, 255, 0.9);
+    color: var(--stub-text, rgba(255, 255, 255, 0.9));
     overflow: hidden;
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
   }
 
-  .title:hover { color: #fff; }
+  .title:hover { color: var(--stub-text, #fff); }
 
   .facts {
     display: flex;
@@ -183,11 +183,11 @@ const style = css`
     gap: 1rem;
     min-height: 2.6rem;
     font-size: 1.3rem;
-    color: rgba(255, 255, 255, 0.55);
+    color: var(--stub-muted, rgba(255, 255, 255, 0.55));
     font-variant-numeric: tabular-nums;
   }
 
-  .progress { display: flex; gap: 0.3rem; color: rgba(255, 255, 255, 0.85); }
+  .progress { display: flex; gap: 0.3rem; color: var(--stub-text, rgba(255, 255, 255, 0.85)); }
   .score { display: flex; align-items: center; gap: 0.3rem; }
 
   .differs {
@@ -205,30 +205,30 @@ const style = css`
     width: 2.6rem;
     height: 2.6rem;
     margin-inline-start: auto;
-    border: 1px solid rgba(255, 255, 255, 0.2);
+    border: 1px solid var(--stub-edge, rgba(255, 255, 255, 0.2));
     border-radius: 50%;
     background: transparent;
-    color: rgba(255, 255, 255, 0.8);
+    color: var(--stub-text, rgba(255, 255, 255, 0.8));
     cursor: pointer;
   }
 
-  .more:hover:not(:disabled) { color: #fff; border-color: rgba(255, 255, 255, 0.5); }
+  .more:hover:not(:disabled) { color: var(--stub-text, #fff); border-color: var(--stub-muted, rgba(255, 255, 255, 0.5)); }
   .more:disabled { opacity: 0.4; cursor: default; }
 
   .bar {
     height: 0.3rem;
     border-radius: 0.2rem;
-    background: rgba(255, 255, 255, 0.1);
+    background: var(--stub-hover, rgba(255, 255, 255, 0.1));
     overflow: hidden;
   }
 
   .bar > span {
     display: block;
     height: 100%;
-    background: rgba(255, 255, 255, 0.7);
+    background: var(--stub-text, rgba(255, 255, 255, 0.7));
   }
 
-  .missed { font-size: 1.2rem; color: #ff8a80; }
+  .missed { font-size: 1.2rem; color: var(--stub-error, #ff8a80); }
 
   /* one line per work: cover, title, how far, score, format, the + */
   .rows > .item {
@@ -238,7 +238,7 @@ const style = css`
     gap: 0.4rem 1.6rem;
     padding: 0.8rem 1.2rem;
     border-radius: 0.6rem;
-    background: rgba(255, 255, 255, 0.03);
+    background: var(--stub-control, rgba(255, 255, 255, 0.03));
   }
 
   .rows > .item > .cover, .rows > .item > .title { grid-row: span 2; }
@@ -265,8 +265,8 @@ const withBooks = css`
   .titled { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 1.6rem; min-width: 0; }
   .heading { white-space: nowrap; }
   /* words, unlike the layout toggle's icons, so lighter where not pressed: 6:1 for the count over the control */
-  .medium button { width: auto; gap: 0.6rem; padding: 0 1.2rem; color: rgba(255, 255, 255, 0.75); font: inherit; font-size: 1.4rem; }
-  .medium button:hover, .medium button[aria-pressed='true'] { color: #fff; }
+  .medium button { width: auto; gap: 0.6rem; padding: 0 1.2rem; color: var(--stub-text, rgba(255, 255, 255, 0.75)); font: inherit; font-size: 1.4rem; }
+  .medium button:hover, .medium button[aria-pressed='true'] { color: var(--stub-text, #fff); }
   .medium .count { font-variant-numeric: tabular-nums; opacity: 0.75; }
 
   /* the heading and the layout toggle on one line, the control on a whole line under them: there every catalogue's
@@ -285,16 +285,16 @@ const withBooks = css`
     gap: 0.4rem;
     height: 2.6rem;
     padding: 0 0.9rem;
-    border: 1px solid rgba(255, 255, 255, 0.2);
+    border: 1px solid var(--stub-edge, rgba(255, 255, 255, 0.2));
     border-radius: 1.3rem;
     background: transparent;
-    color: rgba(255, 255, 255, 0.8);
+    color: var(--stub-text, rgba(255, 255, 255, 0.8));
     font: inherit;
     cursor: pointer;
   }
 
   .read svg { opacity: 0.35; }
-  .read[aria-pressed='true'] { border-color: rgba(74, 222, 128, 0.5); background: rgba(74, 222, 128, 0.12); color: #4ade80; }
+  .read[aria-pressed='true'] { border-color: rgba(74, 222, 128, 0.5); background: rgba(74, 222, 128, 0.12); color: var(--stub-ok, #4ade80); }
   .read[aria-pressed='true'] svg { opacity: 1; }
   .read:disabled { opacity: 0.4; cursor: default; }
 `

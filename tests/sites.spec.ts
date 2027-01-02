@@ -2227,3 +2227,33 @@ test('catalogue visibility filters search and quick jump together without changi
   await expect.poll(() => results(page)).toEqual(['Cloud Town'])
   await expect(page).toHaveURL(at('anime.localhost', '/search?q=Cloud'))
 })
+
+test('the theater clears both the header and the first light shelf at large phone sizes', async ({ page }) => {
+  await page.addInitScript(() => {
+    if (window !== parent) return
+    localStorage.setItem('stub.appearance.theme', JSON.stringify({ name: 'light' }))
+    localStorage.setItem('stub.appearance.size', '140')
+  })
+  await page.setViewportSize({ width: 360, height: 640 })
+  await page.goto(at('movies.localhost'))
+  const button = page.locator('.theater .player-controls button.playback')
+  await expect(button).toBeVisible()
+  const header = (await page.locator('header').first().boundingBox())!
+  const control = (await button.boundingBox())!
+  const picture = (await page.locator('.theater .player-wrapper').boundingBox())!
+  const row = page.locator('h2.title').first()
+  await expect(row).toHaveCSS('text-shadow', 'none')
+  expect(control.y).toBeGreaterThanOrEqual(header.y + header.height)
+  expect(picture.y + picture.height).toBeLessThanOrEqual((await row.boundingBox())!.y + 1)
+})
+
+test('enlarged Focus shelf cards match the height reserved for posters', async ({ page }) => {
+  await page.addInitScript(() => { if (window === parent) localStorage.setItem('stub.appearance.size', '140') })
+  await page.goto(at('stub.localhost'))
+  const featured = page.locator('[data-focus-shelf] [data-featured]')
+  await expect(featured).toBeVisible()
+  for (const [width, height] of [[1440, 490], [360, 294]] as const) {
+    await page.setViewportSize({ width, height: 820 })
+    await expect(featured).toHaveCSS('height', height + 'px')
+  }
+})

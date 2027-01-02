@@ -13,6 +13,7 @@ import { defineMessages, useIntl } from 'react-intl'
 import { useSubscription } from 'urql'
 import { Link, Redirect, useLocation, useParams } from 'wouter'
 
+import { darkSurface } from '../../components/dark-surface'
 import { readChapter } from '../../worker'
 import { MediaDescriptionContentType } from '../../generated/graphql'
 import { ReaderHeader } from '../../components/header'
@@ -186,12 +187,13 @@ const unseen = `
 
 /** The reading page's look, which a book's own address (./book.tsx) draws its waiting box and its line in too. */
 export const style = css`
+  ${darkSurface}
+  background: #0f0f0f;
   --top: 6.4rem;
   --bar: 7.6rem;
   --bottom: var(--bar);
   min-height: 100vh;
   padding-top: var(--top);
-  color: #fff;
 
   /* the strip keeps its own place (components/reader): the browser's anchoring would move the window back down after
      holding it at the end of a page that got shorter as what is under the strip draws, a move the reader takes for the

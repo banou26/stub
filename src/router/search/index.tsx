@@ -134,7 +134,7 @@ const style = css`
     margin: 0;
     font-size: 2.4rem;
     font-weight: 600;
-    color: rgba(255, 255, 255, 0.85);
+    color: var(--stub-text, rgba(255, 255, 255, 0.85));
   }
 
   .searching {
@@ -143,7 +143,7 @@ const style = css`
     gap: 0.6rem;
     font-size: 1.4rem;
     font-weight: 500;
-    color: rgba(255, 255, 255, 0.65);
+    color: var(--stub-muted, rgba(255, 255, 255, 0.65));
     white-space: nowrap;
 
     & > svg {
@@ -171,13 +171,13 @@ const style = css`
     height: 4.2rem;
     padding: 0 1.2rem;
     border-radius: 0.6rem;
-    border: 1px solid rgba(255, 255, 255, 0.15);
-    background: rgba(255, 255, 255, 0.04);
-    color: rgba(255, 255, 255, 0.4);
+    border: 1px solid var(--stub-line, rgba(255, 255, 255, 0.15));
+    background: var(--stub-control, rgba(255, 255, 255, 0.04));
+    color: var(--stub-muted, rgba(255, 255, 255, 0.4));
     transition: border-color 0.15s;
   }
 
-  .text-field:focus-within { border-color: rgba(255, 255, 255, 0.5); }
+  .text-field:focus-within { border-color: var(--stub-muted, rgba(255, 255, 255, 0.5)); }
 
   .text-field input {
     flex: 1;
@@ -185,7 +185,7 @@ const style = css`
     border: none;
     outline: none;
     background: transparent;
-    color: #fff;
+    color: var(--stub-text, #fff);
     font-size: 1.5rem;
     font-family: inherit;
   }
@@ -200,15 +200,15 @@ const style = css`
     cursor: pointer;
   }
 
-  .text-field .picture:hover { color: #fff; }
+  .text-field .picture:hover { color: var(--stub-text, #fff); }
 
   .credit {
     margin: -1.2rem 0 2rem;
     font-size: 1.3rem;
-    color: rgba(255, 255, 255, 0.5);
+    color: var(--stub-muted, rgba(255, 255, 255, 0.5));
   }
 
-  .credit a { color: rgba(255, 255, 255, 0.75); }
+  .credit a { color: var(--stub-text, rgba(255, 255, 255, 0.75)); }
 
   .scene {
     display: flex;
@@ -229,12 +229,12 @@ const style = css`
     gap: 0.5rem;
     padding: 0.4rem 1rem;
     border-radius: 2rem;
-    background: rgba(255, 255, 255, 0.08);
-    color: rgba(255, 255, 255, 0.85);
+    background: var(--stub-hover, rgba(255, 255, 255, 0.08));
+    color: var(--stub-text, rgba(255, 255, 255, 0.85));
     font-size: 1.3rem;
   }
 
-  a.moment:hover { background: rgba(255, 255, 255, 0.16); color: #fff; }
+  a.moment:hover { background: var(--stub-hover, rgba(255, 255, 255, 0.16)); color: var(--stub-text, #fff); }
 
   /* the filters' own row, not the genre pills a card or row draws below it */
   & > .chips {
@@ -247,13 +247,13 @@ const style = css`
     border-radius: 2rem;
     border: 1px solid transparent;
     background: transparent;
-    color: rgba(255, 255, 255, 0.5);
+    color: var(--stub-muted, rgba(255, 255, 255, 0.5));
     font-size: 1.4rem;
     font-family: inherit;
     cursor: pointer;
   }
 
-  .chip-clear:hover { color: #fff; }
+  .chip-clear:hover { color: var(--stub-text, #fff); }
 
   .grid {
     display: grid;
@@ -284,9 +284,9 @@ const style = css`
   .scene-results:not(:empty) + .scene-empty { display: none; }
   .status, .scene-empty {
     font-size: 1.8rem;
-    color: rgba(255, 255, 255, 0.5);
+    color: var(--stub-muted, rgba(255, 255, 255, 0.5));
     button, a {
-      cursor: pointer; color: #fff; background: none; border: 0; font: inherit;
+      cursor: pointer; color: var(--stub-text, #fff); background: none; border: 0; font: inherit;
       text-decoration: underline; text-underline-offset: 0.25em;
     }
   }

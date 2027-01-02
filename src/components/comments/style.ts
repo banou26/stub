@@ -2,7 +2,7 @@ import { css } from '@emotion/react'
 
 export const style = css`
   min-width: 0;
-  color: #fff;
+  color: var(--stub-text, #fff);
 
   ol {
     display: flex;
@@ -14,7 +14,7 @@ export const style = css`
   }
 
   :is(button, .comment, .content):focus-visible {
-    outline: 2px solid rgba(255, 255, 255, 0.8);
+    outline: 2px solid var(--stub-text, rgba(255, 255, 255, 0.8));
     outline-offset: 2px;
   }
 
@@ -34,7 +34,7 @@ export const style = css`
     height: 3.6rem;
     border-radius: 50%;
     overflow: hidden;
-    background: rgb(58, 58, 62);
+    background: var(--stub-control, rgb(58, 58, 62));
     font-size: 1.5rem;
     font-weight: 600;
 
@@ -53,10 +53,10 @@ export const style = css`
     align-items: baseline;
     gap: 0.3rem 0.8rem;
     font-size: 1.2rem;
-    color: rgba(255, 255, 255, 0.65);
+    color: var(--stub-muted, rgba(255, 255, 255, 0.65));
 
     bdi:first-of-type {
-      color: #fff;
+      color: var(--stub-text, #fff);
       font-size: 1.4rem;
       font-weight: 600;
     }
@@ -83,7 +83,7 @@ export const style = css`
     display: inline-flex;
     margin-block-start: 0.6rem;
     padding: 0.2rem 0.8rem;
-    border: 1px solid rgba(255, 255, 255, 0.45);
+    border: 1px solid var(--stub-edge, rgba(255, 255, 255, 0.45));
     border-radius: 0.4rem;
     font-size: 1.2rem;
     font-weight: 600;
@@ -95,7 +95,7 @@ export const style = css`
     gap: 0.4rem 1.6rem;
     margin-block-start: 0.6rem;
     font-size: 1.2rem;
-    color: rgba(255, 255, 255, 0.65);
+    color: var(--stub-muted, rgba(255, 255, 255, 0.65));
 
     & > span { display: inline-flex; align-items: center; gap: 0.5rem; }
   }
@@ -111,7 +111,7 @@ export const style = css`
   .feedback:not(:empty) {
     margin-block: 1.6rem;
     font-size: 1.4rem;
-    color: rgba(255, 255, 255, 0.85);
+    color: var(--stub-text, rgba(255, 255, 255, 0.85));
   }
 
   button {
@@ -125,15 +125,15 @@ export const style = css`
     margin-block-start: 0.4rem;
     margin-inline-end: 0.8rem;
     scroll-margin-block: 9rem;
-    border: 1px solid rgba(255, 255, 255, 0.42);
+    border: 1px solid var(--stub-edge, rgba(255, 255, 255, 0.42));
     border-radius: 0.6rem;
-    background: rgba(255, 255, 255, 0.06);
-    color: #fff;
+    background: var(--stub-control, rgba(255, 255, 255, 0.06));
+    color: var(--stub-text, #fff);
     font: inherit;
     font-size: 1.3rem;
     font-weight: 600;
     cursor: pointer;
-    &:hover { background: rgba(255, 255, 255, 0.14); }
+    &:hover { background: var(--stub-hover, rgba(255, 255, 255, 0.14)); }
     &[aria-disabled='true'] { opacity: 0.65; cursor: default; }
   }
 
@@ -141,8 +141,8 @@ export const style = css`
     border: none;
     padding: 0;
     background: none;
-    color: rgba(255, 255, 255, 0.75);
-    &:hover { color: #fff; background: none; }
+    color: var(--stub-text, rgba(255, 255, 255, 0.75));
+    &:hover { color: var(--stub-text, #fff); background: none; }
   }
 
   .more { margin-block-start: 2rem; }

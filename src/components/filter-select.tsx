@@ -21,7 +21,7 @@ const style = css`
 
   .label {
     font-size: 1.3rem;
-    color: rgba(255, 255, 255, 0.45);
+    color: var(--stub-muted, rgba(255, 255, 255, 0.45));
   }
 
   .control {
@@ -32,9 +32,9 @@ const style = css`
     height: 4.2rem;
     padding: 0 1.2rem;
     border-radius: 0.6rem;
-    border: 1px solid rgba(255, 255, 255, 0.15);
-    background: rgba(255, 255, 255, 0.04);
-    color: rgba(255, 255, 255, 0.85);
+    border: 1px solid var(--stub-line, rgba(255, 255, 255, 0.15));
+    background: var(--stub-control, rgba(255, 255, 255, 0.04));
+    color: var(--stub-text, rgba(255, 255, 255, 0.85));
     font-size: 1.5rem;
     font-weight: 400;
     font-family: inherit;
@@ -43,9 +43,9 @@ const style = css`
     transition: border-color 0.15s, background 0.15s;
   }
 
-  .control:hover { border-color: rgba(255, 255, 255, 0.3); }
-  .control.open { border-color: rgba(255, 255, 255, 0.5); }
-  .control:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  .control:hover { border-color: var(--stub-edge, rgba(255, 255, 255, 0.3)); }
+  .control.open { border-color: var(--stub-muted, rgba(255, 255, 255, 0.5)); }
+  .control:focus-visible { outline: 2px solid var(--stub-text, #fff); outline-offset: 2px; }
 
   .control .value {
     flex: 1;
@@ -55,11 +55,11 @@ const style = css`
     white-space: nowrap;
   }
 
-  .control .value.any { color: rgba(255, 255, 255, 0.5); }
+  .control .value.any { color: var(--stub-muted, rgba(255, 255, 255, 0.5)); }
 
   .control .chevron {
     flex-shrink: 0;
-    color: rgba(255, 255, 255, 0.4);
+    color: var(--stub-muted, rgba(255, 255, 255, 0.4));
     transition: transform 0.15s;
   }
 
@@ -77,8 +77,8 @@ const menuStyle = css`
   max-width: min(34rem, calc(100vw - 1.6rem));
   padding: 0.6rem;
   border-radius: 0.8rem;
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  background: #17171a;
+  border: 1px solid var(--stub-line, rgba(255, 255, 255, 0.15));
+  background: var(--stub-surface, #17171a);
   box-shadow: 0 1.2rem 3rem rgba(0, 0, 0, 0.6);
   display: flex;
   flex-direction: column;
@@ -93,8 +93,8 @@ const menuStyle = css`
     align-items: center;
     gap: 0.7rem;
     padding: 0 0.9rem;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-    color: rgba(255, 255, 255, 0.4);
+    border-bottom: 1px solid var(--stub-line, rgba(255, 255, 255, 0.1));
+    color: var(--stub-muted, rgba(255, 255, 255, 0.4));
   }
 
   .filter input {
@@ -104,7 +104,7 @@ const menuStyle = css`
     border: none;
     outline: none;
     background: transparent;
-    color: #fff;
+    color: var(--stub-text, #fff);
     font-size: 1.5rem;
     font-family: inherit;
   }
@@ -125,21 +125,21 @@ const menuStyle = css`
     border: none;
     border-radius: 0.5rem;
     background: transparent;
-    color: rgba(255, 255, 255, 0.8);
+    color: var(--stub-text, rgba(255, 255, 255, 0.8));
     font-size: 1.5rem;
     font-family: inherit;
     text-align: start;
     cursor: pointer;
   }
 
-  .option:hover, .option.active { background: rgba(255, 255, 255, 0.08); color: #fff; }
-  .option:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
-  .option.selected { color: #fff; }
+  .option:hover, .option.active { background: var(--stub-hover, rgba(255, 255, 255, 0.08)); color: var(--stub-text, #fff); }
+  .option:focus-visible { outline: 2px solid var(--stub-text, #fff); outline-offset: -2px; }
+  .option.selected { color: var(--stub-text, #fff); }
 
   .option .tick {
     flex-shrink: 0;
     width: 1.6rem;
-    color: rgba(255, 255, 255, 0.9);
+    color: var(--stub-text, rgba(255, 255, 255, 0.9));
   }
 
   .option .tick.hidden { visibility: hidden; }
@@ -147,7 +147,7 @@ const menuStyle = css`
   .empty {
     padding: 1.2rem 0.9rem;
     font-size: 1.4rem;
-    color: rgba(255, 255, 255, 0.4);
+    color: var(--stub-muted, rgba(255, 255, 255, 0.4));
   }
 `
 
@@ -377,16 +377,16 @@ export const chipsStyle = css`
     padding-block: 0.4rem;
     padding-inline: 1.1rem 0.6rem;
     border-radius: 2rem;
-    border: 1px solid rgba(255, 255, 255, 0.15);
-    background: rgba(255, 255, 255, 0.06);
-    color: rgba(255, 255, 255, 0.85);
+    border: 1px solid var(--stub-line, rgba(255, 255, 255, 0.15));
+    background: var(--stub-control, rgba(255, 255, 255, 0.06));
+    color: var(--stub-text, rgba(255, 255, 255, 0.85));
     font-size: 1.4rem;
     font-weight: 400;
     font-family: inherit;
     cursor: pointer;
   }
 
-  .chip:hover { border-color: rgba(255, 255, 255, 0.4); color: #fff; }
+  .chip:hover { border-color: var(--stub-edge, rgba(255, 255, 255, 0.4)); color: var(--stub-text, #fff); }
 `
 
 /** A picked filter as a chip in a row drawn with `chipsStyle`, which a click removes. */

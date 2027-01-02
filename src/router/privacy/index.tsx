@@ -19,8 +19,8 @@ const keptStyle = css`
     border-left: 2px solid rgba(255, 255, 255, 0.12);
   }
 
-  strong { color: #fff; }
-  .facts { color: rgba(255, 255, 255, 0.55); }
+  strong { color: var(--stub-text, #fff); }
+  .facts { color: var(--stub-muted, rgba(255, 255, 255, 0.55)); }
 `
 
 const hostsStyle = css`
@@ -32,7 +32,7 @@ const hostsStyle = css`
     line-height: 1.7;
   }
 
-  .host { color: rgba(255, 255, 255, 0.55); }
+  .host { color: var(--stub-muted, rgba(255, 255, 255, 0.55)); }
 `
 
 const sentence = (text: string) => text.endsWith('.') ? text : `${text}.`

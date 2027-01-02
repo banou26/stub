@@ -29,12 +29,12 @@ export const categoriesStyle = css`
     unicode-bidi: plaintext;
   }
 
-  & > .genre { background: rgba(255, 255, 255, 0.12); color: #fff; }
-  & > .tag { background: rgba(255, 255, 255, 0.04); color: rgba(255, 255, 255, 0.7); }
+  & > .genre { background: var(--stub-hover, rgba(255, 255, 255, 0.12)); color: var(--stub-text, #fff); }
+  & > .tag { background: var(--stub-control, rgba(255, 255, 255, 0.04)); color: var(--stub-muted, rgba(255, 255, 255, 0.7)); }
 
-  & > a.genre:hover { background: rgba(255, 255, 255, 0.2); }
+  & > a.genre:hover { background: var(--stub-hover, rgba(255, 255, 255, 0.2)); }
   /* inside the pill: the title page's row of them scrolls, which clips anything drawn around one */
-  & > a.genre:focus-visible { outline: 0.2rem solid rgba(255, 255, 255, 0.8); outline-offset: -0.2rem; }
+  & > a.genre:focus-visible { outline: 0.2rem solid var(--stub-text, rgba(255, 255, 255, 0.8)); outline-offset: -0.2rem; }
 `
 
 /**

@@ -35,10 +35,10 @@ const buttonStyle = css`
   gap: 0.6rem;
   height: 4rem;
   padding: 0 1.2rem;
-  border: 1px solid rgba(255, 255, 255, 0.15);
+  border: 1px solid var(--stub-line, rgba(255, 255, 255, 0.15));
   border-radius: 2rem;
   background: transparent;
-  color: rgba(255, 255, 255, 0.6);
+  color: var(--stub-muted, rgba(255, 255, 255, 0.6));
   font-family: inherit;
   font-size: 1.3rem;
   font-weight: 600;
@@ -47,22 +47,22 @@ const buttonStyle = css`
   transition: color 0.15s, border-color 0.15s;
 
   &:hover, &[aria-expanded='true'] {
-    color: rgba(255, 255, 255, 0.9);
+    color: var(--stub-text, rgba(255, 255, 255, 0.9));
     border-color: rgba(255, 255, 255, 0.35);
   }
 
   &.live {
     border-color: rgba(74, 222, 128, 0.5);
-    color: #4ade80;
+    color: var(--stub-ok, #4ade80);
   }
 
   &.live:hover, &.live[aria-expanded='true'] {
-    border-color: #4ade80;
+    border-color: var(--stub-ok, #4ade80);
   }
 
   &.over {
     border-color: rgba(251, 146, 60, 0.5);
-    color: #fb923c;
+    color: var(--stub-accent, #fb923c);
   }
 
   .count {
@@ -77,6 +77,8 @@ const buttonStyle = css`
   }
 
   @media (max-width: 380px) {
+    height: min(3.4rem, 34px);
+    max-width: 34px;
     width: 3.4rem;
     padding: 0;
     justify-content: center;
