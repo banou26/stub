@@ -1079,6 +1079,33 @@ const homeAnime = async (input: MediaPageInput, ctx: ExtractorServerContext) => 
     row => normalizeMedia(row as Media), 'AniList home')
 }
 
+// Opening Search from a shelf starts a different subscription. Keep the three
+// public rankings briefly so following the link costs no second catalogue read.
+type Ranking = 'anime' | 'manga' | 'webtoons'
+const rankings = new WeakMap<ExtractorServerContext['fetch'], Partial<Record<Ranking, { at: number, nodes: GQLMedia[] }>>>()
+
+const sharedRanking = (input: MediaPageInput): Ranking | undefined => {
+  if (input.search || input.season || input.seasonYear || input.status || input.genres?.length || input.tags?.length) return
+  if (input.animeShelf === 'TRENDING' && !input.formats?.length) return 'anime'
+  if (input.bookShelf !== 'TRENDING' || !input.formats?.includes('MANGA')) return
+  if (input.formats.length === 2 && input.formats.includes('ONE_SHOT')) return 'manga'
+  if (input.formats.length === 1 && !input.categories?.length) return 'webtoons'
+}
+
+const mediaPage = async (input: MediaPageInput, ctx: ExtractorServerContext) => {
+  const key = sharedRanking(input)
+  const held = key && rankings.get(ctx.fetch)?.[key]
+  if (held && Date.now() - held.at < 60_000) return held.nodes
+
+  const asked = input.animeShelf ? undefined : browseOf(input)
+  const nodes = input.animeShelf ? await homeAnime(input, ctx) : asked ? await browse(asked, ctx) : []
+  // A mixed page without a match must leave Retry free to ask again.
+  if (key && nodes.some(row => key === 'anime' || isWebtoon(row) === (key === 'webtoons'))) {
+    rankings.set(ctx.fetch, { ...rankings.get(ctx.fetch), [key]: { at: Date.now(), nodes } })
+  }
+  return nodes
+}
+
 export const resolvers: Resolvers = {
   Subscription: {
     media: {
@@ -1097,14 +1124,7 @@ export const resolvers: Resolvers = {
     },
     mediaPage: {
       subscribe: async function*(_, { input }, ctx: ExtractorServerContext) {
-        if (input.animeShelf) return yield { mediaPage: { nodes: await homeAnime(input, ctx) } }
-        const asked = browseOf(input)
-        if (!asked) return yield { mediaPage: { nodes: [] } }
-        yield {
-          mediaPage: {
-            nodes: await browse(asked, ctx)
-          }
-        }
+        yield { mediaPage: { nodes: await mediaPage(input, ctx) } }
       }
     }
   }

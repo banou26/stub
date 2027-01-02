@@ -229,6 +229,22 @@ test.each([
   expect(value.mediaPage.nodes[0].studios).toEqual(['Sample Studio'])
 })
 
+test('Trending reuses its public ranking when Search opens, then refreshes after a minute', async () => {
+  vi.useFakeTimers()
+  const { ctx, requests } = browseContext({ lastPage: 1 }, [{ ...PAGE_MEDIA, isAdult: false }])
+  const input = { categories: ['ANIME'], animeShelf: 'TRENDING' }
+  await openMediaPage(ctx, input)
+  vi.advanceTimersByTime(59_000)
+  expect((await openMediaPage(ctx, input)).value.mediaPage.nodes).toHaveLength(1)
+  expect(requests).toHaveLength(1)
+  await openMediaPage(ctx, { ...input, genres: ['Comedy'] })
+  await openMediaPage(ctx, { ...input, animeShelf: 'POPULAR' })
+  expect(requests).toHaveLength(3)
+  vi.advanceTimersByTime(1000)
+  await openMediaPage(ctx, input)
+  expect(requests).toHaveLength(4)
+})
+
 test.each([429, 503])('a %s response to an optional shelf leaves retries to the viewer and follows the request lifetime', async status => {
   const gate = Promise.withResolvers<Response>()
   const controller = new AbortController()
@@ -1083,6 +1099,23 @@ describe('a browse of books', () => {
     ], { formats: ['MANGA'], categories: ['MANGA'] })
     expect(requests.map(r => r.page)).toEqual([1, 2, 3])
     expect(ids).toContain(2)
+  })
+
+  test('Trending keeps the two reading categories separate and never reuses an empty result', async () => {
+    const { ctx, requests } = browseContext({ lastPage: 1 }, [bookWithArt(1, 'JP'), bookWithArt(2, 'KR')])
+    const manga = { bookShelf: 'TRENDING', formats: ['MANGA', 'ONE_SHOT'] }
+    const webtoons = { bookShelf: 'TRENDING', formats: ['MANGA'] }
+    await openMediaPage(ctx, manga)
+    await openMediaPage(ctx, { ...manga, categories: ['MANGA'] })
+    await openMediaPage(ctx, webtoons)
+    await openMediaPage(ctx, webtoons)
+    expect(requests).toHaveLength(2)
+    await openMediaPage(ctx, { ...webtoons, genres: ['Action'] })
+    expect(requests).toHaveLength(3)
+    const empty = browseContext({ lastPage: 1 }, [bookWithArt(3, 'JP')])
+    await openMediaPage(empty.ctx, webtoons)
+    await openMediaPage(empty.ctx, webtoons)
+    expect(empty.requests).toHaveLength(2)
   })
 
   test('Webtoons skips ineligible recent titles and retains earlier answers if a later page fails', async () => {

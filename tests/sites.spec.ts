@@ -1307,9 +1307,25 @@ test('a Webtoons heading opens the full ranking, including titles without wide a
   await carouselArt(page)
   await page.route(/s4\.anilist\.co\/.*\/banner\/105398-/, route => route.abort())
   await openReadingRanking(page, '/webtoons', [105398, 136807, 119257, 900161])
+  await expect(page.locator('[data-trending] .feature-name')).toHaveAttribute('aria-label', 'Omniscient Reader')
+  await setReadingRanking(page, [], 'error')
   await page.locator('[data-trending] h2 a').click({ timeout: 12_000 })
   await expect(page).toHaveURL(at('stub.localhost', '/search?category=WEBTOONS&sort=TRENDING'))
-  await expect.poll(() => results(page)).toEqual(['Solo Leveling', 'Omniscient Reader', 'Spec Two Readers'])
+  await expect.poll(() => results(page), { timeout: 10_000 }).toEqual(['Solo Leveling', 'Omniscient Reader', 'Spec Two Readers'])
+})
+
+test('a direct Trending link can retry an unavailable ranking without losing its filters', async ({ page }) => {
+  await page.goto(at('stub.localhost', '/blank'))
+  await setReadingRanking(page, [], 'error')
+  const url = at('stub.localhost', '/search?category=WEBTOONS&sort=TRENDING')
+  await page.goto(url)
+  const retry = page.getByRole('button', { name: 'Retry', exact: true })
+  await expect(retry).toBeVisible({ timeout: 12_000 })
+  await setReadingRanking(page, [105398, 136807, 119257])
+  await retry.click()
+  await expect.poll(() => results(page)).toEqual(['Solo Leveling', 'Omniscient Reader'])
+  await expect(page).toHaveURL(url)
+  await expect(retry).toHaveCount(0)
 })
 
 test('stub.localhost marks All as the current site', async ({ page }) => {

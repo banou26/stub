@@ -391,7 +391,7 @@ const Search = ({ covered = false }: { covered?: boolean }) => {
   // local split must not hide its answer while waiting for data that will never change.
   const variables = searchInput(fetched.current)
   const input = useMemo(() => variables, [JSON.stringify(variables)])
-  const [{ data }] = useSubscription({
+  const [{ data }, retrySearch] = useSubscription({
     query: SEARCH_MEDIA_PAGE,
     variables: { input, shortDescriptionInput: { count: 1 } },
     pause: personal || Boolean(scene) || !namesAQuery(fetched.current),
@@ -523,7 +523,12 @@ const Search = ({ covered = false }: { covered?: boolean }) => {
   const choices = <T extends string>(options: readonly FilterChoice<T>[]) =>
     options.map(({ value, label }) => ({ value, label: intl.formatMessage(label) }))
   const nothing = intl.formatMessage({ id: 'No results found.', defaultMessage: 'No results found.' })
-  const noResults = <div className="status">{nothing}</div>
+  const noResults = <div className="status">
+    {nothing}
+    {filters.trending && !scene && <>{' '}<button type="button" onClick={() => retrySearch({ requestPolicy: 'network-only' })}>
+      {intl.formatMessage({ id: 'Retry', defaultMessage: 'Retry' })}
+    </button></>}
+  </div>
 
   return (
     <div css={style}>
