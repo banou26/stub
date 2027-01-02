@@ -9,6 +9,7 @@ import type { Media as GQLMedia } from '../../generated/schema/types.generated'
 import { MediaType } from '../../generated/graphql'
 import { desc, makeMedia } from '../utils'
 import { malLargeImage } from '../mal-image'
+import { malRatings } from '../average-score'
 import { MEDIA_SEASONS, type MediaSeasonName } from '../season'
 
 export const origin = 'offline'
@@ -71,6 +72,11 @@ export type ManamiRecord = {
   ty: string
   p: string
   ep?: number
+  /** First animation studio and runtime in minutes from the seasonal listings. */
+  st?: string
+  du?: number
+  /** MyAnimeList's own score. The source of `sc` varies, so it cannot supply a named rating. */
+  ms?: number
   ml?: number
   al?: number
   ku?: number
@@ -186,6 +192,9 @@ export const seasonMedia = (record: ManamiRecord, key?: string): GQLMedia | unde
     titles: [{ language: 'en', title: record.t, score: SCORE, ...record.ts && { rankedAs: TITLE_SOURCES[record.ts] } }],
     covers: record.p ? [{ url: coverUrl(record.p), score: SCORE }] : [],
     episodeCount: record.ep || undefined,
+    ...record.st && { studios: [record.st] },
+    ...record.du && { duration: record.du },
+    ...record.ms && { ratings: malRatings(record.ms) },
     followers: record.pop || undefined,
     popularity: record.pp || undefined,
     // The hero keeps only media carrying titles AND shortDescriptions (utils/theater.ts), and manami

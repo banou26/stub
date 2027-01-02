@@ -8,7 +8,7 @@ import { airedDates, parseMalAnime, type MalAnime } from './anime-page'
 import { parseMalCredits } from './credits-page'
 import { malLargeImage } from '../mal-image'
 import { animeSeasonOf, lowerSeason, upperSeason, type AnimeSeason } from '../season'
-import { percentScore } from '../average-score'
+import { malRatings, percentScore } from '../average-score'
 import { withSeasonPopularity } from '../popularity'
 import { translatedTitle } from '../translations'
 import { bestLanguage } from '../../i18n/best-language'
@@ -113,6 +113,7 @@ const pageMedia = (id: string, page: MalAnime, language: string) => {
       sameAs({ _id: crypto.randomUUID(), uri: `anizip:${aniDBId}`, origin: 'anizip', id: aniDBId, url: `https://api.ani.zip/mappings?anidb_id=${aniDBId}` } as Media),
     ] : [],
     averageScore: percentScore(page.score, 10),
+    ratings: malRatings(page.score),
     ...desc(page.synopsis, DESCRIPTION_SCORE),
     titles: [
       ...page.englishTitle ? [{ language: 'en', title: page.englishTitle, score: SCORE }] : [],
@@ -210,8 +211,11 @@ const seasonMedia = (entry: MalSeasonEntry, { season, year }: { season: AnimeSea
     genres: entry.genres ?? [],
     ...desc(entry.synopsis, DESCRIPTION_SCORE),
     episodeCount: entry.episodes,
+    duration: entry.duration,
+    studios: entry.studios,
     followers: entry.members,
     averageScore: percentScore(entry.score, 10),
+    ratings: malRatings(entry.score),
     startDate: entry.startDate,
     season: upperSeason(season),
     seasonYear: year,
@@ -261,6 +265,7 @@ const searchMedia = (item: SearchItem) =>
     titles: [{ language: 'jp-en', title: item.name, score: JAPANESE_TITLE_SCORE }],
     covers: item.image_url?.includes('/images/anime/') ? [{ language: 'en', url: malLargeImage(item.image_url), score: SCORE }] : [],
     averageScore: percentScore(item.payload?.score, 10),
+    ratings: malRatings(item.payload?.score),
     status: item.payload?.status ? STATUSES[item.payload.status] : undefined,
     ...airedDates(item.payload?.aired),
   })

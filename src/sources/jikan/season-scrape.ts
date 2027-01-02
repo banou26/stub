@@ -15,6 +15,8 @@ export type MalSeasonEntry = {
   score?: number
   members?: number
   episodes?: number
+  duration?: number
+  studios?: string[]
   startDate?: string
   typeId?: number
   /** MAL's own heading for the block this card sat in, empty when the page carries no headings. */
@@ -117,6 +119,13 @@ export const genresOf = (block: string): string[] => {
   return names
 }
 
+// Producers and licensors use the same links. Read only the Studio or Studios group.
+const studiosOf = (block: string) => {
+  const group = one(block, /class="caption">Studios?<\/span>([\s\S]*?)<\/div>/) ?? ''
+  return [...group.matchAll(/<a[^>]+href="\/anime\/producer\/[^"]+"[^>]*>([^<]+)<\/a>/g)]
+    .flatMap(match => text(match[1]) ?? [])
+}
+
 /**
  * Every entry on a MAL season page.
  *
@@ -171,6 +180,8 @@ export const parseMalSeason = (html: string): MalSeasonEntry[] => {
         score: num(one(block, /class="js-score">([\d.]+)</)),
         members: num(one(block, /class="js-members">([\d,]+)</)),
         episodes: num(one(block, /<span>\s*(\d+)\s*eps?\s*<\/span>/)),
+        duration: num(one(block, /<span>\s*(\d+)\s*min\s*<\/span>/)) || undefined,
+        studios: studiosOf(block),
         startDate: malDate(one(block, /class="js-start_date">(\d+)</)),
         typeId: num(one(block, /js-anime-type-(\d+)/)),
         section: section.name,

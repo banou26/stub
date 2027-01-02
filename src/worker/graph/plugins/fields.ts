@@ -142,7 +142,7 @@ export type CardHandle = {
  * A listing document selecting a field outside this set is a schema change that adds it here, which
  * is what keeps a page read to one lookup: nothing about a card is computed at read time.
  *
- * It is the union of `MediaFragment` and the two listing documents' own selections, which is also
+ * It is the union of `MediaFragment` and the listing documents' own selections, which is also
  * every field `applyMediaFilters`, `searchRelevance` and `applyMediaSorts` read. `handles` is on it
  * because `Media.handles` is `[MediaHandle!]!` and `MediaPage.nodes` is `[Media!]!`: a card without
  * it nulls the WHOLE PAGE rather than one field.
@@ -163,6 +163,9 @@ export type ClusterCard = {
   popularity: number | null
   followers: number | null
   averageScore: number | null
+  ratings: unknown[]
+  studios: string[]
+  duration: number | null
   episodeCount: number | null
   nextAiringEpisode: Record<string, unknown> | null
   type: string | null
@@ -730,6 +733,9 @@ export const cardOf = (media: AggregatedMedia, members: readonly string[]): Clus
   banners: listOf(media.banners),
   trailers: listOf(media.trailers),
   averageScore: (media.averageScore as number | null) ?? null,
+  ratings: listOf(media.ratings),
+  studios: stringsOf(media.studios),
+  duration: (media.duration as number | null) ?? null,
   nextAiringEpisode: (media.nextAiringEpisode as Record<string, unknown> | null) ?? null,
   popularity: (media.popularity as number | null) ?? null,
   followers: (media.followers as number | null) ?? null,

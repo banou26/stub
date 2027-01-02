@@ -63,6 +63,7 @@ test('a title is read off its myanimelist.net page, with every field Jikan answe
     followers: 2091002,
     popularityRank: 41,
     averageScore: 88,
+    ratings: [{ source: 'MAL', value: 8.75, scale: 10 }],
     genres: ['Action', 'Award Winning', 'Sci-Fi', 'Adult Cast', 'Space'],
     titles: [
       { language: 'en', title: 'Cowboy Bebop', score: 0.9 },
@@ -312,7 +313,7 @@ test('a named season reads that season\'s page, and keeps only its new, non-adul
 test('a season card carries its type, title, cover, genres, members and start', async () => {
   const { ctx } = routed(() => html(FALL_2026))
 
-  const [first] = await pageFor({ season: 'FALL', seasonYear: 2026 }, ctx)
+  const [first, unrated] = await pageFor({ season: 'FALL', seasonYear: 2026 }, ctx)
 
   expect(first).toMatchObject({
     uri: 'mal:54344',
@@ -321,9 +322,13 @@ test('a season card carries its type, title, cover, genres, members and start', 
     titles: [{ language: 'jp-en', title: 'Mahou Shoujo Ikusei Keikaku: Restart', score: 0.4 }],
     covers: [{ language: 'en', url: 'https://cdn.myanimelist.net/images/anime/1518/160127l.webp', score: 0.9 }],
     genres: ['Action', 'Suspense', 'Gore', 'High Stakes Game', 'Mahou Shoujo', 'Survival'],
+    studios: ['SynergySP'],
+    duration: 24,
+    ratings: [{ source: 'MAL', value: 6.66, scale: 10 }],
     followers: 13337,
     startDate: '2026-10-06',
   })
+  expect(unrated.ratings?.length ?? 0).toBe(0)
 })
 
 // Fall 2026's page holds Mahou Shoujo Ikusei Keikaku: Restart at 13,337 members and Tanuki to Kitsune at 325, beside
@@ -433,6 +438,7 @@ test('a search answer carries the id, title, type, status, dates, rating and lar
     startDate: '2026-01-16',
     endDate: '2026-03-27',
     averageScore: 88,
+    ratings: [{ source: 'MAL', value: 8.84, scale: 10 }],
     titles: [{ language: 'jp-en', title: 'Sousou no Frieren 2nd Season', score: 0.4 }],
     covers: [{ language: 'en', url: 'https://cdn.myanimelist.net/images/anime/1921/154528l.webp', score: 0.9 }],
   })

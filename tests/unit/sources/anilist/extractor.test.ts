@@ -459,6 +459,17 @@ describe('what the card and list modes read', () => {
     expect(node.covers[0].color).toBe('#e4a15d')
   })
 
+  test('the seasonal listing asks for the main studios without fetching credits per title', async () => {
+    const { ctx, requests } = browseContext({ lastPage: 1 }, [
+      { ...AIRING, studios: { nodes: [null, { name: 'Studio Bind' }, { name: 'Second studio' }] } },
+    ])
+    const { value } = await openMediaPage(ctx, { season: 'SUMMER', seasonYear: 2026 })
+    expect(requests).toHaveLength(1)
+    expect(requests[0]!.query).toMatch(/studios\(isMain: true\)\s*\{\s*nodes\s*\{\s*name\s*\}/)
+    expect(requests[0]!.query).not.toMatch(/characters\(|staff\(/)
+    expect(value.mediaPage.nodes[0].studios).toEqual(['Studio Bind', 'Second studio'])
+  })
+
   test('the default AniList image leaves the portrait to another source', async () => {
     const extraLarge = 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/default.jpg'
     const [node] = await browsedNodes([{ ...AIRING, coverImage: { extraLarge } }])
@@ -616,7 +627,7 @@ const sha256 = (body: string) => createHash('sha256').update(body).digest('hex')
 // every title's cached answer cold once. Hashes taken from 0.0.53's GET_MEDIA and BROWSE_QUERY plus the
 // `nextAiringEpisode` field, the listing's `isAdult`, the modal's `upcoming` schedule, and `externalLinks`
 // with what a streaming link needs, moved to the modal's alone since nothing reads them off a listing, a book's
-// counts, country and each link's language, asked by id alone, and the modal's `isAdult`.
+// counts, country and each link's language, asked by id alone, the modal's `isAdult` and the season's main studios.
 test('the details query goes out only when asked, and the modal and listing bodies are pinned', async () => {
   const { ctx, bodies } = creditsContext()
   await openBebop(ctx)
@@ -629,7 +640,7 @@ test('the details query goes out only when asked, and the modal and listing bodi
 
   const browse = browseContext({ lastPage: 1 })
   await openMediaPage(browse.ctx, { season: 'SUMMER', seasonYear: 2026 })
-  expect(sha256(JSON.stringify(browse.requests[0])), 'the listing body').toBe('ef9fa082a7a73bf96b995763b0e88e40b67baebd95775a832a40f4d56887b726')
+  expect(sha256(JSON.stringify(browse.requests[0])), 'the listing body').toBe('23a0cc1bc373017bf52eb6e7dfbb92b2a11a785672c28a31e95f91e43d127fb3')
 })
 
 test('STUB-390 & STUB-411: media fallback builds 1-episode specials/movies and multi-episode airing schedules without altering browse or unreleased entries', async () => {

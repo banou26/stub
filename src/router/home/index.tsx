@@ -31,6 +31,10 @@ const GET_RELEASING_MEDIA_PAGE = gql(`
         type
         categories
         episodeCount
+        duration
+        studios
+        genres
+        ratings { source value scale }
         nextAiringEpisode { episodeNumber airingAt }
         titles {
           language

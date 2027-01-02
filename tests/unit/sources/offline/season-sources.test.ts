@@ -76,6 +76,8 @@ test('AniList\'s season is read as the live source asks it, its 150 most popular
 
   expect(bodies.map(body => body.variables)).toEqual([1, 2, 3].map(page => ({ season: 'SUMMER', seasonYear: 2026, page })))
   expect(bodies[0]!.query.replace(/\s+/g, ' ')).toContain('media(type: ANIME, season: $season, seasonYear: $seasonYear, sort: [POPULARITY_DESC])')
+  expect(bodies[0]!.query).toMatch(/studios\(isMain: true\)\s*\{\s*nodes\s*\{\s*name/)
+  expect(bodies[0]!.query).toContain('duration')
   expect(rows[0]).toEqual({
     t: 'Mushoku Tensei: Jobless Reincarnation Season 3',
     ty: 'TV',
@@ -283,7 +285,9 @@ test('a show joins the bundled record its own id names, never the one its claime
 test('a show in two seasons carries in each the title that season\'s page settles on', async () => {
   const { get } = sources({
     mal: { '2026/summer': malPage('mal-season-summer-2026-english.html') },
-    anilist: { '2026-SUMMER': anilistPage(conan), '2026-FALL': anilistPage(unyan) },
+    anilist: { '2026-SUMMER': anilistPage(conan), '2026-FALL': anilistPage({
+      ...unyan, duration: 16, studios: { nodes: [null, { name: 'Example studio' }] },
+    }) },
     kitsu: { '2026-FALL': [kitsuPage([50999, 'Meitantei Conan: 30-gou Satsujin Jiken', { 'myanimelist/anime': '64913' }, 'Detective Conan: The Counterfeit Case of Ultra 30'])] },
   })
   const seasons = {
@@ -298,11 +302,15 @@ test('a show in two seasons carries in each the title that season\'s page settle
   expect(titles('2026-SUMMER')).toEqual([['Detective Conan: The Counterfeit Case of Ultra 30', 'ml'], ['Delivery Kitten Unyan', 'ml']])
   expect(titles('2026-FALL')).toEqual([['Detective Conan: The Counterfeit Case of Ultra 30', 'ku'], ['Delivery Kitten Unyan (2026)', 'al']])
   expect(laid.seasons['2026-SUMMER'].find(entry => entry.al === unyan.id)?.p).toBe(unyan.coverImage.extraLarge)
+  for (const season of ['2026-SUMMER', '2026-FALL']) {
+    const bundled = laid.seasons[season].find(row => row.al === unyan.id)!
+    expect(seasonMedia(bundled, season)).toMatchObject({ studios: ['Example studio'], duration: 16, episodeCount: 3 })
+  }
 })
 
 test('one build request fills missing Home covers by AniList id without changing the other season data', async () => {
   const season = '2027-WINTER'
-  const rows = Array.from({ length: 55 }, (_, i) => ({ ...record('Show ' + i, { al: i + 1 }), p: 'fallback.jpg' }))
+  const rows = Array.from({ length: 55 }, (_, i) => ({ ...record('Show ' + i, { al: i + 1 }), p: 'fallback.jpg', ...i === 3 && { ep: 1 } }))
   const { get } = sources({})
   const calls: number[][] = []
   const cover = 'https://s4.anilist.co/extra.jpg'
@@ -311,16 +319,17 @@ test('one build request fills missing Home covers by AniList id without changing
     if (!ids) return get(url, init)
     calls.push(ids)
     return Response.json(anilistPage(
-      { id: 2, isAdult: false, coverImage: { extraLarge: cover } },
+      { id: 2, isAdult: false, coverImage: { extraLarge: cover }, episodes: 12, studios: { nodes: [{ name: 'Studio 2' }] } },
       { id: 3, isAdult: true, coverImage: { extraLarge: cover } },
-      { id: 4, isAdult: false, coverImage: { extraLarge: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/default.jpg' } },
+      { id: 4, isAdult: false, coverImage: { extraLarge: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/default.jpg' }, duration: 96, episodes: 9 },
       { id: 55, isAdult: false, coverImage: { extraLarge: cover } },
     )[0])
   }
   const original = structuredClone(rows)
   const result = await seasonData({ [season]: rows }, [], { now: season, get: load, pauseMs: 0 })
   expect(calls).toEqual([rows.slice(0, 50).map(r => r.al)])
-  expect(result.seasons[season]).toEqual(original.map(row => row.al === 2 ? { ...row, p: cover } : row))
+  expect(result.seasons[season]).toEqual(original.map(row => row.al === 2 ? { ...row, p: cover, ep: 12, st: 'Studio 2' }
+    : row.al === 4 ? { ...row, du: 96 } : row))
   const refused = await seasonData({ [season]: rows }, [], { now: season, pauseMs: 0,
     get: (url: string, init?: RequestInit) => url === ANILIST && JSON.parse(init?.body as string).variables.ids
       ? Promise.resolve(new Response('', { status: 429 })) : get(url, init),

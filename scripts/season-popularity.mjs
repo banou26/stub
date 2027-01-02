@@ -109,12 +109,23 @@ const ANILIST_QUERY = `query ($season: MediaSeason, $seasonYear: Int, $page: Int
     pageInfo { hasNextPage }
     media(type: ANIME, season: $season, seasonYear: $seasonYear, sort: [POPULARITY_DESC]) {
       id idMal isAdult format episodes popularity averageScore title { romaji english } coverImage { extraLarge }
+      duration studios(isMain: true) { nodes { name } }
     }
   }
 }`
 
 // a 0 to 100 score as the bundle's 1 to 10 one, to two places as the offline database's are
 const outOfTen = score => Math.round(Number(score) * 10) / 100
+
+const aniListPoster = media => {
+  const studio = media.studios?.nodes?.find(node => node?.name)?.name
+  return {
+    ...hasCoverImage(media.coverImage?.extraLarge) && { p: media.coverImage.extraLarge },
+    ...media.episodes && { ep: media.episodes },
+    ...media.duration && { du: media.duration },
+    ...studio && { st: studio },
+  }
+}
 
 /**
  * AniList's season (`2026-SUMMER`) as bundle records keyed by their AniList id, each named by its
@@ -143,8 +154,8 @@ export const anilistSeason = async (key, get = fetch) => {
     .map(entry => ({
       t: entry.title.english || entry.title.romaji,
       ty: entry.format ?? 'UNKNOWN',
-      p: hasCoverImage(entry.coverImage?.extraLarge) ? entry.coverImage.extraLarge : '',
-      ...entry.episodes && { ep: entry.episodes },
+      p: '',
+      ...aniListPoster(entry),
       al: entry.id,
       ...entry.idMal && { ml: entry.idMal },
       ...entry.averageScore && { sc: outOfTen(entry.averageScore) },
@@ -240,6 +251,10 @@ export const withMalSeasons = (seasons, pages, now, anilistOf = new Map()) => {
           ...record,
           ...card && { t: card.englishTitle ?? card.title },
           ...card?.cover && { p: card.cover.replace(COVER_PREFIX, '') },
+          ...card?.studios?.[0] && { st: card.studios[0] },
+          ...card?.duration && { du: card.duration },
+          ...card?.score && card.score <= 10 && { ms: card.score },
+          ...!record.ep && card?.episodes && { ep: card.episodes },
           ...card?.members && { pop: card.members },
           ...key === now && card?.synopsis && { sy: card.synopsis },
         }
@@ -334,9 +349,11 @@ const pairing = (index, seasons) => {
 const withSeasonSources = (seasons, malPages, answers, index = []) => {
   const { add, showOf } = pairing(index, seasons)
   // The same AniList id can appear in several seasons when catalogues disagree about the air date.
-  const covers = new Map()
+  const byAniList = new Map()
   for (const { own, pages } of answers) if (own === 'al') {
-    for (const page of pages.values()) for (const { al, p } of page) if (p) covers.set(al, p)
+    for (const page of pages.values()) for (const row of page) {
+      if (row.p || !byAniList.has(row.al)) byAniList.set(row.al, row)
+    }
   }
   const laid = {}
   for (const [key, bucket] of Object.entries(seasons)) {
@@ -372,10 +389,19 @@ const withSeasonSources = (seasons, malPages, answers, index = []) => {
       const { al, ku } = listed.get(record) ?? {}
       const [pop, source] = card?.members ? [card.members, 'ml'] : al?.pop ? [al.pop, 'al'] : ku?.pop ? [ku.pop, 'ku'] : [record.pop, 'ml']
       const pp = shareOf(pop, most[source])
-      const p = al?.p || covers.get(record.al) || card?.cover?.replace(COVER_PREFIX, '') || ku?.p || record.p
+      const known = byAniList.get(record.al)
+      const p = al?.p || known?.p || card?.cover?.replace(COVER_PREFIX, '') || ku?.p || record.p
+      const studio = al?.st ?? known?.st
+      const duration = al?.du ?? known?.du
+      const episodes = al?.ep ?? known?.ep
       const [t, ts] = [[card?.englishTitle, 'ml'], [al?.t, 'al'], [card?.title, 'mr'], [ku?.t, 'ku']].find(([title]) => title) ?? [record.t]
       // three figures keep a season's order: the shares cost the 2026-11-09 bundle 6.7 KB raw, 1.2 KB brotli
-      return { ...record, t, ...ts && { ts }, p, ...pop && { pop }, ...pp && { pp: Number(pp.toPrecision(3)) } }
+      return {
+        ...record, t, ...ts && { ts }, p, ...pop && { pop }, ...pp && { pp: Number(pp.toPrecision(3)) },
+        ...studio && { st: studio },
+        ...duration && { du: duration },
+        ...!record.ep && episodes && { ep: episodes },
+      }
     }))
   }
   return laid
@@ -389,7 +415,11 @@ const fillHomeCovers = async (records, get, remaining) => {
   const ids = [...new Set(records.filter(row => row.al && !isAniListCover(row.p)).map(row => row.al))].slice(0, 50)
   if (!ids.length || remaining <= 0) return
   const query = `query ($ids: [Int]) {
-    Page(perPage: 50) { media(type: ANIME, id_in: $ids, isAdult: false) { id isAdult coverImage { extraLarge } } }
+    Page(perPage: 50) {
+      media(type: ANIME, id_in: $ids, isAdult: false) {
+        id isAdult coverImage { extraLarge } episodes duration studios(isMain: true) { nodes { name } }
+      }
+    }
   }`
   const response = await get(ANILIST, {
     method: 'POST',
@@ -400,9 +430,12 @@ const fillHomeCovers = async (records, get, remaining) => {
   if (!response.ok) throw new Error(`HTTP ${response.status}`)
   const { data } = await response.json()
   for (const media of data.Page.media) {
-    const url = media?.coverImage?.extraLarge
-    if (media?.isAdult !== false || !ids.includes(media.id) || !hasCoverImage(url)) continue
-    for (const record of records) if (record.al === media.id) record.p = url
+    if (media?.isAdult !== false || !ids.includes(media.id)) continue
+    const { ep, ...poster } = aniListPoster(media)
+    for (const record of records) if (record.al === media.id) {
+      Object.assign(record, poster)
+      if (ep) record.ep ||= ep
+    }
   }
 }
 

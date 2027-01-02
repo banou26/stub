@@ -20,3 +20,9 @@ export const percentScore = (value: number | string | null | undefined, scale: 1
   const percent = Math.round(scale === 10 ? raw * 10 : raw)
   return percent > 0 && percent <= 100 ? percent : undefined
 }
+
+/** MyAnimeList's original score, before converting to the rounded catalogue percentage. */
+export const malRatings = (score?: number | string) => {
+  const value = Number(score)
+  return value > 0 && value <= 10 ? [{ source: 'MAL', value, scale: 10 }] : []
+}

@@ -107,7 +107,7 @@ const MEDIA_FIELDS = `
  * `top`, asked with `$top`, is the season's most followed work AniList does not mark adult, whatever
  * else the browse narrows on, in the same request so it costs none of the per minute budget.
  */
-const BROWSE_QUERY = `
+const animeBrowseQuery = (season: boolean) => `
   query (
     $search: String
     $season: MediaSeason
@@ -137,7 +137,7 @@ const BROWSE_QUERY = `
         tag_in: $tag_in
         sort: $sort
       ) {
-        isAdult
+        isAdult${season ? '\n        studios(isMain: true) { nodes { name } }' : ''}
         ${MEDIA_FIELDS.split('\n').join('\n      ')}
       }
     }
@@ -513,7 +513,10 @@ const fetchMedia = async (
 }
 
 const fetchBrowsePage = (type: AnilistType, variables: BrowseVariables, page: number, context: ExtractorServerContext) =>
-  fetchAnilist<{ Page: Page, top?: Page }>({ query: BROWSE_QUERIES[type], variables: { ...variables, page } }, context)
+  fetchAnilist<{ Page: Page, top?: Page }>({
+    query: variables.season && !variables.search ? SEASON_BROWSE_QUERY : BROWSE_QUERIES[type],
+    variables: { ...variables, page },
+  }, context)
 
 /**
  * One browse, paged.
@@ -1026,7 +1029,8 @@ const BOOK_BROWSE_QUERY = `
   }
 `
 
-const BROWSE_QUERIES: Record<AnilistType, string> = { ANIME: BROWSE_QUERY, MANGA: BOOK_BROWSE_QUERY }
+const SEASON_BROWSE_QUERY = animeBrowseQuery(true)
+const BROWSE_QUERIES: Record<AnilistType, string> = { ANIME: animeBrowseQuery(false), MANGA: BOOK_BROWSE_QUERY }
 
 export const resolvers: Resolvers = {
   Subscription: {

@@ -177,7 +177,7 @@ const mushokuAnswers = async () => [
   await answer('media', media('anilist:108465', {
     url: 'https://anilist.test/108465', score: 0.8, type: 'TV', status: 'FINISHED', episodeCount: 11, startDate: MUSHOKU[0],
     season: 'WINTER', seasonYear: 2021, popularity: 900, averageScore: 82, isAdult: false,
-    genres: ['Adventure', 'Fantasy'], tags: ['Isekai'], categories: ['ANIME', 'SERIES'],
+    genres: ['Adventure', 'Fantasy'], tags: ['Isekai'], categories: ['ANIME', 'SERIES'], studios: ['Studio Bind'], duration: 24,
     titles: [title('en', 'Mushoku Tensei Jobless Reincarnation')],
     shortDescriptions: [{ language: 'en', shortDescription: 'A man is reborn.', score: 0.8 }],
     descriptions: [{ language: 'en', description: '<p>A man is reborn in a world of magic.</p>', score: 0.8 }],
@@ -207,7 +207,7 @@ const mushokuAnswers = async () => [
     url: 'https://mal.test/39535',
     score: 0.9, type: 'TV', status: 'FINISHED', episodeCount: 11, startDate: MUSHOKU[0],
     season: 'WINTER', seasonYear: 2021, popularity: 950, averageScore: 84,
-    genres: ['Fantasy'], tags: ['Isekai'], categories: ['ANIME', 'SERIES'],
+    genres: ['Fantasy'], tags: ['Isekai'], categories: ['ANIME', 'SERIES'], ratings: [{ source: 'MAL', value: 8.52, scale: 10 }],
     titles: [title('en', 'Mushoku Tensei')],
     covers: [{ language: 'en', url: 'https://cover.test/mal.jpg', color: '#445566', score: 0.9 }],
   })),
@@ -844,6 +844,10 @@ test('the home row document executes over cards with every selected field presen
   const node = nodes[0]!
 
   nonNull(node, ['_id', 'uri', 'origin', 'id', 'url', 'score', 'episodeCount', 'popularity'], 'card')
+  expect(node.studios).toEqual(['Studio Bind'])
+  expect(node.duration).toBe(24)
+  expect(node.genres).toContain('Adventure')
+  expect(node.ratings).toEqual([{ source: 'MAL', value: 8.52, scale: 10 }])
   for (const field of ['titles', 'covers', 'banners', 'trailers']) {
     expect((node[field] as unknown[]).length, field).toBeGreaterThan(0)
   }

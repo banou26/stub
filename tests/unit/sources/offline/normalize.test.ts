@@ -84,6 +84,7 @@ describe('seasonMedia', () => {
 
   test('converts the 1 to 10 score onto the schema 0 to 100 scale', () => {
     expect(seasonMedia(record({ sc: 7.42 }))!.averageScore).toBe(74)
+    expect(seasonMedia(record({ sc: 7.42 }))!.ratings?.length ?? 0).toBe(0)
     expect(seasonMedia(record({ sc: undefined }))!.averageScore).toBeUndefined()
   })
 

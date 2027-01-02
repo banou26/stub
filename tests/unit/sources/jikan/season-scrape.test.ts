@@ -20,6 +20,13 @@ describe('parseMalSeason', () => {
     expect(new Set(entries.map(entry => entry.id)).size).toBe(6)
   })
 
+  test('only studio credits supply names, even though producers use the same links', () => {
+    expect(parseMalSeason(cardFixture)[0]!.studios).toEqual(['Studio Bind'])
+    const studios = readFileSync(new URL('./__fixtures__/mal-season-summer-2026.html', import.meta.url), 'utf8')
+    expect(parseMalSeason(studios).find(entry => entry.studios?.length === 2)?.studios).toEqual(['Zero-G', 'ZG-R'])
+    expect(parseMalSeason(cardFixture.replace('>Studio</span>', '>Producer</span>'))[0]!.studios ?? []).toEqual([])
+  })
+
   test('reads the fields the homepage needs off a full card', () => {
     const mushoku = entries.find(entry => entry.id === '59193')
     expect(mushoku).toBeDefined()
@@ -61,6 +68,8 @@ describe('parseMalSeason', () => {
       score: undefined,
       members: undefined,
       episodes: undefined,
+      duration: undefined,
+      studios: [],
       startDate: undefined,
       typeId: 1,
       // a list, not undefined: a card with no chips carries no genres rather than an unknown number

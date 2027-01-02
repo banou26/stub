@@ -200,11 +200,13 @@ test('a show MyAnimeList lists for a season that its bucket lacks is added from 
   const laid = withMalSeasons({ '2026-SUMMER': [record('Mushoku Tensei III', { ml: 59193 })] }, await summerPages(), '2026-FALL')
   const added = laid['2026-SUMMER'].find(entry => entry.ml === 61469)
 
-  expect(added).toEqual({ t: 'Steel Ball Run: JoJo no Kimyou na Bouken', ty: 'ONA', p: '1065/158884l.webp', ml: 61469, sc: 9.05, pop: 247_199 })
+  expect(added).toEqual({ t: 'Steel Ball Run: JoJo no Kimyou na Bouken', ty: 'ONA', p: '1065/158884l.webp', ml: 61469, sc: 9.05, pop: 247_199, ms: 9.05, st: 'David Production', du: 27 })
 
   const media = seasonMedia(added!, '2026-SUMMER')
   expect(media?.handles.map(handle => handle.node.uri), 'the uri the live MyAnimeList source answers with').toEqual(['mal:61469'])
   expect(media?.covers[0]?.url).toBe('https://cdn.myanimelist.net/images/anime/1065/158884l.webp')
+  expect(media?.studios).toEqual(['David Production'])
+  expect(media?.ratings).toEqual([{ source: 'MAL', value: 9.05, scale: 10 }])
   expect([media?.season, media?.seasonYear, media?.followers]).toEqual(['SUMMER', 2026, 247_199])
 })
 
