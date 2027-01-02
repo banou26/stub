@@ -10,6 +10,7 @@ import { detectBackend } from '../../utils/fkn-backend'
 import { scrollToTop } from '../scroll-reset'
 import { EpisodeSettings } from '../home/episode-notifications'
 import { DiscoverySwitch } from '../home/discovery-switch'
+import { ReleaseNotes } from '../../components/release-notes'
 import { Appearance } from './appearance'
 import { LanguageSection } from './language'
 import { PlaybackSection } from './playback'
@@ -178,7 +179,7 @@ const Settings = () => {
             </>
           )
           : current.id === 'playback' ? <PlaybackSection/>
-          : current.id === 'appearance' ? <Appearance/>
+          : current.id === 'appearance' ? <><Appearance/><ReleaseNotes/></>
           : <LanguageSection saved={settingsSaved}/>}
       </section>
     </div>
