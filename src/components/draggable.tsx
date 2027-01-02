@@ -4,8 +4,8 @@ import { css } from '@emotion/react'
 import { useLayoutEffect, useRef } from 'preact/hooks'
 
 const style = css`
-  cursor: grab;
   &, & * { user-select: none; -webkit-user-drag: none; }
+  & :where(.card, .category-item) { cursor: pointer; }
   &[data-dragging], &[data-dragging] * { cursor: grabbing; }
 `
 

@@ -37,7 +37,6 @@ const style = css`
     padding: 0;
     border: 0;
     color: #fff;
-    cursor: grab;
     box-shadow: 0 14px 60px rgb(0 0 0 / calc(.5 * var(--lift-art))), 0 0 0 1px rgb(255 255 255 / calc(.13 * var(--lift-art)));
 
     &::backdrop { background: transparent; pointer-events: none; }
