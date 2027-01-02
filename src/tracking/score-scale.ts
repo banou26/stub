@@ -54,6 +54,12 @@ export const onScale = (score: number, scale: string | null | undefined) => {
   return raw(native(score))
 }
 
+/** A finer rating can supply digits the other tracker cannot represent, but only
+ * when that tracker would display the same score on its own scale. */
+export const refinesScore = (candidate: number | null | undefined, scale: string | undefined, score: number | null | undefined, other: string | undefined) =>
+  isScored(candidate) && isScored(score) && candidate !== score
+  && scaleOf(scale).step < scaleOf(other).step && onScale(candidate, other) === score
+
 /** The coarser of two scales, which is where two scores kept on them are compared. */
 export const coarser = (a: string | null | undefined, b: string | null | undefined) =>
   scaleOf(b).step > scaleOf(a).step ? b : a

@@ -4,7 +4,7 @@
 import type { ListEntry, Medium, Tracking, TrackerAnswer, TrackingField } from '../generated/schema/types.generated'
 
 import { hasCoverImage } from '../sources/cover'
-import { coarser, nativeScore } from './score-scale'
+import { coarser, nativeScore, refinesScore } from './score-scale'
 
 /** The medium a question names, or a tracker keeps: VIDEO when it names none. */
 export const mediumOrVideo = (medium?: Medium | null): Medium => medium ?? 'VIDEO'
@@ -47,7 +47,8 @@ const comparable = (listed: Listed[]): { kept: Listed[], episodeCount: number | 
 
 const summarize = (uri: string, listed: Listed[], episodeCount: number | null, medium?: Medium | null): ListEntry | null => {
   if (!listed.length) return null
-  const entries = listed.map(({ entry }) => entry).sort(byNewest)
+  const ranked = [...listed].sort((a, b) => byNewest(a.entry, b.entry))
+  const entries = ranked.map(({ entry }) => entry)
   const covers = entries.filter(entry => hasCoverImage(entry.cover))
   const progresses = entries.filter(entry => entry.progress != null)
   const progress = progresses.length ? Math.max(...progresses.map(entry => entry.progress!)) : null
@@ -56,7 +57,9 @@ const summarize = (uri: string, listed: Listed[], episodeCount: number | null, m
     (progress != null ? entries.find(entry => entry.progress === progress && entry.status)?.status : undefined)
     ?? entries.find(entry => entry.status)?.status
     ?? null
-  const score = entries.find(entry => entry.score != null)?.score ?? null
+  const rating = ranked.find(({ entry }) => entry.score != null)
+  const precise = rating && ranked.find(({ entry, scale }) => refinesScore(entry.score, scale, rating.entry.score, rating.scale))
+  const score = (precise ?? rating)?.entry.score ?? null
   const volumes = entries.flatMap(entry => entry.progressVolumes ?? [])
   return {
     _id: summaryId(uri, medium),

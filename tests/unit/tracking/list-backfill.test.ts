@@ -6,7 +6,9 @@ import type { CatalogLookup } from '../../../src/tracking/identity'
 import { identify } from '../../../src/tracking/identity'
 import { openJournal } from '../../../src/tracking/journal'
 import { listBackfill } from '../../../src/tracking/list-backfill'
-import { ownList } from '../../../src/tracking/lists'
+import { joinLists, ownList } from '../../../src/tracking/lists'
+import { watchedPatches } from '../../../src/tracking/watched'
+import { listItemsOf } from '../../../src/sources/stub/tracker-resolvers'
 import { memoryStore } from './memory-store'
 
 const catalog: CatalogLookup = { lookup: (origin, id) => [
@@ -216,4 +218,72 @@ test('a Trakt drop has its own date and does not re-date a play or an undated ra
   expect(fields?.progress?.stamp.at).toBe(100)
   expect(fields?.score?.stamp.at).toBe(0)
   expect(fields?.status).toMatchObject({ value: 'DROPPED', stamp: { at: 200 } })
+})
+
+test('a corrected season total with the same play date restores Watching and allows the next play', async () => {
+  const journal = await openJournal(memoryStore(), { now: () => 5000, uuid: () => 'season' })
+  const save = (total: number, status: 'COMPLETED' | 'WATCHING') => journal.importList(journal.device, listBackfill([
+    list('trakt', [item('tmdb:54-s1', { tracker: 'trakt', status, progress: 3, episodeCount: total, updatedAt: new Date(100).toISOString() })]),
+  ], 'VIDEO'))
+  await save(3, 'COMPLETED')
+  expect(await save(8, 'WATCHING')).toBe(1)
+  expect(await save(3, 'COMPLETED')).toBe(0)
+  expect(journal.find(identify('tmdb:54-s1'))).toMatchObject({
+    values: { status: 'WATCHING', progress: 3, episodeCount: 8 }, updatedAt: 100,
+  })
+  const [row] = joinLists([
+    list('stub', listItemsOf(journal, 'VIDEO')),
+    list('trakt', [item('tmdb:54-s1', { tracker: 'trakt', progress: 3, episodeCount: 8, status: 'WATCHING', updatedAt: new Date(100).toISOString() })]),
+  ])
+  expect(watchedPatches({ played: 1, episode: 4 }, row!, {}, 8)).toEqual({ stub: { progress: 4 }, trakt: { progress: 4 } })
+})
+
+test('a dated edit on another tracker cannot undo the progress that advanced a manual save', async () => {
+  const journal = await openJournal(memoryStore(), { now: () => 5000, uuid: () => 'progress' })
+  const identity = identify('anilist:1', catalog) as Extract<ReturnType<typeof identify>, { kind: 'catalogue' }>
+  await journal.save(identity, { status: 'WATCHING', progress: 9, score: 85 })
+  const save = (id: string, uri: string, progress: number, score: number, at: number) => journal.importList(journal.device,
+    listBackfill([list(id, [item(uri, { status: 'WATCHING', progress, score, updatedAt: new Date(at).toISOString() })])], 'VIDEO', catalog))
+  await save('anilist', 'anilist:1', 10, 85, 5001)
+  await save('mal', 'mal:2', 4, 80, 5002)
+  expect(journal.find(identity)).toMatchObject({ values: { progress: 10, score: 85 } })
+})
+
+test('compatible ratings keep the precise value in both arrival orders and in a single batch', async () => {
+  const fine = list('anilist', [item('anilist:1', { score: 85, updatedAt: new Date(150).toISOString() })])
+  fine.tracker.scoreScale = 'POINT_100'
+  const coarse = list('mal', [item('mal:2', { score: 80, updatedAt: new Date(200).toISOString() })])
+  for (const batches of [[[fine], [coarse]], [[coarse], [fine]], [[coarse, fine]]]) {
+    const journal = await openJournal(memoryStore(), { now: () => 1000, uuid: () => 'score' })
+    for (const batch of batches) await journal.importList(journal.device, listBackfill(batch, 'VIDEO', catalog))
+    expect.soft(journal.find(identify('anilist:1'))).toMatchObject({ values: { score: 85 } })
+    expect(await journal.importList(journal.device, listBackfill([fine, coarse], 'VIDEO', catalog))).toBe(0)
+  }
+})
+
+test.each(['manual score', 'same total on another site'])('a later correction survives a %s', async step => {
+  const journal = await openJournal(memoryStore(), { now: () => 1000, uuid: () => 'total' })
+  const identity = identify('anilist:1', catalog) as Extract<ReturnType<typeof identify>, { kind: 'catalogue' }>
+  const update = (episodes: number, n: number, at: number, mal = false) => journal.importList(journal.device, listBackfill([
+    list(mal ? 'mal' : 'anilist', [item(mal ? 'mal:2' : 'anilist:1', {
+      status: 'WATCHING', progress: n, episodeCount: episodes, updatedAt: new Date(at).toISOString(),
+    })]),
+  ], 'VIDEO', catalog))
+  await update(12, 10, 300)
+  if (step === 'manual score') await journal.save(identity, { score: 90, episodeCount: 12 })
+  else await update(12, 10, 400, true)
+  await update(13, 12, 600)
+  await update(14, 13, 700)
+  expect(journal.find(identity)).toMatchObject({ values: { progress: 13, episodeCount: 14 } })
+})
+
+test('a tracker can confirm and later correct an existing title page estimate', async () => {
+  const journal = await openJournal(memoryStore(), { now: () => 2000, uuid: () => 'existing' })
+  const identity = identify('mal:2', catalog) as Extract<ReturnType<typeof identify>, { kind: 'catalogue' }>
+  await journal.save(identity, { status: 'WATCHING', progress: 10, episodeCount: 12 })
+  for (const [progress, episodeCount, at] of [[10, 12, 2001], [12, 13, 2002]] as const) {
+    const row = item('mal:2', { status: 'WATCHING', progress, episodeCount, updatedAt: new Date(at).toISOString() })
+    await journal.importList(journal.device, listBackfill([list('mal', [row])], 'VIDEO', catalog))
+  }
+  expect(journal.find(identity)).toMatchObject({ values: { progress: 12, episodeCount: 13 } })
 })

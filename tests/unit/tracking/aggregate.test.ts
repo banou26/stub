@@ -23,6 +23,15 @@ const listed = (id: string, entry: Partial<ListEntry>, scale?: string): TrackerA
 const at = (minute: number) => new Date(Date.UTC(2026, 8, 27, 12, minute)).toISOString()
 
 describe('the summary', () => {
+  test('shows the precise rating when the newer score is its rounded equivalent', () => {
+    const al = listed('anilist', { score: 85, updatedAt: at(1) })
+    const mal = listed('mal', { score: 80, updatedAt: at(2) }, 'POINT_10')
+    for (const pair of [[al, mal], [mal, al]]) {
+      expect(aggregateTracking(URI, pair).summary?.score).toBe(85)
+    }
+    expect(aggregateTracking(URI, [al, listed('mal', { score: 70, updatedAt: at(2) }, 'POINT_10')]).summary?.score).toBe(70)
+  })
+
   test('prefers a matching AniList cover without borrowing the title, progress or a different run', () => {
     const recent = listed('mal', { title: 'Recent', cover: 'printed.jpg', episodeCount: 12, progress: 5, updatedAt: at(2) })
     const other = (episodeCount: number, cover?: string) =>

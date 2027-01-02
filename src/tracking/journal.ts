@@ -10,7 +10,7 @@ import { forPage } from '../i18n/said'
 import { BOOK_CATEGORY_OF, mediumOf } from '../worker/graph/plugins/origins'
 import { mergeHistory, readHistory, recordChange, type Activity, type History } from './history'
 import { entryMatches, newEntryIdentity, originOf, OTHER_MEDIUM, type EntryIdentity, type MediaIdentity } from './identity'
-import { acceptsField, comparableImports, groupListImports, type ImportedListEntry } from './import-list'
+import { comparableImports, groupListImports, importedField, type ImportedListEntry } from './import-list'
 
 /**
  * When a field was written, and by which device. Ordered by `at`, then by `by`, so two devices that
@@ -20,7 +20,11 @@ export type Stamp = {
   at: number, by: string
   /** Provider of an imported value. A manual edit removes this marker. */
   from?: string
-  /** Orders successive undated copies across devices, without dating a play. */
+  /** Other trackers that confirmed the same episode count. */
+  confirmedBy?: string[]
+  /** The scale of an imported rating. */
+  scale?: string
+  /** Orders undated copies and corrections with matching dates, without dating a play. */
   seen?: number
 }
 
@@ -382,13 +386,10 @@ export const journalOver = (
         const kept = comparableImports(group, prior, stamps.episodeCount)
         if (!kept?.rows.length) continue
         const imported: JournalEntry['fields'] = {}
+        const removed = found.reduce((last, entry) => Math.max(last, entry.deleted?.at ?? -1), -1)
         for (const field of FIELDS) {
-          const source = kept.rows.find(row => row.values[field] != null)
-          if (!source || found.some(entry => (entry.deleted?.at ?? -1) >= source.at)) continue
-          if (!acceptsField(source, field, prior, stamps[field])) continue
-          const when: Stamp = { at: source.at, by: stamp.by, from: source.from }
-          if (source.from === 'simkl' && !source.at) when.seen = stamp.at
-          Object.assign(imported, { [field]: { value: source.values[field], stamp: when } })
+          const change = importedField(kept.rows, field, prior, stamps[field], removed, stamp)
+          if (change) Object.assign(imported, { [field]: change })
         }
         const target = found[0]
         const addedId = target && kept.ids.some(id => !target.ids.includes(id))
@@ -458,7 +459,11 @@ export const journalOver = (
         const target = found[0]
         const base = target ? ownCopy(own, target) : { id: uuid(), ...newEntryIdentity(identity), fields: {} }
         const fields = { ...base.fields }
+        const prior = combine(found)
         for (const [field, value] of Object.entries(patch)) {
+          // The title page sends its total alongside unrelated edits. Preserve the
+          // provider's count and date so that a later catalogue correction can land.
+          if (field === 'episodeCount' && value === prior.values.episodeCount && prior.stamps.episodeCount?.from) continue
           if (value !== undefined) (fields as Record<string, Stamped<unknown>>)[field] = { value, stamp }
         }
         // an entry saved before its media named a catalogue id learns them here, and is matched on
@@ -476,7 +481,7 @@ export const journalOver = (
           })
         const rewritten = [written, ...marked]
         const entries = [...own.entries.filter(entry => !rewritten.some(({ id }) => id === entry.id)), ...rewritten]
-        const history = recordChange(own.history, base.id, combine(found).values, patch, stamp, target?.deleted)
+        const history = recordChange(own.history, base.id, prior.values, patch, stamp, target?.deleted)
         return { file: { ...own, entries, ...history && { history } }, result: written }
       }),
     /** Tombstone every entry this media is tracked under, on whichever device it was made. */
