@@ -35,7 +35,7 @@ const style = css`
     inset: 0 auto 0 50%;
     width: auto;
     transform: translateX(-50%);
-    mask-image: linear-gradient(to right, transparent, black 12%, black 88%, transparent);
+    mask-image: linear-gradient(to var(--inline-end, right), transparent, black 12%, black 88%, transparent);
   }
 `
 
