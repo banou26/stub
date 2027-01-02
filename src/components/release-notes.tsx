@@ -25,6 +25,8 @@ const style = css`
   ul + h3 { margin-block-start: 1.6rem; }
 `
 
+const tracker = 'v0.0.148-site.67'
+const discovery = 'v0.0.148-site.66'
 const episodeGuide = 'v0.0.148-site.65'
 const navigation = 'v0.0.148-site.64'
 const shortcuts = 'Ctrl+K · ⌘K · /'
@@ -35,6 +37,20 @@ const Highlights = () => {
   return (
     <>
       <h3>{intl.formatMessage({ id: 'Current version', defaultMessage: 'Current version' })} <bdi dir="ltr">{build}</bdi></h3>
+      <ul>
+        <li>{intl.formatMessage({ id: 'Color theme', defaultMessage: 'Color theme' })}</li>
+        <li>{intl.formatMessage({ id: 'Interface size', defaultMessage: 'Interface size' })}</li>
+        <li>{intl.formatMessage({ id: 'Miniplayer', defaultMessage: 'Miniplayer' })}</li>
+        <li>{intl.formatMessage({ id: 'Browse saved and recent titles offline', defaultMessage: 'Browse saved and recent titles offline' })}</li>
+      </ul>
+      <h3><bdi dir="ltr">{tracker}</bdi></h3>
+      <ul>
+        <li>{intl.formatMessage({ id: 'Edit details', defaultMessage: 'Edit details' })}</li>
+        <li>{intl.formatMessage({ id: 'Mark as watched at 85%', defaultMessage: 'Mark as watched at 85%' })}</li>
+        <li>{intl.formatMessage({ id: 'Opening and ending previews', defaultMessage: 'Opening and ending previews' })}</li>
+        <li>{intl.formatMessage({ id: 'Show adult titles', defaultMessage: 'Show adult titles' })}</li>
+      </ul>
+      <h3><bdi dir="ltr">{discovery}</bdi></h3>
       <ul>
         <li>{intl.formatMessage({ id: 'Browse trending titles, all-time hits and genres on Home', defaultMessage: 'Browse trending titles, all-time hits and genres on Home' })}</li>
         <li>{intl.formatMessage({ id: 'Read forum discussions on title pages', defaultMessage: 'Read forum discussions on title pages' })}</li>

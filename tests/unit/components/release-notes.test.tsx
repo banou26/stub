@@ -33,12 +33,14 @@ test('What’s new starts closed and toggles the same labelled region without fe
   expect(button.getAttribute('aria-expanded')).toBe('true')
   expect(panel.hidden).toBe(false)
   expect([...panel.querySelectorAll('h3')].map(title => title.textContent)).toEqual([
-    'Current version v0.0.147 abc1234', 'v0.0.148-site.65', 'v0.0.148-site.64',
+    'Current version v0.0.147 abc1234', 'v0.0.148-site.67', 'v0.0.148-site.66', 'v0.0.148-site.65', 'v0.0.148-site.64',
   ])
   const notes = [...panel.querySelectorAll('ul')].map(list => list.textContent)
-  expect(notes[0]).toMatch(/trending.*forum discussions.*friends’ episode progress/)
-  expect(notes[1]).toMatch(/Filler and recap badges.*Skip filler.*Skip repeated.*Sequels You Missed/)
-  expect(notes[2]).toMatch(/Title language.*Hide episode spoilers.*Search or jump.*Ctrl\+K.*Gamepad navigation.*Back and Forward/)
+  expect(notes[0]).toMatch(/Color theme.*Interface size.*Miniplayer.*offline/)
+  expect(notes[1]).toMatch(/Edit details.*Mark as watched at 85%.*Opening and ending previews.*Show adult titles/)
+  expect(notes[2]).toMatch(/trending.*forum discussions.*friends’ episode progress/)
+  expect(notes[3]).toMatch(/Filler and recap badges.*Skip filler.*Skip repeated.*Sequels You Missed/)
+  expect(notes[4]).toMatch(/Title language.*Hide episode spoilers.*Search or jump.*Ctrl\+K.*Gamepad navigation.*Back and Forward/)
   act(() => { button.click() })
   expect(button.getAttribute('aria-expanded')).toBe('false')
   expect(panel.hidden).toBe(true)

@@ -2456,7 +2456,7 @@ test('the bundled release notes expand in Appearance and close without navigatin
   const history = await page.evaluate(() => window.history.length)
   await button.press('Enter')
   await expect(notes).toBeVisible()
-  await expect(notes.getByRole('heading')).toHaveText([/^Current version v/, 'v0.0.148-site.65', 'v0.0.148-site.64'])
+  await expect(notes.getByRole('heading')).toHaveText([/^Current version v/, 'v0.0.148-site.67', 'v0.0.148-site.66', 'v0.0.148-site.65', 'v0.0.148-site.64'])
   await expect(notes).toContainText('Filler and recap badges')
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0)
   await button.press('Escape')
