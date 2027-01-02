@@ -50,7 +50,7 @@ vi.mock('urql', async () => {
   }
 })
 vi.mock('lucide-react', () => Object.fromEntries(
-  ['BookOpen', 'Check', 'ChevronLeft', 'ChevronRight', 'ChevronsLeftRight', 'ChevronsRightLeft', 'Clapperboard', 'Frown', 'LayoutList', 'List', 'LoaderCircle', 'Lock', 'LucidePause', 'LucidePlay', 'LucideStar', 'Maximize', 'Meh', 'Minimize', 'Minus', 'Network', 'Plus', 'Search', 'Share2', 'Smile', 'Square', 'Star', 'User', 'Volume', 'Volume1', 'Volume2', 'VolumeX', 'X']
+  ['BookOpen', 'Check', 'ChevronDown', 'ExternalLink', 'MessageCircle', 'ChevronLeft', 'ChevronRight', 'ChevronsLeftRight', 'ChevronsRightLeft', 'Clapperboard', 'Frown', 'LayoutList', 'List', 'LoaderCircle', 'Lock', 'LucidePause', 'LucidePlay', 'LucideStar', 'Maximize', 'Meh', 'Minimize', 'Minus', 'Network', 'Plus', 'Search', 'Share2', 'Smile', 'Square', 'Star', 'User', 'Volume', 'Volume1', 'Volume2', 'VolumeX', 'X']
     .map(name => [name, () => null])))
 vi.mock('../../../src/worker', () => ({
   trackerCheck: async () => {},

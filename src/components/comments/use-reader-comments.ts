@@ -49,7 +49,7 @@ export function useCommentFeed(feed: ReturnType<typeof commentFeed>, active: boo
         running = false
       }
     }
-    return { available, controller, request, revealed: new Set<string>(), expanded: new Set<string>() }
+    return { available, controller, request, revealed: new Map<string, string>(), expanded: new Set<string>() }
   }, [active, feed])
 
   useLayoutEffect(() => {

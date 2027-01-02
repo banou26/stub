@@ -9,6 +9,7 @@ import { useSubscription } from 'urql'
 import { Link, useLocation, useParams } from 'wouter'
 
 import { MediaDescriptionContentType } from '../../generated/graphql'
+import Discussions from './discussions'
 import MediaFranchise from '../../components/media-franchise'
 import MediaRelations, { MediaRecommendations } from '../../components/media-relations'
 import MediaCategories, { categoriesStyle } from '../../components/media-categories'
@@ -939,6 +940,7 @@ const TitlePage = () => {
           {enrichedCredits.characters.length ? <Characters characters={enrichedCredits.characters} fromTitle={title?.title}/> : undefined}
           {enrichedCredits.staff.length ? <Staff staff={enrichedCredits.staff} fromTitle={title?.title}/> : undefined}
           {media?.themes?.length ? <Themes themes={media.themes}/> : undefined}
+          {current?.uri && <Discussions uri={current.uri} medium={book ? 'BOOK' : 'VIDEO'}/>}
         </div>
       </div>
     </div>

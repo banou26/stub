@@ -5524,3 +5524,47 @@ test('a guide adds filler and recap badges to real episode rows in the page and 
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0)
   }
 })
+
+test('AniList discussions load only on request, keep spoiler replies folded and use canonical links', async ({ page }) => {
+  test.setTimeout(90_000)
+  const reads: object[] = []
+  const topic = { id: 80168, title: 'Thoughts on episode one', replyCount: 1, mediaCategories: [{ id: 1 }] }
+  const pageInfo = { hasNextPage: false }
+  await page.route('https://graphql.anilist.co/', route => {
+    const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type' }
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers })
+    const { query, variables } = route.request().postDataJSON()
+    if (!query.includes('TitleDiscussion')) return route.abort()
+    reads.push(variables)
+    const data = query.includes('TitleDiscussions(')
+      ? { Page: { pageInfo, threads: [topic] } }
+      : {
+        Thread: { ...topic, body: 'Opening post' },
+        Page: { pageInfo, threadComments: [{
+          threadId: topic.id, id: 1, user: { name: 'Test reader' }, comment: '~!The surprise!~', likeCount: 1, createdAt: 1_700_000_000,
+        }] },
+      }
+    return route.fulfill({ headers, json: { data } })
+  })
+  await page.goto(origin + '/title/ag:(anilist:1,mal:1)')
+  const section = page.locator('[data-discussions]')
+  const toggle = section.getByRole('button', { name: 'AniList discussions' })
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false', { timeout: 30_000 })
+  await expect(page.locator('[data-episodes] .episode:not(.placeholder)').first()).toBeVisible({ timeout: 30_000 })
+  expect(reads).toEqual([])
+  await toggle.press('Enter')
+  const thread = section.getByRole('button', { name: topic.title })
+  await expect(thread).toBeVisible()
+  await expect(section.getByRole('link', { name: 'Open AniList' })).toHaveAttribute('href', 'https://anilist.co/forum/thread/80168')
+  expect(reads).toEqual([{ media: 1, page: 1 }])
+  await page.setViewportSize({ width: 320, height: 844 })
+  await thread.click()
+  await expect(section).toContainText('Opening post')
+  await expect(section).not.toContainText('The surprise')
+  expect(reads).toEqual([{ media: 1, page: 1 }, { thread: 80168, page: 1 }])
+  await section.getByRole('button', { name: /Spoiler|Show spoiler/i }).click()
+  await expect(section).toContainText('The surprise')
+  expect(await overflowX(page)).toBe(0)
+  await toggle.click()
+  await expect(thread).toHaveCount(0)
+})

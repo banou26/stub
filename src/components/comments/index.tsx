@@ -90,7 +90,9 @@ const Words = ({ comment, session }: Row) => {
 
 const Comment = ({ comment, session }: Row) => {
   const intl = useIntl()
-  const [hidden, setHidden] = useState(comment.spoiler && !session.revealed.has(comment.key))
+  // Overlapping pages can replace the same comment with an edited spoiler.
+  const [revealed, setRevealed] = useState(session.revealed.get(comment.key))
+  const hidden = comment.spoiler && revealed !== comment.text
   const pressed = useRef(false)
   const body = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
@@ -108,9 +110,9 @@ const Comment = ({ comment, session }: Row) => {
         </div>
         {hidden ? (
           <button type="button" className="spoiler" onClick={() => {
-            session.revealed.add(comment.key)
+            session.revealed.set(comment.key, comment.text)
             pressed.current = true
-            setHidden(false)
+            setRevealed(comment.text)
           }}>
             <EyeOff size={16} aria-hidden="true"/>{intl.formatMessage({ id: 'Spoiler', defaultMessage: 'Spoiler' })}
           </button>

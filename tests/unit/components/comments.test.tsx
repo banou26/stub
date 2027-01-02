@@ -252,3 +252,17 @@ test('a reader who moved away from More keeps focus when the next page arrives',
     Reflect.deleteProperty(document, 'activeElement')
   }
 })
+
+test('an edited comment marked as a spoiler on an overlapping page hides its replacement text', async () => {
+  fake.fetch.mockResolvedValueOnce(page([post(2)], 'next'))
+    .mockResolvedValueOnce(page([{ ...spoiler(2), body: 'New ending' }, post(1)]))
+  show()
+  await flush()
+  expect(words()).toEqual(['Made text 2'])
+  click('Load more')
+  await flush()
+  expect(host.textContent).not.toContain('New ending')
+  expect(words()).toEqual(['Made text 1'])
+  click('Spoiler')
+  expect(words()).toEqual(['New ending', 'Made text 1'])
+})
