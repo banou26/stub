@@ -1019,7 +1019,7 @@ test('a show with one season draws no Seasons row', async ({ page }) => {
   await expect(page.locator('[data-seasons]')).toHaveCount(0)
 })
 
-test('Themes shows song credits at 390 px without video requests or playback controls', async ({ page }) => {
+test('Themes keeps unlinked song credits at 390 px without video requests or playback controls', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   const clips: string[] = []
   page.on('request', request => {
@@ -2787,18 +2787,61 @@ test('each of a title\'s lists draws a page at a time: characters, staff, relati
   }
 })
 
-test('theme credits stay metadata only when changing pages', async ({ page }) => {
+test('theme previews start only on demand, switch in place and close when leaving their page', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const asked: string[] = []
+  await page.route('https://ftube.fkn.app/embed/specTheme*', route => {
+    const path = new URL(route.request().url()).pathname
+    asked.push(path)
+    return route.fulfill({ contentType: 'text/html', body: `<script>
+      addEventListener('message', event => {
+        if (typeof event.data !== 'string') return
+        const message = JSON.parse(event.data)
+        if (message.event === 'listening') parent.postMessage(JSON.stringify({event: '${path.endsWith('03') ? 'onError' : 'onReady'}'}), '*')
+        if (message.event === 'command') document.body.dataset.command = message.func
+      })
+    </script>` })
+  })
   await page.goto(`${origin}/title/${SEQUEL}`)
   const themes = page.locator('[data-themes]')
   const rows = themes.locator('li')
   const pages = themes.getByRole('navigation', { name: 'Themes pages' })
   await expect(rows).toHaveCount(12, { timeout: 30_000 })
+  const first = rows.first()
+  const clips = first.locator('button[data-theme-play]')
+  await expect(clips).toHaveCount(2)
+  await expect(clips.first()).toContainText('1-3, 5')
+  await expect(clips.last()).toContainText('Spoiler')
+  await expect(rows.nth(1)).toContainText('Episode 11')
+  await expect(rows.nth(1).locator('button[data-theme-play]')).toHaveCount(1)
+  expect(asked).toEqual([])
+  await clips.first().click()
+  const player = first.frameLocator('iframe').locator('body')
+  await expect(player).toHaveAttribute('data-command', 'playVideo')
+  await first.getByRole('button', { name: 'Play/pause' }).click()
+  await expect(player).toHaveAttribute('data-command', 'pauseVideo')
+  await clips.last().click()
+  await expect(player).toHaveAttribute('data-command', 'playVideo')
+  await expect(themes.locator('iframe')).toHaveCount(1)
+  expect(asked).toEqual(['/embed/specTheme01', '/embed/specTheme02'])
+  expect(await overflowX(page)).toBe(0)
+  await rows.nth(1).locator('button[data-theme-play]').click()
+  await expect(rows.nth(1).getByRole('status')).toHaveText('Failed to load player')
+  await expect(rows.nth(1)).toContainText('Sequel Song 2')
+  await expect(themes.locator('iframe')).toHaveCount(0)
+  await clips.first().click()
+  await expect(player).toHaveAttribute('data-command', 'playVideo')
+  await clips.first().click()
+  await expect(themes.locator('iframe')).toHaveCount(0)
+  await clips.last().click()
+  await expect(player).toHaveAttribute('data-command', 'playVideo')
   await pages.getByRole('button', { name: 'Next page' }).click()
   await expect(rows.first()).toContainText('Sequel Song 13')
-  await expect(rows.locator('button, video, audio, iframe')).toHaveCount(0)
+  await expect(rows.locator('video, audio, iframe')).toHaveCount(0)
   await pages.getByRole('button', { name: 'Previous page' }).click()
   await expect(rows.first()).toContainText(/Sequel Song 1(?!\d)/)
-  await expect(rows.locator('button, video, audio, iframe')).toHaveCount(0)
+  await expect(clips).toHaveCount(2)
+  await expect(rows.locator('video, audio, iframe')).toHaveCount(0)
 })
 
 // The owner's answer of 2026-12-13 (APP-1391): a character's card names its age and gender when AniList has either, in a

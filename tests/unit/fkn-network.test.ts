@@ -34,7 +34,7 @@ const hostOf = (url: string) => new URL(url).hostname
 const unlisted = (hosts: Iterable<string>) => [...new Set(hosts)].filter(host => !network.hosts.includes(host))
 const TAPAS_EPISODE = 'en.solo_leveling_comic-2099909'
 
-test('AnimeThemes supplies song credits only', () => {
+test('AnimeThemes supplies credits and version metadata without direct video access', () => {
   expect(network.hosts).toContain('graphql.animethemes.moe')
   expect(network.hosts).not.toContain('v.animethemes.moe')
 })

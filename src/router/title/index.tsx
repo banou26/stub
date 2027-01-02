@@ -10,6 +10,7 @@ import { Link, useLocation, useParams } from 'wouter'
 
 import { MediaDescriptionContentType } from '../../generated/graphql'
 import Discussions from './discussions'
+import Themes from './themes'
 import MediaFranchise from '../../components/media-franchise'
 import MediaRelations, { MediaRecommendations } from '../../components/media-relations'
 import MediaCategories, { categoriesStyle } from '../../components/media-categories'
@@ -534,57 +535,6 @@ const style = css`
       overflow-wrap: anywhere;
     }
   }
-
-  & > .body > .main .themes {
-    display: flex;
-    flex-direction: column;
-    gap: 0.6rem;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    font-size: 1.4rem;
-
-    & > li {
-      padding: 0.8rem;
-      border-radius: 0.6rem;
-      background: rgba(255, 255, 255, 0.05);
-    }
-
-    .theme {
-      display: flex;
-      align-items: center;
-      gap: 1rem;
-    }
-
-    .kind {
-      flex: none;
-      min-width: 3.6rem;
-      color: rgba(255, 255, 255, 0.55);
-    }
-
-    .group {
-      flex: none;
-      padding: 0.2rem 0.7rem;
-      border-radius: 999px;
-      background: rgba(255, 255, 255, 0.08);
-      color: rgba(255, 255, 255, 0.7);
-      font-size: 1.2rem;
-    }
-
-    .song {
-      flex: 1 1 0;
-      min-width: 0;
-      overflow-wrap: anywhere;
-    }
-
-    .artists {
-      flex: 1 1 0;
-      min-width: 0;
-      text-align: end;
-      color: rgba(255, 255, 255, 0.55);
-      overflow-wrap: anywhere;
-    }
-  }
 `
 
 type Credit = { uri?: string | null, name: string, image?: string | null, url?: string | null }
@@ -688,32 +638,6 @@ const Staff = ({ staff, fromTitle }: { staff: (Credit & { roles?: readonly strin
           <ul className="credits">
             {page.map((person, index) => (
               <li key={`${person.name}:${offset + index}`}><Person person={person} detail={person.roles ? intl.formatList(person.roles, NAME_LIST) : undefined} linked fromTitle={fromTitle}/></li>
-            ))}
-          </ul>
-        )}
-      </Paged>
-    </section>
-  )
-}
-
-type Theme = { kind: string, sequence?: number | null, group?: string | null, title?: string | null, artists: string[] }
-
-const Themes = ({ themes }: { themes: Theme[] }) => {
-  const intl = useIntl()
-  const heading = intl.formatMessage({ id: 'Themes', defaultMessage: 'Themes' })
-  return (
-    <section data-themes>
-      <h2>{heading}</h2>
-      <Paged items={themes} size={PAGE} label={heading}>
-        {page => (
-          <ul className="themes">
-            {page.map((theme, index) => (
-              <li key={index} className="theme">
-                <span className="kind">{theme.kind}{theme.sequence ?? ''}</span>
-                {theme.group ? <span className="group" dir="auto">{theme.group}</span> : undefined}
-                <span className="song">{theme.title}</span>
-                <span className="artists"><bdi>{intl.formatList(theme.artists, NAME_LIST)}</bdi></span>
-              </li>
             ))}
           </ul>
         )}
@@ -939,7 +863,7 @@ const TitlePage = () => {
           <MediaRecommendations recommendations={recommendations ?? []} route={Route.TITLE}/>
           {enrichedCredits.characters.length ? <Characters characters={enrichedCredits.characters} fromTitle={title?.title}/> : undefined}
           {enrichedCredits.staff.length ? <Staff staff={enrichedCredits.staff} fromTitle={title?.title}/> : undefined}
-          {media?.themes?.length ? <Themes themes={media.themes}/> : undefined}
+          {current?.themes?.length ? <Themes key={uri} themes={current.themes} size={PAGE}/> : undefined}
           {current?.uri && <Discussions uri={current.uri} medium={book ? 'BOOK' : 'VIDEO'}/>}
         </div>
       </div>

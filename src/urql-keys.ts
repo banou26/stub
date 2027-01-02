@@ -45,6 +45,7 @@ export const keyResolvers = {
   MediaCharacter: () => null,
   // a theme is one title's song, listed under it like its titles
   MediaTheme: () => null,
+  MediaThemeVersion: () => null,
   MediaRating: () => null,
   MediaStreamingLink: () => null,
   MediaSeasonLink: () => null,

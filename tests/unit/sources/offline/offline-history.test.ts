@@ -876,7 +876,7 @@ const files = (dir: string): string[] =>
 // Mutation: name AniDB's address, or the address of a whole catalogue of TVmaze, ANN or AnimeThemes, in another script.
 test('only the job names AniDB\'s titles address and the addresses of TVmaze\'s, ANN\'s and AnimeThemes\' whole catalogues', () => {
   const texts = [...files(join(ROOT, 'scripts')), ...files(join(ROOT, 'src'))].map(path => [path.slice(ROOT.length), readFileSync(path, 'utf8')] as const)
-  for (const address of ['anidb.net/api/anime-titles', 'api.tvmaze.com/shows?page=', 'api.tvmaze.com/updates/shows', 'animenewsnetwork.com/encyclopedia/reports.xml', 'animePagination']) {
+  for (const address of ['anidb.net/api/anime-titles', 'api.tvmaze.com/shows?page=', 'api.tvmaze.com/updates/shows', 'animenewsnetwork.com/encyclopedia/reports.xml', 'animeConnection']) {
     // control: the search does find it where it is
     expect([address, texts.filter(([, text]) => text.includes(address)).map(([path]) => path)]).toEqual([address, ['scripts/offline-history.mjs']])
   }

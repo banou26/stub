@@ -309,6 +309,20 @@ test('a reading banner shows the mounted player only once playback starts', asyn
   expect(frame().style.opacity).not.toBe('0')
 })
 
+test('a mounted one-shot preview ends without an automatic replay', async () => {
+  const done = vi.fn()
+  const { frame } = await player({ url: 'https://youtu.be/specTheme01', frameLabel: 'Example v1', onFinish: done })
+  const mounted = fkn.mounts[0]!
+  expect(mounted.payload.initial).toMatchObject({ loop: false, videoId: 'specTheme01' })
+  expect(frame().getAttribute('title')).toBe('Example v1')
+  await mounted.connect()
+  ready(mounted)
+  const before = called(mounted)
+  act(() => mounted.payload.onStateChange(0))
+  expect(done).toHaveBeenCalledOnce()
+  expect(called(mounted)).toEqual(before)
+})
+
 test('a player that reports it ended is played again', async () => {
   await player({ url: TRAILER, onError: () => {} })
   const [mounted] = fkn.mounts

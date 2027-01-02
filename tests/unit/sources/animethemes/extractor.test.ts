@@ -17,6 +17,45 @@ test('themes keep song credits in order and drop video links from older answers'
   ])
   expect(JSON.stringify(anime)).toContain('v.animethemes.moe')
   for (const theme of themes) expect(theme).not.toHaveProperty('video')
+  expect(themes.flatMap(theme => theme.versions ?? [])).toEqual([])
+})
+
+test('a version keeps its episodes and only its own official release, never an archive copy or song resource', () => {
+  const link = { site: 'YOUTUBE', link: 'https://www.youtube.com/watch?v=specTheme01&list=unrelated' }
+  const entry = { version: 1, episodes: '1-14, 16', nsfw: false, spoiler: false, resources: [link] }
+  const ending = {
+    type: 'ED',
+    song: { resources: [link], performances: [{ role: 'Performance', artist: { name: { main: 'Singer' } } }, { role: 'Lyrics', artist: { name: { main: 'Writer' } } }] },
+    animethemeentries: [
+      { ...entry, version: 2, episodes: '17-27', resources: [] },
+      entry,
+      { ...entry, version: 3, episodes: '28', spoiler: true, resources: [{ ...link, link: 'https://youtu.be/specTheme03' }] },
+    ],
+  }
+  const [theme] = normalizeThemes({ ...anime, animethemes: [ending] })
+  expect(theme?.artists).toEqual(['Singer'])
+  expect(theme?.versions).toEqual([
+    { version: 1, episodes: '1-14, 16', spoiler: false, youtubeId: 'specTheme01' },
+    { version: 2, episodes: '17-27', spoiler: false, youtubeId: null },
+    { version: 3, episodes: '28', spoiler: true, youtubeId: 'specTheme03' },
+  ])
+  const [insert] = normalizeThemes({ ...anime, animethemes: [{ ...ending, type: 'IN' }] })
+  expect(insert?.versions).toEqual([])
+})
+
+test('unsupported or missing clip information does not take down the song credits', () => {
+  const link = { site: 'YOUTUBE', link: 'https://www.youtube.com/watch?v=specTheme01' }
+  const entry = { version: 1, nsfw: false, spoiler: false, resources: [link] }
+  for (const variant of [
+    { nsfw: true }, { nsfw: null }, { resources: null }, { resources: [{ ...link, site: 'OFFICIAL_SITE' }] },
+    { resources: [{ ...link, link: 'https://www.youtube.com.example/watch?v=specTheme01' }] },
+    { resources: [{ ...link, link: 'https://youtu.be/not-an-id' }] },
+    { resources: [{ ...link, link: 'https://v.animethemes.moe/Test.webm' }] },
+  ]) {
+    const [credit] = normalizeThemes({ ...anime, animethemes: [{ ...anime.animethemes[0]!, animethemeentries: [{ ...entry, ...variant }] }] })
+    expect(credit?.title).toBe('Yuusha')
+    expect(credit?.versions?.[0]?.youtubeId).toBeNull()
+  }
 })
 
 test('a later opening listed first still comes second', () => {
@@ -76,7 +115,9 @@ test('only the title page asks, once, and the answer names back only the id it w
 
   const media = await open(ctx, 'ag:(anilist:154587,mal:52991)', true)
   expect(bodies.map(body => body.variables)).toEqual([{ site: 'MAL', id: 52991 }])
-  expect(bodies[0]!.query).not.toMatch(/\b(?:videos|animethemeentries)\b/)
+  expect(bodies[0]!.query).toContain('filterAnimeByExternalSite(')
+  expect(bodies[0]!.query).toMatch(/\bentries\s*\{[^}]*version[^}]*episodes[^}]*resources\s*\{\s*site\s+link\s*\}/)
+  expect(bodies[0]!.query).not.toMatch(/\bvideos\b/)
   expect(media.uri).toBe('animethemes:4136')
   expect(media.url).toBe('https://animethemes.moe/anime/sousou_no_frieren')
   expect(media.handles.map((handle: { node: { uri: string } }) => handle.node.uri)).toEqual(['mal:52991'])

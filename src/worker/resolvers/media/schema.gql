@@ -557,8 +557,17 @@ type MediaTheme {
   group: String
   title: String
   artists: [String!]!
-  """Kept for older clients. Stub's catalogue supplies only credits."""
+  versions: [MediaThemeVersion!]
+  """Kept for older clients. Playback is scoped to a version."""
   video: String
+}
+
+"""The episode range and publisher preview of one opening or ending."""
+type MediaThemeVersion {
+  version: Int!
+  episodes: String
+  spoiler: Boolean!
+  youtubeId: String
 }
 
 """

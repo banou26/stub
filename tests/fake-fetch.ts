@@ -364,6 +364,13 @@ const SEQUEL_THEMES = {
         type: 'OP',
         sequence: number,
         song: { title: { romaji: `Sequel Song ${number}`, native: null }, performances: [{ artist: { name: { main: 'Spec Band' } } }] },
+        animethemeentries: number === 1 ? [
+          { version: 1, episodes: '1-3, 5', nsfw: false, spoiler: false, resources: [{ site: 'YOUTUBE', link: 'https://youtu.be/specTheme01' }] },
+          { version: 2, episodes: '6-8', nsfw: false, spoiler: true, resources: [{ site: 'YOUTUBE', link: 'https://youtu.be/specTheme02' }] },
+        ] : number === 2 ? [
+          { version: 1, episodes: '9-10', nsfw: false, spoiler: false, resources: [{ site: 'YOUTUBE', link: 'https://youtu.be/specTheme03' }] },
+          { version: 2, episodes: '11', nsfw: false, spoiler: false, resources: [] },
+        ] : [],
       })),
     }],
   },

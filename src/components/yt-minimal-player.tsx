@@ -100,7 +100,7 @@ type FtubePayload = {
 }
 
 /** The framed embed's query, as a mounted FTube's options. */
-const mountedOptions = (id: string): FtubePayload['initial'] => ({
+const mountedOptions = (id: string, loop: boolean): FtubePayload['initial'] => ({
   videoId: id,
   playlist: [id],
   chromeless: true,
@@ -108,7 +108,7 @@ const mountedOptions = (id: string): FtubePayload['initial'] => ({
   preferHighQuality: true,
   autoplay: true,
   mute: true,
-  loop: true,
+  loop,
   controls: false,
   disableKeyboard: true,
   ivLoadPolicy: 3,
@@ -138,7 +138,7 @@ const ftubeInstalled = (): Promise<void> => installed ??= packages.install(FTUBE
 /** `loop` on a single video repeats via `playlist`, following the YouTube embed contract FTube
  *  implements. Muted at load because unmuted autoplay is refused; volume and play/pause apply
  *  over `postMessage` once FTube answers `onReady`. */
-const embedSrc = (id: string): string => {
+const embedSrc = (id: string, loop: boolean): string => {
   const params = new URLSearchParams({
     enablejsapi: '1',
     ui: '0',
@@ -146,7 +146,7 @@ const embedSrc = (id: string): string => {
     preferHighQuality: '1',
     autoplay: '1',
     mute: '1',
-    loop: '1',
+    loop: loop ? '1' : '0',
     playlist: id,
     controls: '0',
     disablekb: '1',
@@ -159,10 +159,13 @@ const embedSrc = (id: string): string => {
 }
 
 export const YoutubeMinimalPlayer = (
-  { url, redirectTo, volume = 1, paused = false, waitForPlayback = false, onError, ...rest }:
+  { url, redirectTo, volume = 1, paused = false, waitForPlayback = false, onError, onFinish, frameLabel, ...rest }:
   HTMLAttributes<HTMLDivElement> & {
     url: string
     redirectTo?: Path
+    frameLabel?: string
+    /** A preview opened by the viewer can close at its end instead of looping. */
+    onFinish?: () => void
     volume?: number
     paused?: boolean
     /** Keep the parent's artwork visible until the embed starts playing. Ready only means it accepts commands. */
@@ -193,6 +196,9 @@ export const YoutubeMinimalPlayer = (
   // (and previously on YouTube, later `listening` calls returned `alreadyInitialized`, not `onReady`).
   const onErrorRef = useRef(onError)
   onErrorRef.current = onError
+  const finish = useRef(onFinish)
+  finish.current = onFinish
+  const loop = !onFinish
 
   const command = useCallback((func: Command, args: unknown[] = []) => {
     const remote = remoteRef.current
@@ -210,7 +216,10 @@ export const YoutubeMinimalPlayer = (
 
   const playerState = useCallback((state: number | null) => {
     if (state === STATE_PLAYING && waitForPlayback) setStarted(true)
-    if (state === STATE_ENDED) command('playVideo')
+    if (state === STATE_ENDED) {
+      if (finish.current) finish.current()
+      else command('playVideo')
+    }
   }, [command, waitForPlayback])
 
   // a url no shape matched is a miss the caller has to hear about, the same as a player error: every
@@ -268,7 +277,7 @@ export const YoutubeMinimalPlayer = (
           signal: controller.signal,
           protocol: FTUBE_PROTOCOL,
           payload: {
-            initial: mountedOptions(videoId),
+            initial: mountedOptions(videoId, loop),
             onReady: () => { heard = true; show() },
             onStateChange: state => { if (!done) playerState(state) },
             onError: fail,
@@ -295,7 +304,7 @@ export const YoutubeMinimalPlayer = (
     })()
 
     return release
-  }, [mounts, videoId, restarts, playerState])
+  }, [mounts, videoId, restarts, playerState, loop])
 
   useEffect(() => {
     if (mounts) return
@@ -377,7 +386,7 @@ export const YoutubeMinimalPlayer = (
         key={`${videoId}:${restarts}`}
         ref={frameRef.ref}
         css={embedStyle}
-        title={intl.formatMessage({ id: 'Trailer', defaultMessage: 'Trailer' })}
+        title={frameLabel ?? intl.formatMessage({ id: 'Trailer', defaultMessage: 'Trailer' })}
         // read when FKN navigates the frame and never inherited. Inside fkn.app this page may be cross-origin
         // isolated, and FKN mounts nothing in a frame of such a page that does not say it may be too
         allow="autoplay; encrypted-media; picture-in-picture; cross-origin-isolated"
@@ -396,8 +405,8 @@ export const YoutubeMinimalPlayer = (
         // main thread or a hidden tab delays past a fast `load`, and a missed one never starts the budget
         onLoad={event => { loadedFrameRef.current = event.currentTarget }}
         css={embedStyle}
-        src={embedSrc(videoId)}
-        title={intl.formatMessage({ id: 'Trailer', defaultMessage: 'Trailer' })}
+        src={embedSrc(videoId, loop)}
+        title={frameLabel ?? intl.formatMessage({ id: 'Trailer', defaultMessage: 'Trailer' })}
         // autoplay has to be granted explicitly to a cross-origin frame, and a nested frame can never
         // re-grant what an ancestor withheld: inside an FKN tenant this depends on the tenant frame
         // carrying `autoplay` too

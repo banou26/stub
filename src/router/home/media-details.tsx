@@ -239,6 +239,7 @@ export const GET_MEDIA_DETAILS = gql(`
         group
         title
         artists
+        versions { version episodes spoiler youtubeId }
       }
       ratings {
         source

@@ -101,6 +101,18 @@ const elapse = (ms: number) => act(() => { vi.advanceTimersByTime(ms) })
 const listening = (embed: FakeEmbed) => embed.posted.filter(message => message.event === 'listening').length
 const commands = (embed: FakeEmbed) => embed.posted.filter(message => message.event === 'command').map(message => message.func)
 
+test('a manually opened preview finishes once instead of looping like a trailer', () => {
+  const done = vi.fn()
+  const { frame, embed } = player({ url: 'https://youtu.be/specTheme01', frameLabel: 'Example v1', onFinish: done })
+  elapse(300)
+  expect(frame().title).toBe('Example v1')
+  expect(new URL(frame().getAttribute('src')!).searchParams.get('loop')).toBe('0')
+  const before = commands(embed())
+  act(() => embed().send({ event: 'onStateChange', info: 0 }))
+  expect(done).toHaveBeenCalledOnce()
+  expect(commands(embed())).toEqual(before)
+})
+
 test('a reading banner keeps the artwork until playback, then keeps the frame through pause', () => {
   const { frame, embed, rerender } = player({ url: TRAILER, waitForPlayback: true })
   elapse(300)

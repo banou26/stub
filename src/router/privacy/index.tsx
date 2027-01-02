@@ -246,8 +246,8 @@ const Privacy = () => (
         and opening a thread sends its ID. These requests use no AniList sign-in.
       </li>
       <li>Anime News Network <span className="host">cdn.animenewsnetwork.com</span></li>
-      <li>AnimeThemes <span className="host">graphql.animethemes.moe</span> for song credits and, with automatic
-        skipping on, the episodes where each theme plays. It gets the show's AniList or MyAnimeList ID.</li>
+      <li>AnimeThemes <span className="host">graphql.animethemes.moe</span> for song credits, preview links
+        and the episodes where each version plays. It gets the show's AniList or MyAnimeList ID.</li>
       <li>
         AniSkip <span className="host">api.aniskip.com</span> for missing ending times and, with automatic skipping on,
         opening and recap times. It gets the show's MyAnimeList ID, the episode number and the length of the video.
@@ -273,9 +273,9 @@ const Privacy = () => (
     </p>
     <p>
       Artwork loads from each service's own image servers,
-      trailers from FTube (ftube.fkn.app) and fonts from Google Fonts (fonts.googleapis.com and
+      trailers and the opening or ending previews you choose from FTube (ftube.fkn.app), and fonts from Google Fonts (fonts.googleapis.com and
       fonts.gstatic.com), and each of these sees your IP address too. Inside fkn.app, stub adds FTube to its
-      packages there to play trailers, and FKN shows a notice when it does. When you pick, paste or drop a picture
+      packages there to play trailers and previews, and FKN shows a notice when it does. When you pick, paste or drop a picture
       to search by scene, stub also opens SauceNAO (saucenao.com) in an attached frame and sends that picture
       there, so SauceNAO receives both your IP address and the picture itself under its own privacy policy.
     </p>

@@ -194,7 +194,7 @@ test('AnimeThemes\' catalogue is pulled whole every 7 UTC days, 100 a page, and 
   const cut = await askAnimethemes({ kept, now: () => NOW + 7 * DAY, get: fake.get, sleep, backoff: [1] })
   expect([fake.asked, cut.answers.length, cut.state, cut.stopped]).toEqual([['animethemes / page 1', 'animethemes / page 2', 'animethemes / page 2'], 100, undefined, '500'])
 
-  const failing = async () => Response.json({ errors: [{ message: 'Max query complexity should be 10000 but got 15000.' }], data: { animePagination: { paginatorInfo: { hasMorePages: false }, data: [anime(1)] } } })
+  const failing = async () => Response.json({ errors: [{ message: 'Max query complexity should be 10000 but got 15000.' }], data: { animeConnection: { pageInfo: { hasNextPage: false }, nodes: [anime(1)] } } })
   const refused = await askAnimethemes({ kept: undefined, now: () => NOW, get: failing, sleep })
   expect([refused.answers, refused.state, refused.stopped]).toEqual([[], undefined, 'Max query complexity should be 10000 but got 15000.'])
 })
@@ -205,10 +205,21 @@ test('an AnimeThemes page with no anime ends the pull, whatever it says of more 
   const endless = async () => {
     // a pull that went on would ask this forever, so a third request ends the test
     if (++requests > 2) throw new Error('asked past a page with no anime')
-    return Response.json({ data: { animePagination: { paginatorInfo: { hasMorePages: true }, data: [] } } })
+    return Response.json({ data: { animeConnection: { pageInfo: { hasNextPage: true }, nodes: [] } } })
   }
   const pulled = await askAnimethemes({ kept: undefined, now: () => NOW, get: endless, sleep: async () => {}, backoff: [] })
   expect([requests, pulled.answers, pulled.state]).toEqual([1, [], { askedAt: at(NOW) }])
+})
+
+test('a repeated AnimeThemes cursor stops the pull and leaves it due', async () => {
+  let requests = 0
+  const repeated = async () => {
+    if (++requests > 2) throw new Error('asked after the same cursor')
+    return Response.json({ data: { animeConnection: { pageInfo: { hasNextPage: true, endCursor: 'same' }, nodes: [anime(1)] } } })
+  }
+  const result = await askAnimethemes({ kept: undefined, now: () => NOW, get: repeated, sleep: async () => {}, backoff: [] })
+  expect([requests, result.state, result.answers.length]).toEqual([2, undefined, 1])
+  expect(result.stopped).toMatch(/cursor/)
 })
 
 /** Each field a query selects under `root`, as a dotted path. */
@@ -228,7 +239,7 @@ const fieldPaths = (query: string, root: string[]) => {
 }
 
 // Mutation: ask the catalogue for less than the animethemes source's own query.
-test('a kept AnimeThemes anime holds every field the animethemes source asks, and the ids that join it to a show', async () => {
+test('a kept AnimeThemes anime holds credits, versions and show IDs but no preview links', async () => {
   const fake = fakeSources()
   let sent = ''
   const get = async (url: string, init: RequestInit) => {
@@ -237,11 +248,12 @@ test('a kept AnimeThemes anime holds every field the animethemes source asks, an
   }
   const pulled = await askAnimethemes({ kept: undefined, now: () => NOW, get, sleep: async () => {} })
   const own = /const QUERY = `([\s\S]*?)`/.exec(readFileSync(new URL('../../../../src/sources/animethemes/extractor.ts', import.meta.url), 'utf8'))![1]!
-  const credits = fieldPaths(own, ['findAnimeByExternalSite'])
-  expect(credits).toContain('animethemes.song.performances.artist.name.main')
-  const catalogue = fieldPaths(sent, ['animePagination', 'data'])
-  expect(credits.filter(path => !catalogue.includes(path))).toEqual([])
-  expect(catalogue).not.toContain('animethemes.animethemeentries.videos')
+  const credits = fieldPaths(own, ['filterAnimeByExternalSite'])
+  expect(credits).toContain('themes.song.staff.artist.name.main')
+  const catalogue = fieldPaths(sent, ['animeConnection', 'nodes'])
+  expect(credits.filter(path => !catalogue.includes(path))).toEqual(['themes.entries.resources', 'themes.entries.resources.site', 'themes.entries.resources.link'])
+  expect(catalogue).toContain('themes.entries.episodes')
+  expect(catalogue).not.toContain('themes.entries.videos')
   expect(catalogue).toContain('resources.nodes.externalId')
   const hack = JSON.parse(pulled.answers[0]!.body)
   expect(normalizeThemes(hack)[0]).toMatchObject({ kind: 'OP', title: expect.any(String) })

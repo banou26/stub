@@ -38,7 +38,8 @@ export const fakeSources = () => {
     const { host, pathname, search, searchParams } = new URL(url)
     const source = { 'api.tvmaze.com': 'tvmaze', 'cdn.animenewsnetwork.com': 'ann', 'graphql.animethemes.moe': 'animethemes' }[host]
     if (!source) throw new Error(`the fake sources have no ${url}`)
-    const page = source === 'animethemes' ? JSON.parse(init.body as string).variables.page : undefined
+    const after = source === 'animethemes' ? JSON.parse(init.body as string).variables.after : undefined
+    const page = source === 'animethemes' ? (after ? Number(after.replace('cursor-', '')) + 1 : 1) : undefined
     const line = `${source} ${pathname}${search}${page ? ` page ${page}` : ''}`
     asked.push(line)
     const status = refuse(line)
@@ -65,7 +66,10 @@ export const fakeSources = () => {
       return new Response(`<report skipped="0" listed="${listed.length}"><args><type>anime</type><name></name><licensed></licensed><search></search></args>\n${listed.join('\n')}</report>`, { headers: { 'content-type': 'text/xml;charset=UTF-8' } })
     }
     const all = [...catalogue.keys()].sort((a, b) => a - b).map(id => catalogue.get(id))
-    return Response.json({ data: { animePagination: { paginatorInfo: { hasMorePages: all.length > page * 100 }, data: all.slice((page - 1) * 100, page * 100) } } })
+    return Response.json({ data: { animeConnection: {
+      pageInfo: { hasNextPage: all.length > page! * 100, endCursor: `cursor-${page}` },
+      nodes: all.slice((page! - 1) * 100, page! * 100),
+    } } })
   }
 
   return {

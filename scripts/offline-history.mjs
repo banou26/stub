@@ -210,12 +210,12 @@ const ANN_MIN_TITLES = 10_000
 const ANIMETHEMES = 'https://graphql.animethemes.moe/'
 // AnimeThemes allows 90 requests a minute
 const ANIMETHEMES_PAUSE_MS = 1_000
-// the animethemes source's own selection, plus each anime's titles, season and external ids
+// Keep the source's credits and ranges, without playback links.
 const ANIMETHEMES_CATALOGUE = `
-  query ($page: Int!) {
-    animePagination(first: 100, page: $page, sort: ID) {
-      paginatorInfo { hasMorePages }
-      data {
+  query ($after: String) {
+    animeConnection(pagination: { first: 100, after: $after }, sort: ID) {
+      pageInfo { hasNextPage endCursor }
+      nodes {
         id
         slug
         title { romaji english native }
@@ -223,9 +223,8 @@ const ANIMETHEMES_CATALOGUE = `
         season
         year
         synopsis
-        updatedAt
         resources { nodes { site externalId link } }
-        animethemes {
+        animethemes: themes {
           id
           type
           sequence
@@ -233,9 +232,9 @@ const ANIMETHEMES_CATALOGUE = `
           group { name }
           song {
             title { romaji native }
-            performances { as alias artist { name { main } } }
+            performances: staff { role as alias artist { name { main } } }
           }
-          animethemeentries {
+          animethemeentries: entries {
             version
             episodes
             nsfw
@@ -323,16 +322,26 @@ export const askAnimethemes = async ({ kept, now, ...options }) => {
   const asker = asking({ pauseMs: ANIMETHEMES_PAUSE_MS, ...options })
   const answers = []
   const headers = { ...ACCEPT_JSON, 'content-type': 'application/json' }
-  for (let page = 1; ; page++) {
-    const response = await asker.ask(ANIMETHEMES, { method: 'POST', headers, body: JSON.stringify({ query: ANIMETHEMES_CATALOGUE, variables: { page } }) })
+  const cursors = new Set()
+  let after = null
+  for (;;) {
+    const response = await asker.ask(ANIMETHEMES, { method: 'POST', headers, body: JSON.stringify({ query: ANIMETHEMES_CATALOGUE, variables: { after } }) })
     if (!response.ok) return { answers, stopped: String(response.status), requests: asker.requests }
     // GraphQL answers its errors with a 200
     const { data, errors } = await response.json()
-    const listing = data?.animePagination
-    if (errors?.length || !listing) return { answers, stopped: errors?.[0]?.message ?? 'no data', requests: asker.requests }
+    const listing = data?.animeConnection
+    if (errors?.length || !Array.isArray(listing?.nodes) || typeof listing.pageInfo?.hasNextPage !== 'boolean') {
+      return { answers, stopped: errors?.[0]?.message ?? 'no data', requests: asker.requests }
+    }
+    const { hasNextPage, endCursor } = listing.pageInfo
+    if (hasNextPage && listing.nodes.length && (!endCursor || cursors.has(endCursor))) {
+      return { answers, stopped: 'no new cursor', requests: asker.requests }
+    }
     const fetchedAt = stamp(now)
-    for (const anime of listing.data) answers.push({ id: String(anime.id), fetchedAt, body: JSON.stringify(anime) })
-    if (!listing.paginatorInfo.hasMorePages || !listing.data.length) return { answers, state: { askedAt: fetchedAt }, requests: asker.requests }
+    for (const anime of listing.nodes) answers.push({ id: String(anime.id), fetchedAt, body: JSON.stringify(anime) })
+    if (!hasNextPage || !listing.nodes.length) return { answers, state: { askedAt: fetchedAt }, requests: asker.requests }
+    cursors.add(endCursor)
+    after = endCursor
   }
 }
 
