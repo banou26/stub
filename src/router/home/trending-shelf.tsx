@@ -73,7 +73,7 @@ const Name = ({ media }: { media: Card }) => {
   const url = !language && sourceWebsite(media.titleLogo)
   const [loaded, setLoaded] = useState<string>()
   return <>
-    {url && <img key={url} className="brand" alt="" draggable={false} referrerPolicy="no-referrer"
+    {url && <img key={url} referrerPolicy="no-referrer" className="brand" alt="" draggable={false}
       style={{ display: loaded === url ? undefined : 'none' }} src={url}
       onLoad={({ currentTarget }) => {
         // Some catalogues pad a wide wordmark to a square, reducing it to a
@@ -86,8 +86,9 @@ const Name = ({ media }: { media: Card }) => {
 
 const Plane = ({ media, position }: { media: Card, position: number }) => {
   const image = useCoverUrl(headerImages(media), media, { standIn: true })
+  const portrait = image && media.covers.some(cover => cover.url === image)
   return <div data-plane={position}>
-    <div className="picture">
+    <div className="picture" data-portrait={portrait || undefined}>
       {image && <>
         <img className="wash" src={image} alt=""/>
         <img className="art" src={image} alt=""/>

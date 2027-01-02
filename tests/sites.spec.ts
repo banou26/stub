@@ -1191,6 +1191,44 @@ test('reading homes have separate shelves, scoped search, and a phone menu that 
   await expect(active).toHaveText('Webtoons')
 })
 
+for (const [path, first, second] of [
+  ['/manga', 'Look Back', 'Chainsaw Man'],
+  ['/webtoons', 'Solo Leveling', 'Omniscient Reader'],
+] as const) {
+  test(`${path} reading home diagonal carousel opens a book and preserves the selected title`, async ({ page }) => {
+    await page.goto(at('stub.localhost', '/blank'))
+    await page.evaluate(async () => {
+      const directory = await (await navigator.storage.getDirectory()).getDirectoryHandle('spec', { create: true })
+      const file = await (await directory.getFileHandle('anilist.json', { create: true })).createWritable()
+      // Alternating webtoons and manga. Each reading home keeps only its own three titles.
+      await file.write(JSON.stringify({ season: [], bookRanking: [105398, 136807, 119257, 105778, 900161, 900170] }))
+      await file.close()
+    })
+    const home = at('stub.localhost', path)
+    await page.goto(home)
+    const shelf = page.locator('section[data-trending]')
+    const title = shelf.locator('.feature-name')
+    await expect(title).toHaveAttribute('aria-label', first)
+    await expect(shelf.locator('.steps button')).toHaveCount(3)
+    await shelf.locator('.angle.inner-right').click()
+    await expect(title).toHaveAttribute('aria-label', second)
+    await shelf.locator('a.more-info').click()
+    await expect(page.locator('.modal h2.title')).toHaveText(second)
+    await expect(page.locator('.modal .episode-list, .modal .player')).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await expect(page).toHaveURL(home)
+    await expect(title).toHaveAttribute('aria-label', second)
+    await shelf.locator('button.trending-list').click()
+    const edit = page.locator('.modal .tracking-compact')
+    await expect(edit.locator('select[name=compact-status] option[value=WATCHING]')).toHaveText('Reading')
+    await expect(edit.locator('.row > .edit .word')).toHaveText('Chapters')
+    await page.keyboard.press('Escape')
+    await expect(page.locator('.modal')).toHaveCount(0)
+    await expect(page).toHaveURL(home)
+    await expect(title).toHaveAttribute('aria-label', second)
+  })
+}
+
 test('a reading home removes empty shelves and the empty banner when the catalogue is disabled', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('stub.sources.disabled', '["anilist"]'))
   await page.goto(at('stub.localhost', '/webtoons'))

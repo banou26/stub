@@ -78,6 +78,11 @@ export const trendingStyle = css`
     width: 81%;
     mask-image: linear-gradient(to var(--inline-end, right), transparent, black 26%);
   }
+  .picture[data-portrait] > .art {
+    width: 68%;
+    object-fit: contain;
+    mask-image: none;
+  }
   .picture::after {
     content: '';
     background: linear-gradient(to var(--inline-end, right), #070708dc 2%, #07070991 33%, transparent 64%),
@@ -238,7 +243,8 @@ export const trendingStyle = css`
     .more-info { padding-inline: 1em; font-size: 1.25rem; }
     .trend-actions { gap: .7rem; }
     .picture > .art { width: 100%; mask-image: none; }
-    .picture > .wash { display: none; }
+    .picture:not([data-portrait]) > .wash { display: none; }
+    .picture[data-portrait] > .art { width: 78%; }
     .picture::after { background: linear-gradient(0deg, #070708f7, #08080978 49%, transparent 80%); }
     .steps { width: min(53%, 18rem); }
   }

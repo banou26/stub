@@ -10,7 +10,7 @@ import { firstSeasonRedirect } from '../../components/media-seasons'
 import MediaTracking from '../../components/media-tracking'
 import ModalBackdrop from '../../components/modal-backdrop'
 import { VIEWER_LISTS } from '../../components/viewer-lists-query'
-import { GetMediaDetailsDocument, MediaCategory, MediaDescriptionContentType } from '../../generated/graphql'
+import { GetMediaDetailsDocument, MediaCategory, MediaDescriptionContentType, Medium } from '../../generated/graphql'
 import { joinFacts } from '../../i18n'
 import { layer } from '../../layers'
 import { labelsOf } from '../../social/choices'
@@ -23,6 +23,7 @@ import { currentMedia, notKept, pageMedium } from './modal-media'
 import { isMovieMedia } from './movie'
 
 type Card = GetReleasingMediaPageSubscription['mediaPage']['nodes'][number]
+type CardMedium = NonNullable<ReturnType<typeof pageMedium>>
 
 const style = css`
   z-index: ${layer.mediaModal};
@@ -60,7 +61,9 @@ const style = css`
 `
 
 // A show's listing can be a container. As on its title page, track the first season, never the container.
-const Tracking = ({ uri, resolved, season = false }: { uri: string, resolved: (uri: string) => void, season?: boolean }) => {
+const Tracking = ({ uri, medium, resolved, season = false }: {
+  uri: string, medium: CardMedium, resolved: (uri: string) => void, season?: boolean
+}) => {
   const intl = useIntl()
   const visible = useCatalogueFilter()
   const [result, retry] = useSubscription({
@@ -69,10 +72,11 @@ const Tracking = ({ uri, resolved, season = false }: { uri: string, resolved: (u
   })
   const media = currentMedia(result, uri)
   const title = useDisplayTitle(media?.titles)?.title
-  const usable = media && visible(media) && pageMedium(media.categories, media.uri) === 'VIDEO'
-  const first = usable && !season && firstSeasonRedirect(media.seasons, [media.uri, ...media.handles.map(handle => handle.node.uri)])
+  const usable = media && visible(media) && pageMedium(media.categories, media.uri) === medium
+  const show = usable && medium === 'VIDEO' && !season
+  const first = show && firstSeasonRedirect(media.seasons, [media.uri, ...media.handles.map(handle => handle.node.uri)])
   // The listing can answer before JustWatch supplies the season links. A bare show ID is not a season.
-  const pending = usable && !season && media.settled === false && !media.seasons?.length
+  const pending = show && media.settled === false && !media.seasons?.length
     && media.categories.includes(MediaCategory.Series) && !isMovieMedia(media) && extractAggregatedUriOrigin(media.uri, 'jw')
   const waiting = pending && splitJwId(pending.id).seasonObjectId == null
   const target = usable && !waiting && !first && !result.error && media.uri
@@ -86,16 +90,17 @@ const Tracking = ({ uri, resolved, season = false }: { uri: string, resolved: (u
   if (!usable) {
     return <span role="status">{intl.formatMessage({ id: 'No results found.', defaultMessage: 'No results found.' })}</span>
   }
-  if (first) return <Tracking key={first} uri={asAggregatedUri(first)} resolved={resolved} season/>
+  if (first) return <Tracking key={first} uri={asAggregatedUri(first)} medium={medium} resolved={resolved} season/>
   return <MediaTracking work={uri} address={uri} uri={media.uri} categories={media.categories} labels={labelsOf(media)}
-    title={title} cover={media.covers[0]?.url} episodeCount={media.episodeCount} movie={isMovieMedia(media)} type={media.type}/>
+    title={title} cover={media.covers[0]?.url} episodeCount={media.episodeCount} movie={isMovieMedia(media)}
+    chapterCount={media.chapterCount} volumeCount={media.volumeCount} countryOfOrigin={media.countryOfOrigin} type={media.type}/>
 }
 
-const Action = ({ media, offline }: { media: Card, offline: boolean }) => {
+const Action = ({ media, medium, offline }: { media: Card, medium: CardMedium, offline: boolean }) => {
   const intl = useIntl()
   const title = useDisplayTitle(media.titles)?.title
-  // Share Continue watching's one list read. The title and tracking queries start only on a press.
-  const [{ data }] = useSubscription({ query: VIEWER_LISTS, pause: offline })
+  // Share Continue reading's or Continue watching's list read. Only a press asks for title details.
+  const [{ data }] = useSubscription({ query: VIEWER_LISTS, variables: medium === 'BOOK' ? { medium: Medium.Book } : undefined, pause: offline })
   const rows = data?.viewerLists?.rows
   const [work, open] = useState<string>()
   const [target, setTarget] = useState<{ work: string, uri: string }>()
@@ -121,12 +126,13 @@ const Action = ({ media, offline }: { media: Card, offline: boolean }) => {
           <X size={20} aria-hidden="true"/>
         </button>
       </div>
-      <Tracking uri={work} resolved={resolved}/>
+      <Tracking uri={work} medium={medium} resolved={resolved}/>
     </ModalBackdrop>}
   </>
 }
 
 export default function TrendingListAction({ media }: { media: Card }) {
   const { generation, offline } = useOffline()
-  return <Action key={`${generation}:${offline}`} media={media} offline={offline}/>
+  const medium = pageMedium(media.categories, media.uri)
+  return medium ? <Action key={`${generation}:${offline}:${medium}`} media={media} medium={medium} offline={offline}/> : null
 }

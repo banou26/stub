@@ -7,13 +7,14 @@ import { useIntl } from 'react-intl'
 import { useSubscription } from 'urql'
 
 import { AnimeShelf, GetReleasingMediaPageDocument, MediaCategory } from '../../generated/graphql'
-import { siteAsks } from '../../site'
+import { site, siteAsks } from '../../site'
 import { readDisabledSources, watchDisabledSources } from '../../sources/disabled-sources'
 import { useCatalogueFilter } from '../../utils/adult-titles'
 import { handleUrisOf } from '../../utils/uri'
 import { useSetting } from '../../utils/use-setting'
 import { genreLabel, searchPath, SITE_GENRES } from '../search/params'
 import MediaSection from './media-section'
+import RankedSection from './ranked-section'
 
 type Cards = GetReleasingMediaPageSubscription['mediaPage']['nodes']
 type Shown = readonly Pick<Cards[number], 'uri'>[]
@@ -94,7 +95,7 @@ export const useHomeRankings = ({ category, shown }: { category: HomeTab, shown:
   const [now = [], top = [], matching = []] = cards
   const shelves = (
     <>
-      <MediaSection name="trending-anime" landscape optional mediaNodes={now}
+      <RankedSection name="trending-anime" landscape optional mediaNodes={now} feature={site === 'anime' ? 'trending' : undefined}
         title={intl.formatMessage({ id: 'Trending anime', defaultMessage: 'Trending anime' })}/>
       <MediaSection name="popular-anime" optional mediaNodes={top}
         title={intl.formatMessage({ id: 'Most popular anime of all time', defaultMessage: 'Most popular anime of all time' })}/>

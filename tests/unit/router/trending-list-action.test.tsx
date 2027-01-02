@@ -10,14 +10,21 @@ import TrendingListAction from '../../../src/router/home/trending-list-action'
 
 const fake = vi.hoisted(() => ({
   listed: [] as string[],
+  books: [] as string[],
+  lists: new Set<string>(),
+  tracking: vi.fn(),
   asked: [] as string[],
   answer: new Map<string, object>(),
   retry: vi.fn(),
 }))
 vi.mock('urql', () => ({
-  useSubscription: ({ variables, pause }: { variables?: { input: { uri: string } }, pause?: boolean }) => {
+  useSubscription: ({ variables, pause }: { variables?: { input?: { uri: string }, medium?: string }, pause?: boolean }) => {
     if (pause) return [{}]
-    if (!variables) return [{ data: { viewerLists: { rows: fake.listed.map(uri => ({ uri })) } } }]
+    if (!variables?.input) {
+      fake.lists.add(variables?.medium ?? 'default')
+      const listed = variables?.medium === 'BOOK' ? fake.books : fake.listed
+      return [{ data: { viewerLists: { rows: listed.map(uri => ({ uri })) } } }]
+    }
     const uri = variables.input.uri
     fake.asked.push(uri)
     return [fake.answer.get(uri) ?? {}, fake.retry]
@@ -28,8 +35,10 @@ vi.mock('../../../src/components/modal-backdrop', () => ({
   default: ({ children }: { children: ComponentChildren }) => <div role="dialog">{children}</div>,
 }))
 vi.mock('../../../src/components/media-tracking', () => ({
-  default: ({ uri, title, movie }: { uri: string, title: string, movie: boolean }) =>
-    <div data-track={uri} data-movie={String(movie)}>{title}</div>,
+  default: (props: { uri: string, title: string, movie: boolean }) => {
+    fake.tracking(props)
+    return <div data-track={props.uri} data-movie={String(props.movie)}>{props.title}</div>
+  },
 }))
 
 const film = 'ag:(jw:21,omdb:tt0000021)'
@@ -42,8 +51,8 @@ const item = (uri: string, title = 'The film') => ({
 })
 const response = (uri: string, media: object | null) => ({ operation: { variables: { input: { uri } } }, data: { media } })
 let host: HTMLElement
-const draw = (uri: string) => act(() => {
-  render(withIntl(<TrendingListAction media={item(uri) as never}/>), host)
+const draw = (uri: string, fields: object = {}) => act(() => {
+  render(withIntl(<TrendingListAction media={{ ...item(uri), ...fields } as never}/>), host)
 })
 const button = () => host.querySelector<HTMLButtonElement>('.trending-list')!
 const click = () => act(() => { button().click() })
@@ -51,6 +60,9 @@ const target = () => host.querySelector('[data-track]')?.getAttribute('data-trac
 beforeEach(() => {
   host = mount(null)
   fake.listed = []
+  fake.books = []
+  fake.lists.clear()
+  fake.tracking.mockClear()
   fake.asked = []
   fake.retry.mockClear()
   fake.answer.clear()
@@ -68,12 +80,62 @@ test('the button follows the loaded list without fetching a title until a press'
   draw(film)
   expect(button().textContent).toBe('check')
   expect(fake.asked).toEqual([])
+  expect([...fake.lists]).toEqual(['default'])
   fake.answer.set(film, response(film, item(film)))
   click()
   expect(target()).toBe(film)
   expect(host.querySelector('[data-movie=true]')).toBeTruthy()
   act(() => { host.querySelector<HTMLButtonElement>('.close')!.click() })
   expect(host.querySelector('[role=dialog]')).toBeNull()
+})
+
+const shared = 'ag:(anilist:8)'
+const manga = { ...item(shared, 'A book'), type: 'MANGA', categories: ['MANGA'] }
+
+test.each(['JP', 'KR'])('reading shelves use only the book list and edit chapters and volumes for %s', countryOfOrigin => {
+  const book = {
+    ...manga, chapterCount: 50, volumeCount: 4, countryOfOrigin,
+    genres: ['Fantasy'], tags: ['Travel'], spoilerTags: ['Memory'], isAdult: false,
+    covers: [{ url: 'cover.png' }], seasons: [{ number: 1, uri: 'jw:7-11' }],
+  }
+  fake.listed = [shared]
+  draw(shared, book)
+  expect([...fake.lists]).toEqual(['BOOK'])
+  expect(button().textContent).toBe('plus')
+  fake.books = [shared]
+  draw(shared, book)
+  expect(button().textContent).toBe('check')
+  expect(fake.asked).toEqual([])
+  fake.answer.set(shared, response(shared, book))
+  click()
+  expect(new Set(fake.asked)).toEqual(new Set([shared]))
+  expect(fake.tracking).toHaveBeenCalledWith(expect.objectContaining({
+    uri: shared, categories: ['MANGA'], type: 'MANGA', chapterCount: 50, volumeCount: 4,
+    title: 'A book', cover: 'cover.png', countryOfOrigin, movie: false,
+    labels: { genres: ['Fantasy'], tags: ['Travel', 'Memory'], adult: false },
+  }))
+})
+
+test('the same catalogue address in another medium starts fresh and rejects old details in both directions', () => {
+  fake.books = [shared]
+  fake.answer.set(shared, response(shared, item(shared)))
+  draw(shared)
+  expect(button().textContent).toBe('plus')
+  click()
+  expect(target()).toBe(shared)
+  draw(shared, manga)
+  expect(host.querySelector('[role=dialog]')).toBeNull()
+  expect(button().textContent).toBe('check')
+  click()
+  expect(target()).toBeUndefined()
+  fake.answer.set(shared, response(shared, manga))
+  draw(shared, manga)
+  expect(target()).toBe(shared)
+  draw(shared)
+  expect(host.querySelector('[role=dialog]')).toBeNull()
+  expect(button().textContent).toBe('plus')
+  click()
+  expect(target()).toBeUndefined()
 })
 
 test('a partial show cannot be edited while its seasons are still loading', () => {

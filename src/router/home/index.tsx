@@ -7,6 +7,7 @@ import { gql } from '../../generated'
 import { BookShelf, MediaCategory, MediaSort, type MediaPageInput } from '../../generated/graphql'
 import HomeTheater from './theater'
 import MediaSection from './media-section'
+import RankedSection from './ranked-section'
 import NewEpisodes from './new-episodes-row'
 import { useHomeRankings } from './rankings'
 import ContinueReading from './continue-reading-row'
@@ -183,7 +184,7 @@ export const ReadingHome = ({ section }: { section: ReadingCategory }) => {
     <div css={style}>
       <HomeTheater listings={listings} tab="BOOKS" readingHome/>
       <ContinueReading section={section}/>
-      <MediaSection name="trending" title={intl.formatMessage({ id: 'Trending', defaultMessage: 'Trending' })} mediaNodes={trending.nodes} optional/>
+      <RankedSection name="trending" feature="trending" title={intl.formatMessage({ id: 'Trending', defaultMessage: 'Trending' })} mediaNodes={trending.nodes} optional/>
       <MediaSection name="recent" title={intl.formatMessage({ id: 'Recently released', defaultMessage: 'Recently released' })} mediaNodes={recent.nodes} optional/>
       <MediaSection name="books" title={intl.formatMessage({ id: 'Popular reads', defaultMessage: 'Popular reads' })}
         titleTo={searchPath({ category: section.value })} mediaNodes={popular.nodes} optional
@@ -245,8 +246,10 @@ const Index = () => {
         : undefined}/>}
       {shown.includes('season') && <MediaSection name='season' title={intl.formatMessage({ id: 'Current season', defaultMessage: 'Current season' })} titleTo={CURRENT_SEASON_SEARCH} mediaNodes={listings.season.nodes}/>}
       {listsBooks() && (!category || books) && <ContinueReading/>}
-      {shown.includes('movies') && <MediaSection name='movies' title={intl.formatMessage({ id: 'Popular movies', defaultMessage: 'Popular movies' })} mediaNodes={listings.movies.nodes} retry={listings.movies.retry}/>}
-      {shown.includes('shows') && <MediaSection name='shows' title={intl.formatMessage({ id: 'Popular shows', defaultMessage: 'Popular shows' })} mediaNodes={listings.shows.nodes} retry={listings.shows.retry}/>}
+      {shown.includes('movies') && <RankedSection name="movies" feature={site === 'movie' ? 'ranked' : undefined}
+        title={intl.formatMessage({ id: 'Popular movies', defaultMessage: 'Popular movies' })} mediaNodes={listings.movies.nodes} retry={listings.movies.retry}/>}
+      {shown.includes('shows') && <RankedSection name="shows" feature={site === 'series' ? 'ranked' : undefined}
+        title={intl.formatMessage({ id: 'Popular shows', defaultMessage: 'Popular shows' })} mediaNodes={listings.shows.nodes} retry={listings.shows.retry}/>}
       {/* AniList alone lists books, so a books answer that failed or came back empty is no row at all, and a line alone on the Reads tab */}
       {shown.includes('books') && <MediaSection name='books' title={intl.formatMessage({ id: 'Popular reads', defaultMessage: 'Popular reads' })} mediaNodes={listings.books.nodes} optional empty={books ? intl.formatMessage({ id: 'No results found.', defaultMessage: 'No results found.' }) : undefined}/>}
       {rankings.shelves}

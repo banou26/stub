@@ -213,7 +213,7 @@ const ONE_PIECE = { id: 900030, type: 'ANIME', format: 'TV', status: 'RELEASING'
  * names its next episode, which the rig records for no work of its own. While `held`, the browse waits for the spec to
  * write the file again without it, as a slow AniList keeps the season's listing out.
  */
-type SpecAnilist = { season: { id: number }[], matches?: { id: number }[], more?: { id: number }[], held?: boolean, rankings?: Record<string, { id: number }[]> }
+type SpecAnilist = { season: { id: number }[], matches?: { id: number }[], more?: { id: number }[], held?: boolean, rankings?: Record<string, { id: number }[]>, bookRanking?: number[] }
 const specAnilist = async (): Promise<SpecAnilist | undefined> => {
   try {
     const directory = await (await navigator.storage.getDirectory()).getDirectoryHandle('spec')
@@ -561,7 +561,9 @@ export const answer = async (input: RequestInfo | URL, init?: FetchInit): Promis
       }))
       return Response.json({ data: { Page: { pageInfo: { lastPage: 1 }, media } } })
     }
-    const titles = ranking === 'TRENDING_DESC' ? [SOLO_LEVELING.data.Media, LOOK_BACK.data.Media] : BROWSED_BOOKS
+    const ids = ranking === 'TRENDING_DESC' && (await specAnilist())?.bookRanking
+    const titles = ids ? ids.flatMap(id => BOOK_PAGES.filter(({ data }) => data.Media.id === id).map(({ data }) => data.Media))
+      : ranking === 'TRENDING_DESC' ? [SOLO_LEVELING.data.Media, LOOK_BACK.data.Media] : BROWSED_BOOKS
     const media = titles.filter(book => (!variables.format_in || variables.format_in.includes(book.format))
       && (!variables.search || Object.values(book.title).some(title => title?.toLowerCase().includes(variables.search!.toLowerCase()))))
     return Response.json({ data: { Page: { pageInfo: { lastPage: 1 }, media } } })
