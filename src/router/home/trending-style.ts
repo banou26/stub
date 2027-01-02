@@ -1,5 +1,12 @@
 import { css } from '@emotion/react'
 
+// The invisible measuring box and the final artwork must agree before selection.
+export const bandHeight = css`
+  height: clamp(28rem, 26.5cqw, var(--trending-height, 72rem));
+  @container (max-width: 1050px) { height: max(25rem, 30.7cqw); }
+  @container (max-width: 650px) { height: max(23rem, 53cqw); }
+`
+
 export const trendingStyle = css`
   position: relative;
   container-type: inline-size;
@@ -35,6 +42,8 @@ export const trendingStyle = css`
   .arrow:hover { background: var(--stub-hover, #ffffff25); }
   .arrow:dir(rtl) svg { transform: scaleX(-1); }
   .band {
+    ${bandHeight}
+    container-type: size;
     --slope: 2.75cqw;
     --wing: 23%;
     position: relative;
@@ -42,7 +51,6 @@ export const trendingStyle = css`
     overflow: hidden;
     background: var(--stub-background, #101010);
     color: white;
-    height: clamp(28rem, 26.5cqw, 72rem);
     touch-action: pan-y pinch-zoom;
     user-select: none;
     cursor: grab;
@@ -69,23 +77,9 @@ export const trendingStyle = css`
     object-fit: cover;
     object-position: center 31%;
   }
-  .picture > .wash {
-    filter: blur(24px) brightness(.65);
-    transform: scale(1.14);
-  }
-  .picture > .art {
-    inset-inline: auto 0;
-    width: 81%;
-    mask-image: linear-gradient(to var(--inline-end, right), transparent, black 26%);
-  }
-  .picture[data-portrait] > .art {
-    width: 68%;
-    object-fit: contain;
-    mask-image: none;
-  }
   .picture::after {
     content: '';
-    background: linear-gradient(to var(--inline-end, right), #070708dc 2%, #07070991 33%, transparent 64%),
+    background: linear-gradient(to var(--inline-end, right), #070708eb 2%, #070709a8 33%, transparent 65%),
       linear-gradient(0deg, #070709ed, transparent 48%);
   }
   .shade { background: linear-gradient(#03030565, #03030543 45%, #03030685 70%, #020204df); }
@@ -140,7 +134,7 @@ export const trendingStyle = css`
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: clamp(.7rem, .8cqw, 1.8rem);
+    gap: clamp(.7rem, .8cqw, 2.5cqh);
     text-align: start;
     text-shadow: 0 1px 8px #000a;
   }
@@ -149,22 +143,22 @@ export const trendingStyle = css`
     align-items: flex-end;
     margin: 0;
     width: 100%;
-    font-size: clamp(2.5rem, 3.45cqw, 8rem);
+    font-size: clamp(2.5rem, 3.45cqw, min(13cqh, 8rem));
     font-weight: 800;
     line-height: 1.04;
     letter-spacing: -.035em;
   }
   .feature-name .words { -webkit-line-clamp: 2; }
-  .feature-name.long { font-size: clamp(1.95rem, 2.35cqw, 6rem); }
+  .feature-name.long { font-size: clamp(1.95rem, 2.35cqw, min(11cqh, 6rem)); }
   .feature-name .brand {
     width: 87%;
-    height: clamp(4rem, 5.9cqw, 14rem);
+    height: clamp(4rem, 5.9cqw, 24cqh);
     object-position: left bottom;
     &:dir(rtl) { object-position: right bottom; }
   }
   .facts {
     max-width: 100%;
-    font-size: clamp(1.2rem, .98cqw, 2.4rem);
+    font-size: clamp(1.2rem, .98cqw, min(4.3cqh, 2.4rem));
     font-weight: 620;
     white-space: nowrap;
     text-overflow: ellipsis;
@@ -173,7 +167,7 @@ export const trendingStyle = css`
   .synopsis {
     margin: 0;
     color: #f5f5f7;
-    font-size: clamp(1.35rem, 1.05cqw, 2.4rem);
+    font-size: clamp(1.35rem, 1.05cqw, min(4.6cqh, 2.4rem));
     font-weight: 480;
     line-height: 1.43;
     text-wrap: pretty;
@@ -228,12 +222,10 @@ export const trendingStyle = css`
     .trend-heading { margin-inline: 1.5rem; margin-bottom: .8rem; }
   }
   @container (max-width: 1050px) {
-    .band { height: max(25rem, 30.7cqw); }
     .feature-copy { width: 33%; gap: .65rem; }
     .synopsis { -webkit-line-clamp: 2; font-size: 1.25rem; }
   }
   @container (max-width: 650px) {
-    .band { height: max(23rem, 53cqw); }
     .feature-copy { inset-inline-start: 22.5%; width: 55%; gap: .65rem; bottom: 14%; }
     .feature-name { font-size: clamp(2rem, 6cqw, 3.3rem); }
     .feature-name .brand { width: 78%; height: clamp(3.6rem, 10cqw, 6rem); }
@@ -242,9 +234,7 @@ export const trendingStyle = css`
     .synopsis { display: none; }
     .more-info { padding-inline: 1em; font-size: 1.25rem; }
     .trend-actions { gap: .7rem; }
-    .picture > .art { width: 100%; mask-image: none; }
-    .picture:not([data-portrait]) > .wash { display: none; }
-    .picture[data-portrait] > .art { width: 78%; }
+    .mark { font-size: clamp(.85rem, 2.25cqw, 1.1rem); }
     .picture::after { background: linear-gradient(0deg, #070708f7, #08080978 49%, transparent 80%); }
     .steps { width: min(53%, 18rem); }
   }

@@ -36,7 +36,7 @@ const frame = ({ width, sides, direction }: Layout, offset: number, drag = 0, pe
   const top = a.lean
   // Keep a still at a constant scale. Reveal it with the cut and bring its
   // subject from the centre of a sliver to the open area beside the words.
-  const x = middle - a.width * (.5 + direction * (1 - focus) * .105)
+  const x = middle - a.width * .5
   const markStart = Math.max(0, left - top * .68)
   const markEnd = Math.min(width, right - top * .68)
   const markWidth = Math.min(width * .105, Math.max(0, markEnd - markStart) * .74)

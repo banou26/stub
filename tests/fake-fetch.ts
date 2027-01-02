@@ -562,7 +562,9 @@ export const answer = async (input: RequestInfo | URL, init?: FetchInit): Promis
       return Response.json({ data: { Page: { pageInfo: { lastPage: 1 }, media } } })
     }
     const ids = ranking === 'TRENDING_DESC' && (await specAnilist())?.bookRanking
-    const titles = ids ? ids.flatMap(id => BOOK_PAGES.filter(({ data }) => data.Media.id === id).map(({ data }) => data.Media))
+    // Each synthetic book needs independent artwork even when it was derived from the same recording.
+    const titles = ids ? ids.flatMap(id => BOOK_PAGES.filter(({ data }) => data.Media.id === id).map(({ data }) =>
+      id >= 900_000 ? { ...data.Media, bannerImage: `https://s4.anilist.co/banner-${id}.jpg` } : data.Media))
       : ranking === 'TRENDING_DESC' ? [SOLO_LEVELING.data.Media, LOOK_BACK.data.Media] : BROWSED_BOOKS
     const media = titles.filter(book => (!variables.format_in || variables.format_in.includes(book.format))
       && (!variables.search || Object.values(book.title).some(title => title?.toLowerCase().includes(variables.search!.toLowerCase()))))

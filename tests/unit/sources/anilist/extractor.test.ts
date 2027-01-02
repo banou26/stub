@@ -996,7 +996,7 @@ describe('a browse of books', () => {
     expect(requests[0]!.query).toContain('type: MANGA')
   })
 
-  test('a reading home asks one page per ranking and limits new releases to 90 days through today', async () => {
+  test('reading rankings stop on an empty page and limit new releases to 90 days through today', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-03-31T15:00:00Z'))
     const { ctx, requests } = browseContext({ lastPage: 10 })
@@ -1011,6 +1011,55 @@ describe('a browse of books', () => {
     ])
     expect(requests[1]!.query).toContain('startDate_lesser: $startDate_lesser')
     expect(requests[1]!.query).toContain('startDate_greater: $startDate_greater')
+  })
+
+  const mangaRanking = async (pages: unknown[][], options: { formats?: string[], shelf?: string, more?: boolean } = {}) => {
+    const requests: { page: number, sort: string[], retry?: boolean }[] = []
+    const fetch = async (url: string, init: { body: string, retry?: boolean }) => {
+      if (url !== ANILIST) throw new Error('Unexpected request')
+      const { page, sort } = JSON.parse(init.body).variables
+      requests.push({ page, sort, retry: init.retry })
+      const media = pages[page - 1]
+      if (!media) throw new Error('Page unavailable')
+      return Response.json({ data: { Page: { media, pageInfo: { hasNextPage: options.more ?? true, lastPage: 100 } } } })
+    }
+    const { value } = await openMediaPage({ fetch } as never, {
+      formats: options.formats ?? ['MANGA', 'ONE_SHOT'], bookShelf: options.shelf ?? 'TRENDING',
+    })
+    return { requests, ids: value.mediaPage.nodes.map((node: { id: string }) => Number(node.id)) }
+  }
+  const bookWithArt = (id: number, countryOfOrigin = 'JP', format = 'MANGA') => ({
+    ...PAGE_MEDIA, type: 'MANGA', id, format, countryOfOrigin, isAdult: false, bannerImage: `https://s4.anilist.co/banner-${id}.jpg`,
+  })
+
+  test('Manga Trending reads on past webtoons and poster-only books, then stops at seven different illustrated titles', async () => {
+    const first = [
+      bookWithArt(100, 'KR'), bookWithArt(101, 'CN'), { ...bookWithArt(102), bannerImage: null },
+      { ...bookWithArt(103), isAdult: true }, ...[4, 5, 6, 7, 8, 9].map(id => bookWithArt(id)),
+    ]
+    const { requests, ids } = await mangaRanking([first, [bookWithArt(9), bookWithArt(10, 'KR', 'ONE_SHOT')]])
+    expect(requests.map(r => r.page)).toEqual([1, 2])
+    expect(requests[1]).toEqual({ page: 2, sort: ['TRENDING_DESC'], retry: false })
+    expect(ids).toEqual([100, 101, 102, 4, 5, 6, 7, 8, 9, 10])
+  })
+
+  test('Manga Trending counts each book once and spends at most three pages', async () => {
+    const first = [1, 2, 3, 4, 5, 6].map(id => bookWithArt(id))
+    const { requests, ids } = await mangaRanking([first, [bookWithArt(6)], [bookWithArt(12, 'US')], [bookWithArt(13)]])
+    expect(requests.map(r => r.page)).toEqual([1, 2, 3])
+    expect(ids).toEqual([1, 2, 3, 4, 5, 6, 12])
+    const short = await mangaRanking([[bookWithArt(1)], [bookWithArt(2)], [bookWithArt(3)], [bookWithArt(4)]])
+    expect(short.requests.map(r => r.page)).toEqual([1, 2, 3])
+  })
+
+  test('Manga Trending preserves the first page when the next fails and leaves other rankings alone', async () => {
+    const first = [[bookWithArt(8)]]
+    const failed = await mangaRanking(first)
+    expect(failed.requests.map(r => r.page)).toEqual([1, 2])
+    expect(failed.ids).toEqual([8])
+    for (const options of [{ more: false }, { formats: ['MANGA'] }, { shelf: 'POPULAR' }, { shelf: 'RECENT' }]) {
+      expect((await mangaRanking(first, options)).requests).toHaveLength(1)
+    }
   })
 
   test('an incomplete date, an upcoming work or an older book cannot pass as a recent release', async () => {

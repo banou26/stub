@@ -10,7 +10,7 @@ import { GetMediaDetailsDocument, MediaDescriptionContentType } from '../../gene
 import { isRightToLeft, joinFacts } from '../../i18n'
 import { site } from '../../site'
 import { useCatalogueFilter } from '../../utils/adult-titles'
-import { headerImages, loadedSize, useCoverUrl } from '../../utils/use-cover-url'
+import { loadedSize } from '../../utils/use-cover-url'
 import { type ConnectionReading, isSameShow, slowConnection, standsInFor } from '../../utils/theater'
 import { preferredTitle } from '../../utils/title-preference'
 import { useMediaQuery } from '../../utils/use-media-query'
@@ -22,6 +22,7 @@ import { genreLabel } from '../search/params'
 import { currentMedia } from './modal-media'
 import { categories } from './preview-facts'
 import RowTitle from './row-title'
+import { artUrls, fillsFrame, fittingArt, type FeaturedCard, type FrameSize } from './trending-art'
 import TrendingListAction from './trending-list-action'
 import { GLIDE_MS, glide, positionPanels } from './trending-motion'
 import { trendingStyle } from './trending-style'
@@ -34,14 +35,15 @@ const useName = (media: Card) => useDisplayTitle(media.titles)?.title ?? media.t
 
 // AniList often has only a 1900 by 400 strip. Reuse the title preview's
 // subscription for the visible selection once the user stops moving it.
-const useArtwork = (media: Card, band: { current: HTMLElement | null }) => {
+const useArtwork = (media: FeaturedCard, band: { current: HTMLElement | null }, frame: FrameSize, failed: ReadonlySet<string>) => {
   const [request, ask] = useState<{ id: string, uri: string }>()
+  const [upgrade, setUpgrade] = useState<string>()
   const visible = useCatalogueFilter()
   useEffect(() => {
     ask(undefined)
     const connection = (navigator as { connection?: ConnectionReading }).connection
     if (site !== 'anime' || !band.current || slowConnection(connection)) return
-    const still = media.banners[0] && loadedSize(media.banners[0].url)
+    const still = loadedSize(media.artwork)
     if (media.titleLogo && still && still.width >= 720 && still.width / still.height < 3) return
     let timer: ReturnType<typeof setTimeout>
     const observer = new IntersectionObserver(([entry]) => {
@@ -58,11 +60,24 @@ const useArtwork = (media: Card, band: { current: HTMLElement | null }) => {
     variables: { input: { uri }, descriptionInput: { type: MediaDescriptionContentType.Html } },
     pause: !uri,
   })
-  const details = currentMedia(result, uri)
-  if (!details || !visible(details)) return media
+  const answer = currentMedia(result, uri)
+  const details = answer && visible(answer) ? answer : undefined
+  const alternatives = details ? artUrls(details).filter(url => url !== media.artwork && !failed.has(url)) : []
+  const key = JSON.stringify(alternatives)
+  useEffect(() => {
+    const size = loadedSize(media.artwork)
+    if (!alternatives.length || !size || size.width < size.height * 3) return
+    const controller = new AbortController()
+    void fittingArt(alternatives, frame, controller.signal).then(url => {
+      if (!controller.signal.aborted) setUpgrade(url)
+    })
+    return () => controller.abort()
+  }, [key, media.artwork, frame.width, frame.height])
+  if (!details) return media
+  const better = upgrade && alternatives.includes(upgrade) && fillsFrame(loadedSize(upgrade), frame)
   return {
     ...media, titleLogo: details.titleLogo ?? media.titleLogo,
-    banners: [...details.banners, ...media.banners],
+    artwork: better ? upgrade : media.artwork,
     startDate: details.startDate ?? media.startDate,
   }
 }
@@ -84,15 +99,10 @@ const Name = ({ media }: { media: Card }) => {
   </>
 }
 
-const Plane = ({ media, position }: { media: Card, position: number }) => {
-  const image = useCoverUrl(headerImages(media), media, { standIn: true })
-  const portrait = image && media.covers.some(cover => cover.url === image)
+const Plane = ({ media, position, reject }: { media: FeaturedCard, position: number, reject: (url: string) => void }) => {
   return <div data-plane={position}>
-    <div className="picture" data-portrait={portrait || undefined}>
-      {image && <>
-        <img className="wash" src={image} alt=""/>
-        <img className="art" src={image} alt=""/>
-      </>}
+    <div className="picture">
+      <img key={media.artwork} className="art" src={media.artwork} alt="" onError={() => reject(media.artwork)}/>
     </div>
     <div className="shade"/>
     <div className="mark"><Name media={media}/></div>
@@ -113,7 +123,9 @@ type Gesture = { x: number, y: number, time: number, id: number, dragging: boole
 
 /** The selection follows the work as sources merge. Positions are unwrapped
  * so crossing the last title moves by one panel in the requested direction. */
-export default function TrendingShelf({ name, title, cards }: { name: string, title: string, cards: Cards }) {
+export default function TrendingShelf({ name, title, cards, frame, failed, reject }: {
+  name: string, title: string, cards: FeaturedCard[], frame: FrameSize, failed: ReadonlySet<string>, reject: (url: string) => void
+}) {
   const intl = useIntl()
   const direction = isRightToLeft(intl.locale) ? -1 : 1
   const calm = useMediaQuery('(prefers-reduced-motion: reduce)')
@@ -126,13 +138,13 @@ export default function TrendingShelf({ name, title, cards }: { name: string, ti
   const last = useRef(0)
   const [width, setWidth] = useState(0)
   const [selection, setSelection] = useState<Selection>(() => ({
-    media: cards[rowLeft(name) ?? 0] ?? cards[0]!, position: 0, leaving: [],
+    media: cards[rowLeft(name + ' selected') ?? 0] ?? cards[0]!, position: 0, leaving: [],
   }))
   const { position, leaving } = selection
   const count = cards.length
   const media = cards.find(card => isSameShow(card, selection.media))
     ?? cards.find(card => standsInFor(card, selection.media)) ?? cards[0]!
-  const featured = useArtwork(media, band)
+  const featured = useArtwork(media, band, frame, failed)
   const index = cards.indexOf(media)
   const item = (by: number) => cards[wrap(index + by, count)]!
   const titleText = useName(media)
@@ -151,7 +163,7 @@ export default function TrendingShelf({ name, title, cards }: { name: string, ti
     measure()
     return () => observer.disconnect()
   }, [])
-  useLayoutEffect(() => showRow(name, () => index), [name, index])
+  useLayoutEffect(() => showRow(name + ' selected', () => index), [name, index])
   useLayoutEffect(() => {
     if (media._id !== selection.media._id) setSelection(held => ({ ...held, media }))
   }, [media._id, selection.media._id])
@@ -275,7 +287,7 @@ export default function TrendingShelf({ name, title, cards }: { name: string, ti
         if (dragged.current && event.detail) { event.preventDefault(); event.stopPropagation(); dragged.current = false }
       }}>
       <div className="track" ref={track} aria-hidden="true">
-        {[...planes].map(at => <Plane key={at} position={at} media={at === position ? featured : item(at - position)}/>)}
+        {[...planes].map(at => <Plane key={at} position={at} media={at === position ? featured : item(at - position)} reject={reject}/>)}
       </div>
       {slots.filter(Boolean).map(slot => <Wing key={slot} media={item(slot * direction)} slot={slot}
         select={() => select(slot * direction)} peek={peek}/>)}

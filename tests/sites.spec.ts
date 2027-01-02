@@ -86,6 +86,18 @@ test.beforeEach(async ({ page }) => {
 })
 
 const at = (host: string, path = '/') => `http://${host}:${port}${path}`
+
+const artwork = (width: number, height: number) => ({
+  contentType: 'image/svg+xml',
+  body: `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="100%" height="100%" fill="navy"/></svg>`,
+})
+
+// Only these tests need the catalogue artwork to decode. Keep the ordinary site's network guard intact.
+const carouselArt = (page: Page) => page.route(/^https:\/\/(images\.justwatch\.com|s4\.anilist\.co)\//, route => {
+  if (route.request().resourceType() !== 'image') return route.fallback()
+  return route.fulfill(/\/(backdrop|banner)[/-]/.test(route.request().url()) ? artwork(1920, 1080) : artwork(460, 667))
+})
+
 const row = (page: Page, title: string) => page.locator('.title', { hasText: new RegExp(`^${title}$`) })
 const tab = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const cards = (page: Page, title: string) => row(page, title).locator('xpath=..').locator('a[href^="/media/"]')
@@ -1191,21 +1203,26 @@ test('reading homes have separate shelves, scoped search, and a phone menu that 
   await expect(active).toHaveText('Webtoons')
 })
 
+const openReadingRanking = async (page: Page, path: string, ids: number[]) => {
+  await page.goto(at('stub.localhost', '/blank'))
+  await page.evaluate(async bookRanking => {
+    const directory = await (await navigator.storage.getDirectory()).getDirectoryHandle('spec', { create: true })
+    const file = await (await directory.getFileHandle('anilist.json', { create: true })).createWritable()
+    await file.write(JSON.stringify({ season: [], bookRanking }))
+    await file.close()
+  }, ids)
+  await page.goto(at('stub.localhost', path), { waitUntil: 'domcontentloaded' })
+}
+
 for (const [path, first, second] of [
   ['/manga', 'Look Back', 'Chainsaw Man'],
   ['/webtoons', 'Solo Leveling', 'Omniscient Reader'],
 ] as const) {
   test(`${path} reading home diagonal carousel opens a book and preserves the selected title`, async ({ page }) => {
-    await page.goto(at('stub.localhost', '/blank'))
-    await page.evaluate(async () => {
-      const directory = await (await navigator.storage.getDirectory()).getDirectoryHandle('spec', { create: true })
-      const file = await (await directory.getFileHandle('anilist.json', { create: true })).createWritable()
-      // Alternating webtoons and manga. Each reading home keeps only its own three titles.
-      await file.write(JSON.stringify({ season: [], bookRanking: [105398, 136807, 119257, 105778, 900161, 900170] }))
-      await file.close()
-    })
+    await carouselArt(page)
+    // Alternating webtoons and manga. Each reading home keeps only its own three titles.
+    await openReadingRanking(page, path, [105398, 136807, 119257, 105778, 900161, 900170])
     const home = at('stub.localhost', path)
-    await page.goto(home)
     const shelf = page.locator('section[data-trending]')
     const title = shelf.locator('.feature-name')
     await expect(title).toHaveAttribute('aria-label', first)
@@ -2234,7 +2251,84 @@ test('anime rankings keep the season, link their cards and switch genres without
   await expect(select).toHaveValue('Comedy')
 })
 
+test('the diagonal carousel skips a portrait and a tiny banner even when returning to the first manga', async ({ page }) => {
+  await carouselArt(page)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.route(/s4\.anilist\.co\/.*\/banner\/136807-/, route => route.fulfill(artwork(1000, 1500)))
+  await page.route('https://s4.anilist.co/banner-900180.jpg', route => route.fulfill(artwork(320, 180)))
+  const shelf = page.locator('section[data-trending]')
+  const last = 'https://s4.anilist.co/banner-900160.jpg'
+  const held = Promise.withResolvers<void>()
+  await page.route(last, async route => {
+    await held.promise
+    await route.fulfill(artwork(1920, 1080))
+  })
+  try {
+    await Promise.all([
+      page.waitForRequest(last, { timeout: 30_000 }),
+      openReadingRanking(page, '/manga', [136807, 900180, 105778, 900170, 900160]),
+    ])
+    await expect(shelf, 'only two backdrops are ready').toHaveCount(0)
+  } finally { held.resolve() }
+  const title = shelf.locator('.feature-name')
+  await expect(title).toHaveAttribute('aria-label', 'Chainsaw Man')
+  await expect(shelf.locator('.steps button')).toHaveCount(3)
+  await expect(page.locator('[data-continuation] .title-text')).toHaveText(['Look Back', 'Spec Plugin Book'])
+  for (const name of ['Spec Shelf', 'Spec Long Reader', 'Chainsaw Man']) {
+    await shelf.locator('.arrow.next').click()
+    await expect(title).toHaveAttribute('aria-label', name)
+  }
+  await shelf.locator('.arrow.previous').click()
+  await expect(title).toHaveAttribute('aria-label', 'Spec Long Reader')
+})
+
+test('the diagonal carousel tries a larger backdrop for the same film before dropping it', async ({ page }) => {
+  await carouselArt(page)
+  await page.route('https://images.justwatch.com/backdrop/345890808/**', route => route.fulfill(artwork(320, 180)))
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto(at('movies.localhost'))
+  const shelf = page.locator('section[data-trending]')
+  await expect(shelf.locator('.feature-name')).toHaveAttribute('aria-label', 'Backrooms')
+  await shelf.locator('.angle.inner-right').click()
+  await expect(shelf.locator('.feature-name')).toHaveAttribute('aria-label', 'Obsession')
+  const still = shelf.locator('[data-plane="1"] .art')
+  await expect(still).toHaveAttribute('src', /\/obsession-2026\.jpg$/)
+  await expect.poll(() => still.evaluate((img: HTMLImageElement) => [img.naturalWidth, img.naturalHeight])).toEqual([1920, 1080])
+})
+
+test('the diagonal carousel falls back to ordinary cards with only two usable backdrops', async ({ page }) => {
+  await carouselArt(page)
+  await page.route(/s4\.anilist\.co\/.*\/banner\/105398-/, route => route.abort())
+  await Promise.all([
+    page.waitForRequest('https://s4.anilist.co/banner-900161.jpg', { timeout: 30_000 }),
+    openReadingRanking(page, '/webtoons', [105398, 119257, 900161]),
+  ])
+  const row = page.locator('[data-shelf=trending]')
+  await expect(row.locator('.title-text')).toHaveText(['Solo Leveling', 'Omniscient Reader', 'Spec Two Readers'])
+  await expect(page.locator('section[data-trending]')).toHaveCount(0)
+})
+
+test('the diagonal carousel keeps large text inside the artwork at desktop width', async ({ page }) => {
+  await carouselArt(page)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.setViewportSize({ width: 2560, height: 1440 })
+  await openReadingRanking(page, '/manga', [136807, 105778, 900170])
+  const shelf = page.locator('[data-trending]')
+  await expect(shelf.locator('.feature-name')).toBeVisible()
+  const room = await shelf.evaluate(element => {
+    document.documentElement.style.fontSize = '14px'
+    // Fill both lines of the title and all three lines of the description.
+    const title = element.querySelector('.feature-name .words')!
+    title.textContent = 'An unusually long story '.repeat(6)
+    const synopsis = element.querySelector('.synopsis')!
+    synopsis.textContent = 'A chapter in the story. '.repeat(25)
+    return title.getBoundingClientRect().top - element.querySelector('.band')!.getBoundingClientRect().top
+  })
+  expect(room).toBeGreaterThanOrEqual(0)
+})
+
 test('the diagonal carousel keeps a readable title when the logo is padded to a square', async ({ page }) => {
+  await carouselArt(page)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.route('https://images.metahub.space/**', route => {
     const width = route.request().url().includes('/tt26657236/') ? 1024 : 3000
@@ -2254,6 +2348,7 @@ test('the diagonal carousel keeps a readable title when the logo is padded to a 
 })
 
 test('the diagonal carousel drops a press released outside before a drag', async ({ page }) => {
+  await carouselArt(page)
   await page.goto(at('movies.localhost'))
   const band = page.locator('section[data-trending] .band')
   await band.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
@@ -2275,6 +2370,7 @@ test('the diagonal carousel drops a press released outside before a drag', async
 })
 
 test('the diagonal carousel moves both sides of the same cut together and respects reduced motion', async ({ page }) => {
+  await carouselArt(page)
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.goto(at('movies.localhost'))
   const shelf = page.locator('section[data-trending]')
@@ -2313,6 +2409,7 @@ test('the diagonal carousel moves both sides of the same cut together and respec
 })
 
 test('rapid diagonal carousel changes keep every moving picture until it leaves the screen', async ({ page }) => {
+  await carouselArt(page)
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.goto(at('series.localhost'))
   const shelf = page.locator('section[data-trending]')
@@ -2350,6 +2447,7 @@ for (const [site, first, second] of [
   ['anime', 'Blue Planet', 'Lighthouse'],
 ] as const) {
   test(`${site} uses its own diagonal carousel and opens the selected title`, async ({ page }) => {
+    await carouselArt(page)
     await page.emulateMedia({ reducedMotion: 'reduce' })
     const host = site + '.localhost'
     if (site === 'anime') await showRankings(page, host, true)
@@ -2379,6 +2477,7 @@ for (const [site, first, second] of [
 }
 
 test('the combined site keeps its ordinary shelves without a diagonal carousel on All or its tabs', async ({ page }) => {
+  await carouselArt(page)
   await showRankings(page, 'stub.localhost', true)
   const shelf = page.locator('section[data-trending]')
   const trend = page.locator('[data-shelf=trending-anime] .title-text').filter({ hasText: 'Blue Planet' })

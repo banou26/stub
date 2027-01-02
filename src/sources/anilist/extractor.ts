@@ -15,7 +15,7 @@ import { ANILIST_KINDS, scheduledEpisodes, type AnilistType } from './kinds'
 import { anilistTitles } from './titles'
 import { languageCode, type SourceCredits, type SourcePerson } from '../credits'
 import { readingHandles } from '../reading/links'
-import { BOOK_CATEGORIES, BOOK_CATEGORY_OF, bookCategoryOf } from '../../worker/graph/plugins/origins'
+import { BOOK_CATEGORIES, BOOK_CATEGORY_OF, bookCategoryOf, isWebtoon } from '../../worker/graph/plugins/origins'
 
 export const icon = 'https://anilist.co/img/icons/favicon-32x32.png'
 export const originUrl = 'https://anilist.co'
@@ -520,6 +520,28 @@ const fetchBrowsePage = (type: AnilistType, variables: BrowseVariables, page: nu
     variables: { ...variables, page },
   }, context)
 
+// AniList mixes webtoons into the manga ranking. On 2027-01-02 only two of the
+// first 50 were manga with a banner. The carousel measures the actual images.
+const trendingManga = async (first: Page | undefined, variables: BrowseVariables, context: ExtractorServerContext) => {
+  const books = new Map<number, Media>()
+  let illustrated = 0
+  let page = first
+  for (let n = 1; page?.media?.length && n <= 3; n++) {
+    for (const book of page.media) {
+      if (!book?.id || book.isAdult || books.has(book.id)) continue
+      books.set(book.id, book)
+      if (hasCoverImage(book.bannerImage) && !isWebtoon({ type: bookType(book.format), countryOfOrigin: book.countryOfOrigin })) illustrated++
+    }
+    const more = page.pageInfo?.hasNextPage ?? (page.pageInfo?.lastPage ?? 1) > n
+    if (!more || n === 3 || illustrated >= 7 || context.request?.signal.aborted || Date.now() < publicApiDownUntil) break
+    const answer = await fetchPublicAnilist<{ Page: Page }>({
+      query: BOOK_BROWSE_QUERY, variables: { ...variables, page: n + 1 },
+    }, context, true).catch(() => undefined)
+    page = answer?.Page
+  }
+  return [...books.values()]
+}
+
 /**
  * One browse, paged.
  *
@@ -527,8 +549,8 @@ const fetchBrowsePage = (type: AnilistType, variables: BrowseVariables, page: nu
  * (measured in scripts/measure-start-date-window.mjs), the viewer's own, and a single listing that
  * spent more of it would starve every other call in the same minute. So a filtered browse takes 3
  * pages, which `sort` makes the 150 most popular rather than an arbitrary slice, and a search takes 1,
- * since its own ranking already puts the answer on the first page. The three reading homepage rows
- * share this budget, one page each.
+ * since its own ranking already puts the answer on the first page. Reading shelves use one page
+ * each, except Manga Trending when it needs more candidates for the carousel.
  *
  * A season listed without a search leaves out what AniList marks adult, after the read, as the bundled
  * season does with the same 150 (scripts/season-popularity.mjs), and so does a listing of books without a search,
@@ -542,8 +564,9 @@ const browse = async ({ type, variables, shelf }: Browse, context: ExtractorServ
   const most = data?.top?.media?.[0]?.popularity
   const listing = !variables.search && (Boolean(variables.season) || type === 'MANGA')
 
+  const manga = shelf === 'TRENDING' && variables.format_in?.includes('MANGA') && variables.format_in.includes('ONE_SHOT')
   const rows = await normalizePage(
-    [
+    manga ? await trendingManga(data?.Page, variables, context) : [
       ...data?.Page?.media ?? [],
       ...!variables.search && !shelf && lastPage
         ? (await Promise.all(
