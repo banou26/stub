@@ -162,7 +162,8 @@ const Privacy = () => (
       your friends make visible to you. AniList and Trakt receive the linked username and your IP address
       when Stub requests public lists. MyAnimeList receives the linked username and the IP address of FKN’s proxy
       for recent public anime and manga updates. Stub sends none of your sign-in details, list or browsing history
-      with these requests. The matches stay in memory and clear when you leave the page, turn off access or switch accounts.
+      with these requests. For a matching anime, Stub can show which episode a friend reached from the same public list.
+      The matches stay in memory and clear when you leave the page, turn off access or switch accounts.
     </p>
     <p>
       If you turn on Post to FKN Social in <Link to="/settings#tracking">Settings, under Tracking</Link>, and allow

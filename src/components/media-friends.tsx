@@ -1,35 +1,14 @@
 import type { Medium } from '../generated/schema/types.generated'
-import type { FriendMatch } from '../social/friend-lists'
 
-import { social } from '@banou/social'
 import { css } from '@emotion/react'
-import { onChange } from '@fkn/lib/account'
-import { fetch as relay } from '@fkn/lib/cloud/fetch'
 import { Users } from 'lucide-react'
-import { useLayoutEffect, useReducer } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 
 import { NAME_LIST } from '../i18n'
-import { site } from '../site'
-import { friendFeed } from '../social/friend-access'
+import { friendName as nameOf, useMediaFriends } from '../social/use-media-friends'
 import { TERMS } from '../tracking/terms'
 
 const sources = { anilist: 'AniList', mal: 'MyAnimeList', trakt: 'Trakt' }
-const feed = friendFeed(social, async (people, signal) => {
-  const { readFriendLists } = await import('../social/friend-lists')
-  return readFriendLists(people, site === 'movie' ? ['movies'] : site === 'series' ? ['shows']
-    : site === 'anime' ? ['anime', 'manga'] : ['anime', 'manga', 'movies', 'shows'], {
-    signal, relay, direct: (url, init) => fetch(url, init),
-  })
-}, refresh => {
-  const account = onChange(refresh).catch(() => undefined)
-  const controller = new AbortController()
-  document.addEventListener('visibilitychange', refresh, { signal: controller.signal })
-  return () => {
-    controller.abort()
-    void account.then(stop => stop?.())
-  }
-}, () => !document.hidden)
 
 const line = css`
   display: flex;
@@ -55,16 +34,12 @@ const detail = css`
   .state { max-width: 45%; }
 `
 
-const nameOf = (person: FriendMatch) => person.displayName || person.name
-
 /** All views share one permission-scoped index. Empty or unavailable results occupy no space. */
 export const MediaFriends = ({ uri, medium, view }: {
   uri: string, medium: Medium, view: 'compact' | 'card' | 'preview' | 'title'
 }) => {
   const intl = useIntl()
-  const [, update] = useReducer((n: number) => n + 1, 0)
-  useLayoutEffect(() => feed.subscribe(() => update(0)), [])
-  const friends = feed.matches(uri, medium)
+  const friends = useMediaFriends(uri, medium)
   if (!friends.length) return null
   if (view === 'compact' || view === 'card') {
     const label = intl.formatMessage({ id: '{count, plural, one {# friend} other {# friends}}', defaultMessage: '{count, plural, one {# friend} other {# friends}}' }, { count: friends.length })

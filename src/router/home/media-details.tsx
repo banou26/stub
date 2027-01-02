@@ -15,6 +15,8 @@ import { Link } from 'wouter'
 
 import { Medium, OriginFilter } from '../../generated/graphql'
 import { gql } from '../../generated'
+import { NAME_LIST } from '../../i18n'
+import { friendName, useMediaFriends } from '../../social/use-media-friends'
 import Paged from '../../components/paged'
 import Loading, { LOADING_ROOM } from '../../components/loading'
 import Placeholder from '../../components/placeholder'
@@ -676,6 +678,26 @@ const episodesStyle = css`
         transform: scale(1.3);
       }
 
+      [data-friends] {
+        position: absolute;
+        inset-inline-start: .4rem;
+        bottom: .7rem;
+        display: flex;
+        font-size: 1.1rem;
+        font-weight: 600;
+        bdi {
+          display: grid;
+          place-items: center;
+          height: 2.2rem;
+          min-width: 2.2rem;
+          padding-inline: .25rem;
+          border: 1px solid #fff9;
+          border-radius: 2rem;
+          background: #252525;
+        }
+        bdi + bdi { margin-inline-start: -.4rem; }
+      }
+
       .episode-details {
         position: absolute;
         inset: 0;
@@ -871,6 +893,12 @@ const episodesStyle = css`
         grid-row: span 2;
         height: 5rem;
         margin-inline-end: 1rem;
+
+        [data-friends] {
+          bottom: .5rem;
+          bdi { height: 1.8rem; min-width: 1.8rem; }
+        }
+        .episode-details[aria-expanded=true]:has(+ [data-friends]) svg { padding: .3rem; }
       }
 
       .content {
@@ -910,10 +938,11 @@ const episodesStyle = css`
 `
 
 const Episode = (
-  { episode, index, mediaUri, sourceUri, current, origins, loading, unreleased, airingAt, scheduled, now, watched, progress, openInNewTab, blurRatings, protect, showGuide }:
+  { episode, index, mediaUri, sourceUri, current, origins, loading, unreleased, airingAt, scheduled, now, watched, progress, openInNewTab, blurRatings, protect, showGuide, friends }:
   {
     episode: ListEpisode, index: number, mediaUri: string, sourceUri?: string, current: boolean, origins: readonly Origin[], loading: boolean
     unreleased: boolean, airingAt?: string, scheduled?: string, now: number, watched: boolean, progress?: number, openInNewTab: boolean, blurRatings: boolean, protect: boolean, showGuide: boolean
+    friends: string[]
   }
 ) => {
   const intl = useIntl()
@@ -930,6 +959,9 @@ const Episode = (
   const sources = unreleased ? [] : watchSources(episode, mediaUri, origins)
   const bar = unreleased ? undefined : progress ?? (watched ? 1 : undefined)
   const hidden = protect && !revealed
+  const watchedBy = !hidden && !unreleased && friends.length
+    ? intl.formatMessage({ id: 'Watched by {names}', defaultMessage: 'Watched by {names}' }, { names: intl.formatList(friends, NAME_LIST) })
+    : undefined
   const number = episode.episodeNumber ?? index + 1
   const detailsAction = protect && (thumbnail || episode.titles?.[0]?.title || episode.shortDescriptions?.[0]?.shortDescription || (!unreleased && episode.averageScore != null))
     ? hidden
@@ -952,6 +984,7 @@ const Episode = (
           ? (
             <RouteLink
               className="episode-link"
+              title={watchedBy}
               href={getRoutePath(Route.WATCH, { mediaUri, episodeUri: episode.uri, sourceUri })}
               newTab={openInNewTab}
               aria-current={current ? 'page' : undefined}
@@ -968,6 +1001,12 @@ const Episode = (
             aria-label={detailsAction} title={detailsAction} onClick={toggle}>
             {hidden ? <Eye size={19} aria-hidden="true"/> : <EyeOff size={16} aria-hidden="true"/>}
           </button>
+        )}
+        {watchedBy && (
+          <span data-friends="episode" role="img" aria-label={watchedBy} title={watchedBy}>
+            {friends.slice(0, 3).map(name => <bdi>{Array.from(name)[0]}</bdi>)}
+            {friends.length > 3 && <bdi>{intl.formatNumber(friends.length - 3, { signDisplay: 'always', useGrouping: false })}</bdi>}
+          </span>
         )}
         <WatchProgress share={bar}/>
       </div>
@@ -1147,6 +1186,7 @@ export const Episodes = ({ media, tracked, current, mediaUri = media.uri, source
   const openInNewTab = useSetting(readOpenInNewTab, watchOpenInNewTab)
   const blurEpisodeScores = useSetting(readBlurEpisodeScores, watchBlurEpisodeScores)
   const hideSpoilers = useSetting(hideEpisodeSpoilers.read, hideEpisodeSpoilers.watch)
+  const friends = useMediaFriends(media.episodeCount && media.episodes.length ? media.uri : undefined, 'VIDEO')
   if (!media.episodes.length) {
     return media.settled
       ? <div className="episodes" css={episodesStyle}><div className="empty">{intl.formatMessage({ id: 'No episodes found', defaultMessage: 'No episodes found' })}</div></div>
@@ -1188,10 +1228,13 @@ export const Episodes = ({ media, tracked, current, mediaUri = media.uri, source
               const { watched, progress } = episodeProgress(episode, tracked, media.episodeCount, positions)
               const protect = hideSpoilers && (unreleased[index] || !watched)
               const scheduled = unreleased[index] ? schedule.get(episode.episodeNumber) : undefined
+              const reached = friends.filter(({ episode: at }) => at && at.count === media.episodeCount && at.number === episode.episodeNumber)
+              const duplicate = reached.length && media.episodes.some((row, i) => i !== index && row.episodeNumber === episode.episodeNumber)
               return (
                 <Episode
                   key={`${protect ? 'hidden' : 'normal'}:${episode.episodeNumber ?? episode.uri ?? index}`}
                   episode={episode}
+                  friends={duplicate ? [] : reached.map(friendName)}
                   index={index}
                   mediaUri={mediaUri}
                   sourceUri={sourceOf?.(episode)}

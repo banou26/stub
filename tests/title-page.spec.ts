@@ -25,6 +25,7 @@ import { catalogues, english, englishIn, LANGUAGE_KEY, offerEveryLanguage, PSEUD
 import { drawMontserrat } from './montserrat'
 import { holdMissingSources, workerFakes } from './worker-fakes'
 import { websitePrompts } from './website-prompts'
+import { NO_SOCIAL_ACCESS } from './social-access'
 
 // The title page as anime.fkn.app serves it, built and served the way tests/settings.spec.ts does: every
 // request that leaves this origin is refused, so the works are the season the bundled catalogue lists,
@@ -65,6 +66,7 @@ const test = base.extend<object, { app: void }>({
         name: 'spec-fake-plugins',
         enforce: 'pre',
         resolveId: (source, importer) => {
+          if (source === '@fkn/lib/packages' && importer?.includes('/@banou/social/')) return join(ROOT, 'tests', 'fake-social.ts')
           if (source === '@fkn/lib' && importer === join(ROOT, 'src', 'router', 'read', 'plugin-reader.tsx')) {
             return join(ROOT, 'tests', 'chapter-packages.ts')
           }
@@ -5567,4 +5569,55 @@ test('AniList discussions load only on request, keep spoiler replies folded and 
   expect(await overflowX(page)).toBe(0)
   await toggle.click()
   await expect(thread).toHaveCount(0)
+})
+
+test('one permitted list read places friends only beside the reached episode and clearing access removes them', async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.addInitScript(value => {
+    if (window !== top) return
+    localStorage.setItem('spec.social', JSON.stringify(value))
+    localStorage.setItem('stub.episodes.hide-spoilers', 'on')
+    Object.assign(window, { specFriendNames: ['Lex', 'Mina', 'Ravi', 'Sam'] })
+  }, NO_SOCIAL_ACCESS)
+  const reads: object[] = []
+  await page.route('https://graphql.anilist.co/', route => {
+    const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type' }
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers })
+    const { query, variables } = route.request().postDataJSON()
+    if (!query.includes('FriendList')) return route.abort()
+    reads.push(variables)
+    const lists = [{ entries: [{ mediaId: 1, status: 'CURRENT', private: false, progress: 2, media: { idMal: 1, episodes: 26 } }] }]
+    return route.fulfill({ headers, json: { data: { MediaListCollection: { lists, hasNextChunk: false } } } })
+  })
+  await page.goto(origin + '/title/ag:(anilist:1,mal:1)')
+  const rows = page.locator('[data-episodes] .episode:not(.placeholder)')
+  await expect(rows.nth(2)).toBeVisible({ timeout: 30_000 })
+  const markers = rows.locator('[data-friends=episode]')
+  await expect(markers).toHaveCount(0)
+  expect(reads).toEqual([])
+  const grant = (on: boolean) => page.evaluate(value => localStorage.setItem('spec.social', JSON.stringify(value)),
+    { ...NO_SOCIAL_ACCESS, friends: true, friendLinks: on ? ['anilist.co'] : [] })
+  await grant(true)
+  await expect.poll(() => reads.length, { timeout: 10_000 }).toBe(1)
+  await expect(page.locator('[data-friends=title]')).toContainText('Lex')
+  await expect(markers, 'hidden episodes remain covered').toHaveCount(0)
+  await rows.nth(1).getByRole('button', { name: 'Show episode 2 details' }).click()
+  await expect(rows.nth(1).getByRole('img', { name: /Watched by Lex.*Sam/ })).toBeVisible({ timeout: 12_000 })
+  await expect(markers).toHaveCount(1)
+  await expect(markers.locator('bdi')).toHaveText(['L', 'M', 'R', '+1'])
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 844 })
+    await markers.scrollIntoViewIfNeeded()
+    const inside = await markers.evaluate(marker => {
+      const box = marker.getBoundingClientRect()
+      const thumbnail = marker.closest('.thumbnail')!
+      const photo = thumbnail.getBoundingClientRect()
+      const hide = thumbnail.querySelector('.episode-details svg')!.getBoundingClientRect()
+      return box.left >= photo.left && box.right <= photo.right && box.top > hide.bottom && box.bottom <= photo.bottom
+    })
+    expect(inside, 'the friend initials fit below the spoiler control at ' + width).toBe(true)
+  }
+  await grant(false)
+  await expect(markers).toHaveCount(0)
+  expect(reads).toHaveLength(1)
 })

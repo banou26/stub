@@ -92,6 +92,7 @@ test('public tracker reads name the permission, the addresses each service recei
   expect(page).toContain('AniList and Trakt receive the linked username and your IP address')
   expect(page).toContain('MyAnimeList receives the linked username and the IP address of FKN’s proxy')
   expect(page).toContain('recent public anime and manga updates')
+  expect(page).toContain('show which episode a friend reached from the same public list')
   expect(page).toContain('The matches stay in memory')
 })
 

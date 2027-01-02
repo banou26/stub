@@ -2,6 +2,11 @@ import type { FriendProfileLinks } from '@banou/social'
 import { expect, test, vi } from 'vite-plus/test'
 import { readFriendLists, trackerProfile } from '../../../src/social/friend-lists'
 
+vi.mock('../../../src/sources/offline/catalog', async () => {
+  const { readIndex } = await import('../../../src/sources/offline/index-lookup')
+  return { loadCatalog: async () => readIndex({ mal: [10], anilist: [1], kitsu: [], anidb: [] }) }
+})
+
 const friend = (links: string[]): FriendProfileLinks => ({ name: 'mika', displayName: 'Mika', links })
 const answer = (value: unknown, status = 200) => Response.json(value, { status })
 const list = (entries: unknown[], hasNextChunk = false) => ({
@@ -42,13 +47,68 @@ test('40 cards and a title page reuse one request per distinct list, matching bo
   expect(direct).toHaveBeenCalledWith('https://graphql.anilist.co', expect.objectContaining({ method: 'POST' }))
   const body = JSON.parse(direct.mock.calls[0]![1].body as string)
   expect(body.variables).toEqual({ name: 'Mika', type: 'ANIME', chunk: 1 })
-  expect(body.query).not.toMatch(/score|userId|notes|updatedAt|progress|activity|mediaId_in/)
+  expect(body.query).toMatch(/\bprogress\b/)
+  expect(body.query).toMatch(/\bepisodes\b/)
+  expect(body.query).not.toMatch(/score|userId|notes|updatedAt|activity|mediaId_in/)
   for (const [, init] of direct.mock.calls) {
     expect(init).toMatchObject({ credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error', cache: 'no-store' })
     expect(new Headers(init.headers).has('authorization')).toBe(false)
   }
   scope.abort()
   expect(activity(uri, 'VIDEO')).toEqual([])
+})
+
+test('only an explicit episode within a known run can place a friend, never a book or title status', async () => {
+  const row = { ...anime, progress: 3, media: { ...anime.media, episodes: 12 } }
+  const direct = vi.fn(async (_url: string, init: RequestInit) => {
+    const { variables } = JSON.parse(init.body as string)
+    if (variables.type === 'MANGA') return answer(list([row]))
+    return answer(list([
+      row, row,
+      { ...row, mediaId: 2, media: { episodes: 12 }, status: 'COMPLETED', progress: 12 },
+      ...[0, -1, 1.5, 13, '3', null].map((progress, i) => ({ ...row, mediaId: i + 3, media: { episodes: 12 }, progress })),
+      { ...row, mediaId: 9, media: {} },
+      { ...row, mediaId: 10, media: { episodes: 12 }, status: 'COMPLETED' },
+      { ...row, mediaId: 11, media: { episodes: 12 }, private: true },
+    ]))
+  })
+  const scope = new AbortController()
+  const lookup = await readFriendLists([friend([profile])], ['anime', 'manga'], { direct, signal: scope.signal })
+  expect(lookup('ag:(anilist:1,mal:10)', 'VIDEO')).toMatchObject([{ episode: { number: 3, count: 12 } }])
+  expect(lookup('mal:10', 'VIDEO')[0]?.episode?.number).toBe(3)
+  expect(lookup('anilist:2', 'VIDEO')[0]?.episode?.number).toBe(12)
+  expect(lookup('anilist:1', 'BOOK')).toHaveLength(1)
+  expect(lookup('anilist:1', 'BOOK')[0]?.episode).toBeUndefined()
+  expect(lookup('ag:(anilist:1,mal:20)', 'VIDEO')[0]?.episode).toBeUndefined()
+  expect(lookup('ag:(anilist:2,mal:10)', 'VIDEO')[0]?.episode).toBeUndefined()
+  for (let i = 3; i <= 10; i++) {
+    const matches = lookup('anilist:' + i, 'VIDEO')
+    expect(matches).toHaveLength(1)
+    expect(matches[0]?.episode).toBeUndefined()
+  }
+  expect(lookup('anilist:11', 'VIDEO')).toEqual([])
+  expect(direct).toHaveBeenCalledTimes(2)
+  const book = direct.mock.calls.map(([, init]) => JSON.parse(init.body as string)).find(body => body.variables.type === 'MANGA')
+  expect(book.query).not.toMatch(/progress|episodes/)
+  scope.abort()
+  expect(lookup('mal:10', 'VIDEO')).toEqual([])
+})
+
+test('conflicting progress from a duplicate entry or another linked account stays off episodes', async () => {
+  const row = { ...anime, progress: 3, media: { ...anime.media, episodes: 12 } }
+  const other = { ...row, mediaId: 2, media: { episodes: 12 } }
+  const direct = vi.fn(async (_url: string, init: RequestInit) =>
+    answer(list(JSON.parse(init.body as string).variables.name === 'Mika'
+      ? [row, { ...row, progress: 4 }, row, other, { ...other, mediaId: 3 }]
+      : [{ ...other, progress: 10 }])))
+  const lookup = await readFriendLists([friend([profile, 'https://anilist.co/user/mo'])], ['anime'], {
+    direct, signal: new AbortController().signal,
+  })
+  expect(lookup('anilist:3', 'VIDEO')[0]?.episode?.number).toBe(3)
+  for (const id of ['anilist:1', 'mal:10', 'anilist:2']) {
+    expect(lookup(id, 'VIDEO')).toHaveLength(1)
+    expect(lookup(id, 'VIDEO')[0]?.episode).toBeUndefined()
+  }
 })
 
 test('AniList aliases distinguish books from video and skip ambiguous matches', async () => {

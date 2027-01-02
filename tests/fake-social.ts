@@ -78,9 +78,11 @@ export const connect = async () => {
       },
       friendLinks: async () => {
         const access = read()
-        return access?.ready && access.friendLinks?.includes('anilist.co')
-          ? { ok: true, friends: [{ name: 'lex', displayName: 'Lex', links: ['https://anilist.co/user/lex/animelist'] }] }
-          : { ok: false, reason: 'not-allowed' }
+        if (!access?.ready || !access.friendLinks?.includes('anilist.co')) return { ok: false, reason: 'not-allowed' }
+        const names = (window as { specFriendNames?: string[] }).specFriendNames ?? ['Lex']
+        return { ok: true, friends: names.map(displayName => ({
+          name: displayName.toLowerCase(), displayName, links: ['https://anilist.co/user/lex/animelist'],
+        })) }
       },
       ask: async ({ posts, activity, friendLinks }: Want) => changed(access => {
         const asked = new Set(access.asked)
