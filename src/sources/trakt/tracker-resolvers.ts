@@ -80,6 +80,7 @@ export const traktTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?: 
   let index: Index | undefined
   let loading: { epoch: number, promise: Promise<TraktRead<ListIndex>> } | undefined
   let epoch = 0
+  let viewer = new AbortController()
   let watching = false
   const written = new Set<() => void>()
   const targets = new Map<string, Promise<TraktTargetResult>>()
@@ -105,12 +106,17 @@ export const traktTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?: 
   const watchSession = (ctx: TraktTrackerContext) => {
     if (watching) return
     watching = true
-    session(ctx).onChange(forget)
+    session(ctx).onChange(() => {
+      viewer.abort()
+      viewer = new AbortController()
+      forget()
+    })
   }
 
-  const call = <T>(ask: () => Promise<SiteSessionResult<TraktPageAnswer<T>>>, signal?: AbortSignal) =>
+  const call = <T>(ask: () => Promise<SiteSessionResult<TraktPageAnswer<T>>>, signal = viewer.signal) =>
     pacer.run(async (): Promise<TraktPageAnswer<T>> => {
       const result = await ask()
+      signal.throwIfAborted()
       return result.kind === 'not-connected' ? { kind: 'signed-out' } : result.response
     }, page => {
       const read = readAnswer(page)
@@ -299,16 +305,18 @@ export const traktTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?: 
         )
     : undefined
 
-  const read = async (ctx: TraktTrackerContext, uri: string, keys: readonly TraktKey[]): Promise<TrackerAnswer> => {
+  const read = async (ctx: TraktTrackerContext, uri: string, keys: readonly TraktKey[], signal: AbortSignal): Promise<TrackerAnswer | undefined> => {
     let resolved: TraktTarget
     let found: ListIndex
     try {
       const result = await indexOf(ctx)
+      if (signal.aborted) return
       if (result.kind === 'signed-out') return answer(uri, 'SIGNED_OUT', {}, null)
       if (result.kind === 'blocked') return answer(uri, 'PAUSED', { error: waitMessage(pacer.pausedUntil()) })
       if (result.kind === 'error') return errorAnswer(uri, traktTracker(userOf()), result.message)
       found = result.data
       const placed = await resolveTargets(ctx, keys)
+      if (signal.aborted) return
       if (placed.kind === 'none') return answer(uri, 'NO_ID', { error: placed.why }, found.user)
       resolved = placed.target
     } catch (error) {
@@ -326,7 +334,8 @@ export const traktTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?: 
     const episodeCount = range.to - range.from + 1
     let progress: TraktRead<unknown>
     try {
-      progress = await get(ctx, `/shows/${range.show.trakt}/progress/watched${PROGRESS_QUERY}`, ctx.request.signal)
+      progress = await get(ctx, `/shows/${range.show.trakt}/progress/watched${PROGRESS_QUERY}`, signal)
+      if (signal.aborted) return
     } catch (error) {
       return failedReadAnswer(uri, traktTracker(found.user), error)
     }
@@ -585,21 +594,37 @@ export const traktTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?: 
           }
           watchSession(ctx)
           const own = session(ctx)
+          let current = viewer
+          let retire: (() => void) | undefined
           const wakes = changes(listener => {
-            const stop = own.onChange(listener)
+            const stop = own.onChange(() => { retire?.(); listener() })
             written.add(listener)
             return () => { stop(); written.delete(listener) }
           }, { signal: ctx.request.signal })
           const next = rereads(wakes, wait)
           let last: TrackerAnswer | undefined
           try {
-            for (;;) {
+            while (!ctx.request.signal.aborted) {
+              if (current.signal.aborted) {
+                current = viewer
+                if (last?.tracker.signedIn) yield trackingOf(uri, answer(uri, 'LOADING', {}, null))
+                last = undefined
+              }
               const pausedUntil = pacer.pausedUntil()
               if (pausedUntil && last?.state !== 'PAUSED') {
                 last = answer(uri, 'PAUSED', { error: waitMessage(pausedUntil) })
                 yield trackingOf(uri, last)
               }
-              last = await read(ctx, uri, keyResult.keys)
+              // A public lookup can outlast the viewer whose list we read before it.
+              const signal = AbortSignal.any([ctx.request.signal, current.signal])
+              const switched = new Promise<void>(resolve => { retire = resolve })
+              const result = await Promise.race([read(ctx, uri, keyResult.keys, signal), switched])
+              retire = undefined
+              if (!result || signal.aborted) {
+                if (!await next(false)) return
+                continue
+              }
+              last = result
               const retry = last.state === 'PAUSED' && pacer.pausedUntil() !== undefined
               yield trackingOf(uri, last)
               if (retry) continue

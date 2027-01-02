@@ -257,6 +257,29 @@ describe('writes, removals and viewerLists', () => {
     expect((await lists.next()).data.viewerLists.lists[0]).toMatchObject({ state: 'LISTED', items: [], tracker: { account: 'second' } })
   })
 
+  test('Calendar clears before showing the reconnected viewer even during a delayed watched list refresh', async () => {
+    const { target, state, changed, holdNext, advance, returned, log } = setup({ watchedMovies: [watchedMovieItem(486228)] })
+    const lists = watchLists(target)
+    expect((await lists.next()).data.viewerLists.lists[0].tracker.account).toBe('viewer')
+    log.length = 0
+    const release = holdNext('/sync/watched/shows')
+    try {
+      state.activity++
+      advance(INDEX_TTL_MS)
+      returned()
+      await vi.waitFor(() => expect(log).toContain('/sync/watched/shows'))
+      state.user = 'second'
+      state.watchedMovies = [watchedMovieItem(12)]
+      changed()
+      expect((await lists.next(1000)).data.viewerLists.lists[0]).toMatchObject({
+        state: 'LOADING', items: [], tracker: { account: null, canWrite: false },
+      })
+    } finally { release() }
+    expect((await lists.next()).data.viewerLists.lists[0]).toMatchObject({
+      state: 'LISTED', items: [{ entry: { _id: 'trakt:second:movie-12' } }], tracker: { account: 'second' },
+    })
+  })
+
   test('saving progress on a show adds plays once, skips reloading lists when only history changed, and notifies subscribers', async () => {
     const { target, log, posts } = setup()
     const tracking = watch(target, SECOND_RUN)
@@ -542,7 +565,67 @@ describe('what it asks, and how often', () => {
     release()
 
     expect(answerOfResult(await tracking.next())).toMatchObject({ state: 'LISTED', entry: { score: 90 } })
+    // The old read stops at the held page, before any more requests reach the new viewer.
+    expect(log).toEqual(['whoami', '/sync/last_activities', '/sync/ratings/seasons', ...LISTS, '/shows/:id/progress/watched'])
+  })
+
+  test('a delayed title lookup cannot combine one viewer’s drop with another viewer’s progress', async () => {
+    const { target, state, changed, reads, log } = setup({ dropped: [FRIEREN] })
+    const pending = Promise.withResolvers<void>()
+    const fetch = reads.fetch.getMockImplementation()!
+    reads.fetch.mockImplementationOnce(async (...args) => {
+      await pending.promise
+      return fetch(...args)
+    })
+    const tracking = watch(target, SECOND_RUN)
+    try {
+      await vi.waitFor(() => expect(reads.fetch).toHaveBeenCalledOnce())
+      expect(log).toEqual(LISTS)
+      state.user = 'second'
+      state.dropped = []
+      state.plays[FRIEREN] = progress({ 1: { watched: [29, 30, 31, 32, 33], aired: 38 } })
+      changed()
+    } finally { pending.resolve() }
+    expect(answerOfResult(await tracking.next())).toMatchObject({
+      state: 'LISTED', tracker: { account: 'second' },
+      entry: { _id: 'trakt:second:198225-s1e29-38', status: 'WATCHING', progress: 5 },
+    })
     expect(log).toEqual([...LISTS, ...LISTS, '/shows/:id/progress/watched'])
+  })
+
+  test('a delayed title progress answer cannot restore a signed-out viewer', async () => {
+    const { target, state, changed, holdNext, log } = setup()
+    const release = holdNext('/shows/:id/progress/watched')
+    const tracking = watch(target, SECOND_RUN)
+    try {
+      await vi.waitFor(() => expect(log).toContain('/shows/:id/progress/watched'))
+      state.user = null
+      changed()
+    } finally { release() }
+    expect(answerOfResult(await tracking.next())).toMatchObject({
+      state: 'SIGNED_OUT', tracker: { account: null, canWrite: false }, entry: null,
+    })
+  })
+
+  test('a visible title clears while the previous viewer’s refresh is still pending', async () => {
+    const { target, state, changed, holdNext, log } = setup({ dropped: [FRIEREN] })
+    const tracking = watch(target, SECOND_RUN)
+    expect(answerOfResult(await tracking.next()).entry.status).toBe('DROPPED')
+    log.length = 0
+    const release = holdNext('/shows/:id/progress/watched')
+    try {
+      expect((await save(target, DUNE, { score: 90 })).outcome).toBe('SAVED')
+      await vi.waitFor(() => expect(log).toContain('/shows/:id/progress/watched'))
+      state.user = 'second'
+      state.dropped = []
+      changed()
+      expect(answerOfResult(await tracking.next(1000))).toMatchObject({
+        state: 'LOADING', tracker: { account: null, canWrite: false }, entry: null,
+      })
+    } finally { release() }
+    expect(answerOfResult(await tracking.next())).toMatchObject({
+      state: 'LISTED', tracker: { account: 'second' }, entry: { status: 'WATCHING', progress: 3 },
+    })
   })
 
   test('a sign in reads open answers again', async () => {
