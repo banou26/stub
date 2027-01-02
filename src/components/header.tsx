@@ -17,6 +17,7 @@ import { PictureButton, usePictureInput, usePictureSearch } from '../router/sear
 import { pageOver } from '../router/page-under'
 import { canGoBack, canGoForward, goBack, goForward } from '../router/history'
 import { historyButtons } from '../utils/navigation-preferences'
+import { QuickJump } from './quick-jump'
 import { askForTop } from '../router/scroll-reset'
 import { readerSidebar, watchReaderSidebar } from '../router/read/sidebar'
 import AccountWidget, { menuStyle } from './account-widget'
@@ -454,6 +455,24 @@ const style = css`
     }
   }
 
+  .jump-key {
+    display: none;
+    position: absolute;
+    inset-inline-end: .7rem;
+    color: #ccc;
+    font: inherit;
+    font-size: 1.3rem;
+    width: 2.4rem;
+    height: 2.4rem;
+    background: #ffffff08;
+    border: 1px solid #ffffff3b;
+    border-radius: .5rem;
+    cursor: pointer;
+    &:hover { color: white; border-color: #ffffff80; }
+    &:focus-visible { outline: 2px solid white; }
+  }
+  .search:has(.picture) .jump-key { inset-inline-end: 4rem; }
+  &[data-shortcut] .search:has(input:placeholder-shown) .jump-key { display: block; }
   @media (max-width: 768px) {
     /* the outer tracks collapse to their content and the search takes what is left: centring it on
        the viewport costs more width than the viewport has */
@@ -986,6 +1005,7 @@ const Navigation = ({ docked, reader }: { docked?: boolean, reader?: ComponentCh
           }}
         />
         <PictureButton onPicture={searchPicture} size={20}/>
+        <QuickJump filters={{ ...filters, category: section?.value ?? filters.category }}/>
         <button
           type="button"
           className="search-close"

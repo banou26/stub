@@ -9,12 +9,11 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { LoaderCircle, Search as SearchIcon } from 'lucide-react'
 
 import { gql } from '../../generated'
-import { MediaSort } from '../../generated/graphql'
 import { getRoutePath, Route } from '../path'
 import {
   BOOK_FORMAT_OPTIONS, CATEGORY_OPTIONS, SEASON_OPTIONS, SITE_GENRES,
   YEAR_MIN, choiceLabel, formatOptions, genreLabel, hasSearchFilters, inReadingCategory, namesAQuery, parseSearchFilters, pickFormats, readingCategory, readsBooks, sceneOf,
-  searchHeading, searchPath, statusOptions, yearMax,
+  searchHeading, searchInput, searchPath, statusOptions, yearMax,
 } from './params'
 import { SAUCENAO_ORIGIN } from '../../scene/saucenao'
 import { sceneMatchUri } from '../../scene/search'
@@ -323,28 +322,6 @@ const YEAR_OPTIONS = (() => {
   return options
 })()
 
-/**
- * The variables for a filter set.
- *
- * `sorts` is sent only when there is no free text. The resolver applies `sorts` AFTER its relevance
- * pass, so asking for a popularity sort alongside a search would throw the relevance ranking away and
- * answer the most popular media that matched at all.
- */
-const variablesFor = (filters: SearchFilters) => {
-  const reading = readingCategory(filters.category)
-  const formats = filters.formats.length ? filters.formats : reading?.formats
-  return {
-    ...filters.query ? { search: filters.query } : { sorts: [MediaSort.PopularityDesc] },
-    ...filters.category && filters.category !== 'WEBTOONS' ? { categories: [filters.category] } : {},
-    ...filters.status ? { status: filters.status } : {},
-    ...filters.season ? { season: filters.season } : {},
-    ...filters.year ? { seasonYear: filters.year } : {},
-    ...formats ? { formats: [...formats] } : {},
-    ...filters.genres.length ? { genres: filters.genres } : {},
-    ...filters.tags.length ? { tags: filters.tags } : {},
-  }
-}
-
 /** The search page. `covered` while a preview is drawn over it: it then takes no pasted or dropped picture, the header's bar does. */
 const Search = ({ covered = false }: { covered?: boolean }) => {
   const intl = useIntl()
@@ -408,7 +385,7 @@ const Search = ({ covered = false }: { covered?: boolean }) => {
   const fetched = { ...filters, query: fetchedQuery }
   // A Webtoons browse and a Manga format search can share a subscription. Changing only the
   // local split must not hide its answer while waiting for data that will never change.
-  const variables = variablesFor(fetched)
+  const variables = searchInput(fetched)
   const input = useMemo(() => variables, [JSON.stringify(variables)])
   const [{ data }] = useSubscription({
     query: SEARCH_MEDIA_PAGE,

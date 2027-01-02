@@ -5,7 +5,7 @@ import type { MessageDescriptor } from 'react-intl'
 
 import { defineMessage, defineMessages } from 'react-intl'
 
-import { MediaCategory, MediaSeason, MediaStatus, MediaType } from '../../generated/graphql'
+import { MediaCategory, MediaSeason, MediaSort, MediaStatus, MediaType } from '../../generated/graphql'
 import { intl } from '../../i18n'
 import { JUSTWATCH_GENRES, genreKey } from '../../sources/justwatch/genres'
 import { site, siteLists, type Site } from '../../site'
@@ -352,6 +352,28 @@ const dedupeLabels = (labels: string[]): string[] => {
     out.push(label)
   }
   return out
+}
+
+/**
+ * The variables for a filter set.
+ *
+ * `sorts` is sent only when there is no free text. The resolver applies `sorts` AFTER its relevance
+ * pass, so asking for a popularity sort alongside a search would throw the relevance ranking away and
+ * answer the most popular media that matched at all.
+ */
+export const searchInput = (filters: SearchFilters) => {
+  const reading = readingCategory(filters.category)
+  const formats = filters.formats.length ? filters.formats : reading?.formats
+  return {
+    ...filters.query ? { search: filters.query } : { sorts: [MediaSort.PopularityDesc] },
+    ...filters.category && filters.category !== 'WEBTOONS' ? { categories: [filters.category] } : {},
+    ...filters.status ? { status: filters.status } : {},
+    ...filters.season ? { season: filters.season } : {},
+    ...filters.year ? { seasonYear: filters.year } : {},
+    ...formats ? { formats: [...formats] } : {},
+    ...filters.genres.length ? { genres: filters.genres } : {},
+    ...filters.tags.length ? { tags: filters.tags } : {},
+  }
 }
 
 /** The query string for a filter set, without its leading `?`. Empty when nothing is filtered. */

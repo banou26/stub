@@ -26,13 +26,18 @@ export const useHeaderFit = (field: { current: HTMLInputElement | null }, locale
     const pen = document.createElement('canvas').getContext('2d')
     const fit = () => {
       row.removeAttribute('data-folded')
+      row.removeAttribute('data-shortcut')
       if (row.clientWidth >= linksFrom) {
         const style = getComputedStyle(input)
         if (pen) pen.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
         const needed = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) + (pen?.measureText(input.placeholder).width ?? 0)
         for (const names of ['all', 'party', 'icons']) {
           row.dataset.named = names
-          if (searchFits(start.getBoundingClientRect(), input.getBoundingClientRect(), actions.getBoundingClientRect(), row.clientWidth, needed)) return
+          const field = input.getBoundingClientRect()
+          if (searchFits(start.getBoundingClientRect(), field, actions.getBoundingClientRect(), row.clientWidth, needed)) {
+            if (field.width >= needed + 36) row.dataset.shortcut = ''
+            return
+          }
         }
         row.dataset.folded = ''
       }
