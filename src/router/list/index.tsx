@@ -12,7 +12,10 @@ import { Link, useLocation, useRouter } from 'wouter'
 
 import { Medium } from '../../generated/graphql'
 import { getRoutePath, Route } from '../path'
-import { rememberCovers } from '../rewind/cached-cover'
+import { CachedCover, rememberCovers } from '../rewind/cached-cover'
+import { useCatalogueFilter } from '../../utils/adult-titles'
+import { recentTitles, useOffline } from '../offline/store'
+import { useOfflineRows } from '../offline/use-rows'
 import DisplayModeToggle, { segmented } from '../../components/display-mode-toggle'
 import FilterSelect, { FilterField } from '../../components/filter-select'
 import { listedFormat } from '../../components/listed-media'
@@ -159,7 +162,29 @@ const style = css`
     overflow: hidden;
   }
 
-  .cover img {
+  .cover span.cover {
+    display: grid;
+    place-items: center;
+    font-size: 2em;
+    color: var(--stub-text, #eee);
+    background: var(--stub-surface, #202024);
+  }
+
+  .recent { margin-block: 1.6rem 2.4rem; }
+  .recent h2 { color: var(--stub-text, #eee); font-size: 1.6rem; }
+  .recent ul { display: flex; gap: 1.2rem; overflow-x: auto; padding: .4rem; }
+  .recent li { flex: none; }
+  .recent a {
+    display: block;
+    color: var(--stub-accent, #ff9554);
+    text-decoration: underline;
+    text-underline-offset: .3rem;
+    font-size: 1.4rem;
+    padding: 1rem .3rem;
+  }
+  .recent a:focus-visible { outline: 2px solid currentColor; }
+
+  .cover img, .cover canvas {
     width: 100%;
     height: 100%;
     object-fit: cover;
@@ -328,7 +353,7 @@ const byFields = (patches: Record<string, Fields>) => {
   return [...groups.values()]
 }
 
-const Item = ({ row }: { row: Row }) => {
+const Item = ({ row, offline }: { row: Row, offline: boolean }) => {
   const intl = useIntl()
   const counted = countOfRow(row)
   const book = row.book ? { countryOfOrigin: row.countryOfOrigin, volumeCount: row.volumeCount, medium: Medium.Book } : {}
@@ -343,7 +368,7 @@ const Item = ({ row }: { row: Row }) => {
   // a work in one part shows no count: a film nothing in its place, a one-shot its Read toggle
   const single = counted.single
   const toggle = row.book && single ? singleToggle(counted.current) : undefined
-  const to = getRoutePath(Route.MEDIA, { uri: row.uri, name: row.summary.title })
+  const to = getRoutePath(offline ? Route.TITLE : Route.MEDIA, { uri: row.uri, name: row.summary.title })
   const title = row.summary.title ?? row.uri
   const score = row.summary.score
   const targets = viewerPrefs.read().targets
@@ -368,12 +393,13 @@ const Item = ({ row }: { row: Row }) => {
   return (
     <div className="item">
       <Link to={to} className="cover" tabIndex={-1}>
-        {row.summary.cover ? <img src={row.summary.cover} alt="" loading="lazy"/> : undefined}
+        {offline ? <CachedCover title={title} url={row.summary.cover ?? undefined}/>
+          : row.summary.cover ? <img src={row.summary.cover} alt="" loading="lazy"/> : undefined}
       </Link>
       <Link to={to} className="title">{title}</Link>
       <div className="facts">
         {
-          toggle ? (
+          toggle && !offline ? (
             <button
               type="button"
               className="read"
@@ -394,7 +420,7 @@ const Item = ({ row }: { row: Row }) => {
         {row.type ? <span>{listedFormat(row)}</span> : undefined}
         {row.disagreements.length ? <span className="differs" role="img" title={differences(intl, row)} aria-label={differences(intl, row)}/> : undefined}
         {
-          !single && offersOneMore(row, progress)
+          !offline && !single && offersOneMore(row, progress)
             ? (
               <button
                 type="button"
@@ -424,17 +450,22 @@ const Item = ({ row }: { row: Row }) => {
 }
 
 /** The lists' rows, a book's marked as one, and each list as it stands. */
-const useLists = () => {
-  const [{ data: watched }] = useSubscription({ query: VIEWER_LISTS })
-  const [{ data: read }] = useSubscription({ query: VIEWER_LISTS, variables: { medium: Medium.Book }, pause: !listsBooks() })
+const useLists = (offline: boolean) => {
+  const [{ data: watched }] = useSubscription({ query: VIEWER_LISTS, pause: offline })
+  const [{ data: read }] = useSubscription({ query: VIEWER_LISTS, variables: { medium: Medium.Book }, pause: offline || !listsBooks() })
   const books = useMemo(() => (read?.viewerLists?.rows ?? []).map((row): Row => ({ ...row, book: true })), [read])
   const rows = useMemo(() => books.length ? [...watched?.viewerLists?.rows ?? [], ...books] : watched?.viewerLists?.rows ?? [], [watched, books])
-  return { rows, books: books.length > 0, video: watched, read }
+  const local = useOfflineRows()
+  if (offline) return { rows: local ?? [], books: !!local?.some(row => row.book), missing: local === null, loading: local === undefined }
+  return { rows, books: books.length > 0, video: watched, read, loading: !watched }
 }
 
 const List = () => {
   const intl = useIntl()
-  const { rows: listed, books, video, read } = useLists()
+  const { offline } = useOffline()
+  const { rows: listed, books, video, read, missing, loading } = useLists(offline)
+  const visible = useCatalogueFilter()
+  const recent = offline ? recentTitles().filter(visible) : []
   const [path, navigate] = useLocation()
   // Use the router's search hook so a preview reads the page underneath. useSearch would
   // decode a literal percent escape in a title a second time before URLSearchParams reads it.
@@ -455,7 +486,7 @@ const List = () => {
   const words = showing === 'ALL' ? EITHER : TERMS[showing].statuses
   const counts = useMemo(() => tabCounts(rows), [rows])
   const shown = useMemo(() => shownRows(rows, { tab, term, sort, locale: intl.locale }), [rows, tab, term, sort, intl.locale])
-  const reading = !video || lists.some(list => list.state === 'LOADING')
+  const reading = loading || lists.some(list => list.state === 'LOADING')
   const layout = mode === 'list' ? 'rows' : 'grid'
   const label = intl.formatMessage({ id: 'My list', defaultMessage: 'My list' })
   // a tracker that could not read its watched list nor its reading one is named once
@@ -508,12 +539,18 @@ const List = () => {
           selected={[sort]}
           onChange={([picked]) => change({ sort: (picked as Sort | undefined) ?? 'updated' })}
         />
-        <Link to={getRoutePath(Route.REWIND)} state={{ fromStubList: true }} className="rewind"
+        {!offline && <Link to={getRoutePath(Route.REWIND)} state={{ fromStubList: true }} className="rewind"
           onClick={event => rememberCovers(event.currentTarget.closest('main'))}>
           <Rewind aria-hidden="true" size={19} fill="currentColor"/>
           {intl.formatMessage({ id: 'Rewind', defaultMessage: 'Rewind' })}
-        </Link>
+        </Link>}
       </div>
+      {recent.length > 0 && <div className="recent" data-recent>
+        <h2>{intl.formatMessage({ id: 'Recently viewed', defaultMessage: 'Recently viewed' })}</h2>
+        <ul>{recent.map(({ uri, title }) => <li key={uri}>
+          <Link to={getRoutePath(Route.TITLE, { uri, name: title })}><bdi>{title}</bdi></Link>
+        </li>)}</ul>
+      </div>}
       {unread.map(list => (
         <div key={list._id} className="unread">
           {intl.formatMessage({ id: 'Could not read the list on {name}', defaultMessage: 'Could not read the list on {name}' }, { name: list.tracker.name })}
@@ -526,15 +563,20 @@ const List = () => {
               key={`${showing} ${tab} ${sort} ${term}`} items={shown} size={PAGE_SIZE} label={label}
               pagination={{ page: page - 1, onChange: index => change({ page: index + 1 }) }}
             >
-              {page => <div className={layout}>{page.map(row => <Item key={row._id} row={row}/>)}</div>}
+              {page => <div className={layout}>{page.map(row => <Item key={row._id} row={row} offline={offline}/>)}</div>}
             </Paged>
           )
           : reading
             ? <div className={layout}>{Array.from({ length: 12 }, (_, index) => <Placeholder key={index} className="pending"/>)}</div>
-            : <div className="status">{intl.formatMessage({ id: 'No results found.', defaultMessage: 'No results found.' })}</div>
+            : <div className="status">{missing
+              ? intl.formatMessage({ id: 'Not available offline', defaultMessage: 'Not available offline' })
+              : intl.formatMessage({ id: 'No results found.', defaultMessage: 'No results found.' })}</div>
       }
     </div>
   )
 }
 
-export default List
+export default function ListPage() {
+  const { offline, generation } = useOffline()
+  return <List key={`${generation}:${offline}`}/>
+}

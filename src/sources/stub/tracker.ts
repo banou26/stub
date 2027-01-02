@@ -12,6 +12,7 @@ import { saidError } from '../../i18n/said'
 import { accountLink, journalStoreOver, type AccountLink, type TrackerDisk } from '../../tracking/account-link'
 import { onTrackerAccountChange, trackerCloud } from '../../tracking/fkn-cloud-live'
 import { openJournal } from '../../tracking/journal'
+import { offlineList } from './offline-list'
 import { opfsTrackerDisk } from './opfs-store'
 import { STORAGE_UNAVAILABLE } from './storage-resolvers'
 import { STUB_TRACKER_ID, stubTracker, stubTrackerResolvers } from './tracker-resolvers'
@@ -28,6 +29,10 @@ export const media = ['VIDEO', 'BOOK'] as const
 const HISTORY_CHANNEL = 'stub:tracking-history'
 const deps = { now: Date.now, uuid: () => crypto.randomUUID() }
 
+let clearPage: (() => Promise<void>) | undefined
+export const watchOfflineOwner = (clear: () => Promise<void>) => { clearPage = clear }
+const clearBrowse = () => { void clearPage?.().catch(() => {}) }
+
 // one link step at a time across every tab of the origin, or two tabs could start two devices at once
 const linkLock = <T>(work: () => Promise<T>): Promise<T> =>
   typeof navigator !== 'undefined' && navigator.locks
@@ -43,7 +48,7 @@ const tryOpen = async () => {
   return opened ??= (async () => {
     const disk = opfsTrackerDisk()
     const journal = await openJournal(journalStoreOver(disk), deps)
-    return { disk, journal, link: accountLink({ disk, journal, cloud: trackerCloud, onAccountChange: onTrackerAccountChange, lock: linkLock, ...deps }) }
+    return { disk, journal, link: accountLink({ disk, journal, cloud: trackerCloud, onAccountChange: onTrackerAccountChange, clearBrowse, lock: linkLock, ...deps }) }
   })().catch(error => { opened = undefined; throw error })
 }
 
@@ -110,3 +115,5 @@ export const openRewind = async (invalidate: () => Promise<void>) => {
   const { read, current, close } = await openTrackingView(invalidate)
   return { read, current, close }
 }
+
+export const openOfflineList = async (change: () => Promise<void>) => offlineList(await open(), change)

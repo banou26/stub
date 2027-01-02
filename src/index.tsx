@@ -20,6 +20,7 @@ import { forgetApiKeys } from './utils/forget-api-keys'
 import { watchTrackerAccount } from './tracking/account-watch'
 import { prepareSitePermissions } from './tracking/permission-batch'
 import { resetInterfaces } from './interfaces/navigation'
+import { forgetOfflineBrowse } from './router/offline/store'
 import { autoPauseAccountChanged } from './tracking/auto-pause-setting'
 import { onTrackerAccountChange } from './tracking/fkn-cloud-live'
 import { trackerCheck, trackerFocused } from './worker'
@@ -32,6 +33,7 @@ watchTrackerAccount({ check: trackerCheck, focused: trackerFocused })
 void onTrackerAccountChange(change => {
   if (change?.switched !== false) {
     resetInterfaces()
+    forgetOfflineBrowse()
     autoPauseAccountChanged()
   }
 }).catch(() => {})

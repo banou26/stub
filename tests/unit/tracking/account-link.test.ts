@@ -5,7 +5,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { describe, expect, test } from 'vite-plus/test'
+import { describe, expect, test, vi } from 'vite-plus/test'
 
 import { accountLink, cloudPath, confirmTrackerDevice, deviceFile, HELD_FILE, joinedPath, journalStoreOver, REFRESH_MS } from '../../../src/tracking/account-link'
 import { automaticImport } from '../../../src/tracking/automatic-import'
@@ -13,6 +13,7 @@ import { ownList } from '../../../src/tracking/lists'
 import { fknTrackerCloud, PIN_UNSUPPORTED_TEXT, type FknStorage } from '../../../src/tracking/fkn-cloud'
 import { identify, type MediaIdentity } from '../../../src/tracking/identity'
 import { openJournal } from '../../../src/tracking/journal'
+import { offlineList } from '../../../src/sources/stub/offline-list'
 import { fknWorld, memoryDisk, mutex } from './fkn-fake'
 import { inEnglish } from '../in-english'
 
@@ -40,8 +41,9 @@ const device = async (world: World, options: Parameters<World['browser']>[0] = {
     const realm = browser.realm()
     const journal = await openJournal(journalStoreOver(disk), { now, uuid })
     // an upload waits for `idle()`, so a test decides what runs before it
-    const link = accountLink({ disk, journal, cloud: fknTrackerCloud(wrap(realm.lib), { timeoutMs: 20 }), onAccountChange: realm.onChange, lock, now, uuid, uploadDelayMs: 60_000 })
-    return { journal, link }
+    const clearBrowse = vi.fn()
+    const link = accountLink({ disk, journal, cloud: fknTrackerCloud(wrap(realm.lib), { timeoutMs: 20 }), onAccountChange: realm.onChange, clearBrowse, lock, now, uuid, uploadDelayMs: 60_000 })
+    return { journal, link, clearBrowse }
   }
   const first = await tab()
   return { browser, disk, lock, tab, ...first }
@@ -49,6 +51,133 @@ const device = async (world: World, options: Parameters<World['browser']>[0] = {
 
 const valuesOf = (found: ReturnType<Awaited<ReturnType<typeof device>>['journal']['find']>) =>
   found.state === 'LISTED' ? found.values : found.state
+
+describe('browsing a local journal during a connection loss', () => {
+  test.each(['list', 'upload'])('a confirmed account mismatch during %s retires the open list before the page hears the switch', async step => {
+    const world = fknWorld()
+    let switching = false
+    const tab = await device(world, { account: 'alice' }, lib => ({
+      ...lib,
+      writeFile: (path, text) => {
+        if (switching) tab.browser.state.account = 'bob'
+        return lib.writeFile(path, text)
+      },
+    }))
+    await tab.link.check()
+    await tab.journal.save(FRIEREN, { title: 'Personal', progress: 1 })
+    const refresh = vi.fn(async () => {})
+    const view = offlineList(tab, refresh)
+    expect((await view.read(true))?.[0]?.summary.title).toBe('Personal')
+    refresh.mockClear()
+    tab.clearBrowse.mockClear()
+    if (step === 'upload') switching = true
+    else tab.browser.state.account = 'bob'
+    await tab.link.check()
+    expect(tab.browser.state.refused).toBe(1)
+    expect.soft(await view.read(true)).toBeNull()
+    expect.soft(refresh).toHaveBeenCalled()
+    expect.soft(tab.clearBrowse).toHaveBeenCalled()
+    expect(world.entriesIn('bob')).toEqual([])
+    tab.browser.account.notify()
+    await tab.link.idle()
+    await tab.journal.save(DUNGEON, { title: 'Other account', progress: 1 })
+    expect(await view.read(true)).toBeNull()
+    const next = offlineList(tab, refresh)
+    expect((await next.read(true))?.map(row => row.summary.title)).toEqual(['Other account'])
+    next.close()
+    view.close()
+    await tab.link.idle()
+  })
+
+  test('a same-account renewal offline keeps the verified list readable without accepting imports', async () => {
+    const tab = await device(fknWorld(), { account: 'alice' })
+    await tab.link.check()
+    await tab.journal.save(FRIEREN, { title: 'Personal', progress: 1 })
+    const rows = offlineList(tab, async () => {})
+    const first = await rows.read(true)
+    expect(first?.[0]?.summary.title).toBe('Personal')
+    tab.clearBrowse.mockClear()
+    const apply = await tab.link.prepareListImport(async () => true)
+    tab.browser.state.reachable = false
+    tab.browser.account.renew()
+    await tab.link.idle()
+    expect(await rows.read(true)).toEqual(first)
+    expect(tab.clearBrowse).not.toHaveBeenCalled()
+    expect(await apply!([{ identity: DUNGEON, values: { progress: 6 }, updatedAt: clock }], () => true)).toBe(0)
+    expect(await tab.link.prepareListImport(async () => true)).toBeUndefined()
+    rows.close()
+  })
+
+  test('a refused refresh of another device retires the view without delaying the next verified read', async () => {
+    const world = fknWorld()
+    const first = await device(world, { account: 'alice' })
+    await first.link.check()
+    let refused = false
+    const other = await device(world, { account: 'alice' }, lib => ({
+      ...lib,
+      readFile: async path => {
+        if (refused) throw Object.assign(new Error('Changed'), { code: 'FKN_ACCOUNT_CHANGED' })
+        return lib.readFile(path)
+      },
+    }))
+    await other.link.check()
+    const session = await other.disk.session()
+    await first.journal.save(FRIEREN, { progress: 2 })
+    await first.link.idle()
+    clock += REFRESH_MS
+    refused = true
+    await other.link.check()
+    expect(other.link.canBrowseOffline(session)).toBe(false)
+    expect(other.clearBrowse).toHaveBeenCalled()
+    refused = false
+    await other.link.check()
+    expect(other.link.canBrowseOffline(session)).toBe(true)
+    expect(valuesOf(other.journal.find(FRIEREN))).toMatchObject({ progress: 2 })
+    await other.link.idle()
+  })
+
+  test('only a previously verified account can keep reading, and a switch retires it immediately', async () => {
+    const world = fknWorld()
+    const tab = await device(world, { account: 'alice' })
+    await tab.link.check()
+    const alice = await tab.disk.session()
+    expect(tab.link.canBrowseOffline(alice)).toBe(true)
+    tab.browser.state.reachable = false
+    await tab.link.check()
+    expect(tab.link.canBrowseOffline(alice)).toBe(true)
+    const cold = await tab.tab()
+    await cold.link.check()
+    expect(cold.journal.device).toBe(alice.id)
+    expect(cold.link.canBrowseOffline(alice)).toBe(false)
+    tab.browser.account.signIn('bob')
+    expect(tab.link.canBrowseOffline(alice)).toBe(false)
+    await tab.link.idle()
+    expect(tab.link.canBrowseOffline(alice)).toBe(false)
+    tab.browser.state.reachable = true
+    await tab.link.check()
+    expect(tab.link.canBrowseOffline(alice)).toBe(false)
+    expect(tab.link.canBrowseOffline(await tab.disk.session())).toBe(true)
+  })
+
+  test('a locked list retires the last verification and a local guest keeps only its own device', async () => {
+    const world = fknWorld()
+    const guest = await device(world)
+    expect(guest.link.canBrowseOffline(await guest.disk.session())).toBe(true)
+    expect(guest.link.canBrowseOffline({ ...await guest.disk.session(), scope: 'account' })).toBe(false)
+    await guest.link.check()
+    expect(guest.link.canBrowseOffline(await guest.disk.session())).toBe(true)
+    expect(guest.link.canBrowseOffline({ ...await guest.disk.session(), id: 'some-other-device' })).toBe(false)
+    const tab = await device(world, { account: 'alice' })
+    await tab.link.check()
+    const alice = await tab.disk.session()
+    tab.browser.state.unlocked = false
+    await tab.link.check()
+    expect(tab.link.canBrowseOffline(alice)).toBe(false)
+    tab.browser.state.reachable = false
+    await tab.link.check()
+    expect(tab.link.canBrowseOffline(alice)).toBe(false)
+  })
+})
 
 describe('automatic tracker copies', () => {
   const samePage = async () => true

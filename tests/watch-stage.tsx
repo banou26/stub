@@ -7,6 +7,7 @@ import { filter, fromPromise, fromValue, mergeMap, never, pipe } from 'wonka'
 import { Link, Route, Router } from 'wouter'
 
 import { intl } from '../src/i18n'
+import OfflineBanner from '../src/router/offline/banner'
 import { useWatchViewport } from '../src/router/watch/viewport'
 import Party from '../src/router/party'
 import PartySync from '../src/components/party-sync'
@@ -92,9 +93,10 @@ const Browse = () => {
   </>
 }
 const Stage = () => {
-  const { player } = useWatchViewport()
+  const { player, docked } = useWatchViewport()
   return (
     <>
+      <OfflineBanner docked={docked}/>
       {player}
       <Route path="/search"><Browse/></Route>
       <Route path="/list"><Link href="/read/one">Read</Link></Route>

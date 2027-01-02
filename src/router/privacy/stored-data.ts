@@ -218,7 +218,7 @@ export const STORED: readonly StoredItem[] = [
   {
     id: 'fetched',
     title: 'Titles, artwork and streams',
-    what: 'What stub fetched to show you.',
+    what: 'What Stub fetched to show you, including summaries of up to 50 recent titles for browsing while offline. The recent titles clear when you switch accounts.',
     where: 'Memory, in this tab',
     lasts: 'Until you refresh or close the tab',
   },

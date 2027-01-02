@@ -18,6 +18,7 @@ import { pluginHref } from '../plugin-url'
 import { useInterfaceEntry } from '../interfaces/navigation'
 import { InterfaceBrowser } from '../interfaces/browser'
 import Header from '../components/header'
+import OfflineBanner from './offline/banner'
 import BuiltinAppearance from '../components/builtin-appearance'
 import Footer from '../components/footer'
 import PluginNotice from '../components/plugin-notice'
@@ -133,6 +134,7 @@ const Browsing = () => {
     <>
       <BuiltinAppearance/>
       <Header/>
+      <OfflineBanner docked={docked}/>
       <main className="content">
         {player}
         <Pages/>

@@ -9,6 +9,8 @@ import { memoryLocation } from 'wouter/memory-location'
 import { EITHER, TERMS } from '../../../src/tracking/terms'
 import { catalogues } from '../../languages'
 
+vi.mock('../../../src/worker', () => ({ openOfflineList: vi.fn() }))
+
 // HOR-1064 (a My list page), drawn from the lists the worker joins, with urql faked as one answer and a record of
 // every save the page sends.
 

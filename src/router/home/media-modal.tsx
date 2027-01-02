@@ -39,6 +39,8 @@ import { Chapters, ReadOn, useChapterList } from './chapters'
 import { Episodes, EpisodesPlaceholder, GET_MEDIA_DETAILS, SourceLinks, useAskedAddress, useSettledOnce, useTracking, useWatchSources } from './media-details'
 import { bookLine, filmLine, seriesLine, sideFacts } from './preview-facts'
 import NotFound from '../not-found'
+import OfflineDetails from '../offline/details'
+import { useOffline, useRememberTitle } from '../offline/store'
 import { getRoutePath, movedAddress, Route } from '../path'
 import { PREVIEW, showBox } from '../scroll-reset'
 import { scroller } from '../../party/scroll'
@@ -949,6 +951,7 @@ const MediaModal = ({ mediaNodes, closeTo = '/' }: { mediaNodes: GetReleasingMed
   const reading = book ? readOn(data?.media?.streamingLinks ?? [], intl.locale) : undefined
   const name = media?.titles?.at(0)?.title
   const title = useDisplayTitle(media?.titles, current && foundMedia?.titles)?.title
+  useRememberTitle(uri, current, title)
   useDocumentTitle(title)
   useCanonical(media?.uri ?? params.uri, name)
   useEffect(() => showBox(PREVIEW, scroller), [])
@@ -1245,4 +1248,45 @@ const MediaModal = ({ mediaNodes, closeTo = '/' }: { mediaNodes: GetReleasingMed
   )
 }
 
-export default MediaModal
+const offlineStyle = css`
+  z-index: ${layer.mediaModal};
+  background: rgba(0, 0, 0, .65);
+  display: grid;
+  justify-items: center;
+  align-items: safe center;
+  padding: 2rem;
+  .modal {
+    width: min(62rem, 100%);
+    min-width: 0;
+    background: var(--stub-surface, #181819);
+    border-radius: 1rem;
+  }
+  button {
+    display: grid;
+    place-items: center;
+    float: inline-end;
+    width: 4.4rem;
+    height: 4.4rem;
+    color: var(--stub-text, white);
+    background: transparent;
+    border: none;
+    cursor: pointer;
+  }
+  button:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
+`
+
+const OfflineModal = ({ closeTo }: { closeTo: string }) => {
+  const intl = useIntl()
+  const [, navigate] = useLocation()
+  const close = () => navigate(closeTo, { replace: true })
+  return <ModalBackdrop css={offlineStyle} onClose={close} label={intl.formatMessage({ id: 'Offline', defaultMessage: 'Offline' })}>
+    <button type="button" onClick={close} aria-label={intl.formatMessage({ id: 'Close', defaultMessage: 'Close' })}>
+      <X aria-hidden="true" size={20}/>
+    </button>
+    <OfflineDetails preview/>
+  </ModalBackdrop>
+}
+
+export default function Preview(props: Parameters<typeof MediaModal>[0]) {
+  return useOffline().offline ? <OfflineModal closeTo={props.closeTo ?? '/'}/> : <MediaModal {...props}/>
+}

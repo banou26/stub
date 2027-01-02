@@ -11,6 +11,8 @@ import { Link, useLocation, useParams } from 'wouter'
 import { MediaDescriptionContentType } from '../../generated/graphql'
 import Discussions from './discussions'
 import Themes from './themes'
+import OfflineDetails from '../offline/details'
+import { useOffline, useRememberTitle } from '../offline/store'
 import MediaFranchise from '../../components/media-franchise'
 import MediaRelations, { MediaRecommendations } from '../../components/media-relations'
 import MediaCategories, { categoriesStyle } from '../../components/media-categories'
@@ -679,6 +681,7 @@ const TitlePage = () => {
   const written = useRef<string | undefined>(undefined)
   const name = media?.titles.at(0)?.title
   const title = useDisplayTitle(media?.titles)
+  useRememberTitle(uri, current, title?.title)
   useLayoutEffect(() => {
     const moved = movedAddress(Route.TITLE, rawParams, media && { uri: media.uri, name }, written.current)
     if (!moved || firstSeasonRedirect(media?.seasons, currentUris)) return
@@ -871,4 +874,6 @@ const TitlePage = () => {
   )
 }
 
-export default TitlePage
+export default function Title() {
+  return useOffline().offline ? <OfflineDetails/> : <TitlePage/>
+}

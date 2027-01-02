@@ -211,6 +211,7 @@ export const accountLink = ({
   journal,
   cloud,
   onAccountChange,
+  clearBrowse,
   lock,
   now,
   uuid,
@@ -221,7 +222,8 @@ export const accountLink = ({
   journal: Journal
   cloud: TrackerCloud
   /** `account.onChange` of the @fkn/lib realm that `cloud` calls, which moves its account before any listener runs. */
-  onAccountChange: (listener: () => void) => unknown
+  onAccountChange: (listener: (change?: { switched: boolean }) => void) => unknown
+  clearBrowse?: () => void
   /** One link step at a time, across every tab of the origin. */
   lock: <T>(work: () => Promise<T>) => Promise<T>
   now: () => number
@@ -239,12 +241,23 @@ export const accountLink = ({
   // the steps the link starts by itself, for `idle`
   let running: Promise<unknown> = Promise.resolve()
   const account = accountGeneration()
+  let initialGuest: string | undefined = journal.device
   let verified: string | undefined
+  // A failed refresh can leave a verified list readable in this worker. It never permits an import.
+  let readable: string | undefined
+
+  const revokeBrowse = () => {
+    initialGuest = undefined
+    readable = undefined
+    clearBrowse?.()
+    for (const listener of listeners) listener()
+  }
 
   const readHeld = async () => parseJournal(await disk.read(HELD_FILE), 'held')
   const clearHeld = () => disk.write(HELD_FILE, JSON.stringify(emptyFile('held')))
 
   const report = async (session: Session, patch: Partial<LinkStatus>) => {
+    if (readable && (patch.locked || readable !== session.id)) revokeBrowse()
     const held = await readHeld()
     const own = parseJournal(await disk.read(deviceFile(session.id)), session.id)
     const next: LinkStatus = {
@@ -367,6 +380,7 @@ export const accountLink = ({
       if ('locked' in got || 'changed' in got) {
         // every other read would be refused the same way, and the next check may read again at once
         lastRead = undefined
+        if ('changed' in got) return got
         break
       }
     }
@@ -375,21 +389,32 @@ export const accountLink = ({
   }
 
   const check = async (): Promise<void> => {
-    const { call, current } = account.begin()
+    const { call: guarded, current } = account.begin()
+    // A real refusal can precede the account event. A skipped call after a renewal is not a refusal.
+    const call: Call = work => guarded(async () => {
+      const result = await work()
+      if ('changed' in result) revokeBrowse()
+      return result
+    })
     verified = undefined
     let session = await disk.session()
+    if (readable && readable !== session.id) revokeBrowse()
     // another tab may have moved the session: nothing this worker holds of the old one may stay on screen
     if (journal.device !== session.id) await journal.reload()
     const availability = await cloud.availability()
+    if (!current()) return
     if (availability === 'unknown') return report(session, { signedIn: null })
     if (availability === 'disconnected') {
       if (session.scope === 'account') {
+        if (readable) revokeBrowse()
         await leaveAccount(session)
         session = await disk.session()
       }
+      if (current() && session.scope === 'device') readable = session.id
       return report(session, { signedIn: false, locked: false })
     }
 
+    if (session.scope !== 'account' && readable) revokeBrowse()
     if (session.scope === 'account') {
       const listing = await call(() => cloud.list())
       if ('changed' in listing) return
@@ -398,9 +423,10 @@ export const accountLink = ({
         if (!await cloud.unlocked()) return report(session, { signedIn: true, locked: true })
         const refusal = await upload(session, call) ?? await readOthers(session, listing.ok, call)
         if (refusal && 'changed' in refusal) return
-        if (!refusal && current()) verified = session.id
+        if (!refusal && current()) readable = verified = session.id
         return report(await disk.session(), { signedIn: true, locked: refusal !== undefined && 'locked' in refusal, error: refusal && !('locked' in refusal) ? refusalText(refusal) : null })
       }
+      if (readable) revokeBrowse()
       await forgetAccount(session)
       session = await disk.session()
     }
@@ -413,7 +439,7 @@ export const accountLink = ({
     const listing = await call(() => cloud.list())
     const refusal = 'ok' in listing ? await readOthers(session, listing.ok, call) : undefined
     if ('changed' in listing || (refusal && 'changed' in refusal)) return
-    if ('ok' in listing && isOwn(session, listing.ok) && !refusal && current()) verified = session.id
+    if ('ok' in listing && isOwn(session, listing.ok) && !refusal && current()) readable = verified = session.id
     return report(session, { signedIn: true, locked: refusal !== undefined && 'locked' in refusal, error: null })
   }
 
@@ -441,14 +467,20 @@ export const accountLink = ({
 
   // @fkn/lib moves its own account before it calls this, so a call made before `moved` carries the
   // account the check that made it saw
-  void onAccountChange(() => {
+  void onAccountChange(change => {
     account.moved()
     verified = undefined
+    if (change?.switched !== false) revokeBrowse()
     start(check)
   })
 
   return {
     status: () => status,
+    canBrowseOffline: ({ id, scope }: Session) => {
+      if (scope !== status.where || id !== journal.device || status.locked) return false
+      // A device-only journal may be opened before the broker answers on a guest tab.
+      return id === readable || (scope === 'device' && initialGuest === id && !status.signedIn && !status.error)
+    },
     onStatus: (listener: () => void) => {
       listeners.add(listener)
       return () => { listeners.delete(listener) }

@@ -15,7 +15,7 @@ import { setDisabledOrigins } from './disabled-origins'
 import { holdPickedCountry } from '../sources/country'
 import { holdViewerLanguages } from '../viewer-languages'
 import { startGraph, exportAnswers, exportAsks, graphCounts, setMergeOrder, traceAnswer, traceGraph } from './graph'
-import { stubTrackerLink, trackingDevice, openRewind, clearTrackingHistory, importTrackingHistory } from '../sources/stub/tracker'
+import { stubTrackerLink, trackingDevice, openOfflineList, watchOfflineOwner, openRewind, clearTrackingHistory, importTrackingHistory } from '../sources/stub/tracker'
 import type { ExportSelection } from '../tracking/list-export'
 import { fetchImdbTitleCredits } from '../sources/omdb/extractor'
 import { fetchPerson, fetchPersonCreditsPage, type PersonCursors } from '../person'
@@ -113,6 +113,8 @@ export const osraResolvers = {
   trackingDevice,
   exportList: async (selection: ExportSelection, signal: AbortSignal) =>
     (await import('./list-export')).exportList(selection, signal),
+  openOfflineList,
+  watchOfflineOwner,
   openRewind,
   clearTrackingHistory,
   importTrackingHistory,

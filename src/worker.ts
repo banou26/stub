@@ -6,6 +6,7 @@ import { relayWorker } from '@fkn/lib'
 // @ts-expect-error
 import Worker from './worker/index?worker'
 import { fetch } from './utils/fetch'
+import { forgetOfflineBrowse } from './router/offline/store'
 import { sessionResolvers } from './tracking/site-sessions'
 import { readDisabledSources, watchDisabledSources } from './sources/disabled-sources'
 import { readPickedCountry, watchPickedCountry } from './sources/country'
@@ -39,7 +40,7 @@ void expose<typeof sessionResolvers>(
   }
 )
 
-const { handleRequest, registerRemoteSource, unregisterRemoteSource, configureRemoteSource, openRemoteSettings, closeRemoteSettings, remoteAccount, remoteCheck, remotePicker, remotePlayer, fetchRemoteChapters, finishSourceCheck, selectRemoteRelease, fetchRemoteCatalogItems, runRemoteCatalogAction, findRemoteSubtitles, loadRemoteSubtitle, selectRemoteSubtitle, exportAnswers, exportAsks, graphCounts, traceGraph, traceAnswer, startGraph, setDisabledSources, setPickedCountry, setMergeOrder, setViewerLanguages, trackerCheck, trackerFocused, trackingDevice, exportList, openRewind, clearTrackingHistory, importTrackingHistory, importTrackerList, searchScene, fetchPerson, fetchPersonCreditsPage, fetchImdbTitleCredits, readChapter } = await expose<WorkerResolvers>(
+const { handleRequest, registerRemoteSource, unregisterRemoteSource, configureRemoteSource, openRemoteSettings, closeRemoteSettings, remoteAccount, remoteCheck, remotePicker, remotePlayer, fetchRemoteChapters, finishSourceCheck, selectRemoteRelease, fetchRemoteCatalogItems, runRemoteCatalogAction, findRemoteSubtitles, loadRemoteSubtitle, selectRemoteSubtitle, exportAnswers, exportAsks, graphCounts, traceGraph, traceAnswer, startGraph, setDisabledSources, setPickedCountry, setMergeOrder, setViewerLanguages, trackerCheck, trackerFocused, trackingDevice, exportList, openOfflineList, watchOfflineOwner, openRewind, clearTrackingHistory, importTrackingHistory, importTrackerList, searchScene, fetchPerson, fetchPersonCreditsPage, fetchImdbTitleCredits, readChapter } = await expose<WorkerResolvers>(
   {},
   {
     transport: worker,
@@ -48,7 +49,7 @@ const { handleRequest, registerRemoteSource, unregisterRemoteSource, configureRe
 )
 
 // Before the engine boots, so its first pass merges in the viewer's order and none re-merges for it.
-await setMergeOrder(readMergeOrder())
+await Promise.all([setMergeOrder(readMergeOrder()), watchOfflineOwner(async () => forgetOfflineBrowse())])
 watchMergeOrder(() => { void setMergeOrder(readMergeOrder()) })
 
 // Every subscription needs a seeded catalogue and a running scheduler on its first read.
@@ -93,6 +94,7 @@ export {
   trackerFocused,
   trackingDevice,
   exportList,
+  openOfflineList,
   openRewind,
   clearTrackingHistory,
   importTrackingHistory,
