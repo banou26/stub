@@ -50,7 +50,8 @@ test.beforeAll(async () => {
       name: 'watch-stage-fakes',
       enforce: 'pre',
       load: id => id === join(ROOT, 'src/party/index.ts') ? `export * from ${JSON.stringify(join(ROOT, 'tests/watch-stage-party.ts'))}` : undefined,
-      resolveId: (source, importer) => source === '@fkn/lib/packages' && importer === join(ROOT, 'src/router/watch/identify.ts')
+      resolveId: (source, importer) => source === '@fkn/lib/packages' &&
+        (importer === join(ROOT, 'src/router/watch/identify.ts') || importer?.includes('/@banou/magni/'))
         ? join(ROOT, 'tests/watch-stage-music.ts')
         : source === '@fkn/lib/packages' && importer?.includes('/@banou/social/')
           ? join(ROOT, 'tests', 'fake-social.ts')
@@ -738,8 +739,8 @@ for (const [journey, run] of [['', fullscreenAcrossEpisodes], [' for a plugin tw
   })
 }
 
-test('music identification is manual, keeps the result on the player and releases the tab on cancel and episode change', async ({ page }) => {
-  test.setTimeout(50_000)
+test('music identification is manual, can repeat and releases the tab on cancel and episode change', async ({ page }) => {
+  test.setTimeout(65_000)
   await serve(page)
   await page.setViewportSize({ width: 360, height: 760 })
   await page.addInitScript(() => {
@@ -779,17 +780,23 @@ test('music identification is manual, keeps the result on the player and release
   await trigger.click()
   await expect(control).toContainText('Shazam')
   await expect(html).not.toHaveAttribute('data-music-requests', /.+/)
+  await expect(html).not.toHaveAttribute('data-music-install', /.+/)
   const share = control.getByRole('button', { name: 'Share tab audio' })
   await share.click()
   await expect(control).toContainText('Listening')
   await expect(html).toHaveAttribute('data-music-requests', '1')
+  await expect(html).toHaveAttribute('data-music-install', 'pending')
+  await expect(html).not.toHaveAttribute('data-music-stopped', '1')
   await control.getByRole('button', { name: 'Cancel' }).click()
   await expect(html).toHaveAttribute('data-music-stopped', '1')
+  await expect(html).toHaveAttribute('data-music-install', 'cancelled')
   await expect(html).not.toHaveAttribute('data-music-connected', 'yes')
   await share.click()
   await expect(control.getByRole('link', { name: 'Shazam' })).toHaveAttribute('href', 'https://www.shazam.com/track/123', { timeout: 18_000 })
+  await expect(html).toHaveAttribute('data-music-install', 'added')
   await expect(html).toHaveAttribute('data-music-stopped', '2')
   await expect(html).toHaveAttribute('data-music-closed', 'yes')
+  await expect(html).toHaveAttribute('data-music-scans', '1')
   const player = await page.locator('.stage .player-container').boundingBox()
   const panel = await control.locator('.music-panel').boundingBox()
   expect(panel!.x).toBeGreaterThanOrEqual(player!.x)
@@ -801,8 +808,15 @@ test('music identification is manual, keeps the result on the player and release
   await song.click()
   await share.click()
   await expect(html).toHaveAttribute('data-music-requests', '3')
-  await page.evaluate(path => history.pushState(null, '', path), pluginWatchPath(2))
+  await expect(html).toHaveAttribute('data-music-scans', '2', { timeout: 18_000 })
+  await expect(html).toHaveAttribute('data-music-closed', 'yes')
   await expect(html).toHaveAttribute('data-music-stopped', '3')
+  await expect(song).toBeVisible()
+  await share.click()
+  await expect(html).toHaveAttribute('data-music-requests', '4')
+  await page.evaluate(path => history.pushState(null, '', path), pluginWatchPath(2))
+  await expect(html).toHaveAttribute('data-music-stopped', '4')
+  await expect(html).toHaveAttribute('data-music-scans', '2')
   await expect(trigger).toHaveAttribute('aria-expanded', 'false')
   await expect(song).toHaveCount(0)
 })
@@ -817,6 +831,7 @@ test('the built-in player asks only its own frame for a sample and honours a ref
   await control.getByRole('button', { name: 'Identify music' }).click()
   await control.getByRole('button', { name: 'Listen', exact: true }).click()
   await expect(frame.locator('html')).toHaveAttribute('data-requested', 'evaluation')
+  await expect(page.locator('html')).not.toHaveAttribute('data-music-install', /.+/)
   await expect(page.locator('html')).not.toHaveAttribute('data-music-connected', 'yes')
   await expect(control.getByRole('button', { name: 'Listen', exact: true })).toBeVisible()
   expect(await fullscreenElement(page)).toBe('stage')

@@ -47,3 +47,35 @@ test('removing an older surface cannot remove the current player’s audio contr
   try { expect(playerAudio(iframe)).toBe(current) } finally { unmount(second) }
   expect(playerAudio(iframe)).toBeUndefined()
 })
+
+test('a frame signals capture once after permission and the signal expires with the player', async () => {
+  vi.stubGlobal('location', new URL('https://stub.test/'))
+  const sample = Promise.withResolvers<ArrayBuffer>()
+  const evaluate = vi.fn((_fn: unknown, _options: { cancel: string }) => sample.promise)
+  const on = vi.fn((_type: string, _listener: (event: { data: string }) => void) => {})
+  const off = vi.fn()
+  const frame = { requestPermissions: async () => [{ allow: true }], evaluate, on, off } as unknown as Frame
+  const started = vi.fn<(_: AbortSignal) => void>()
+  const host = mount(<Player frame={frame}/>)
+  try {
+    const pending = playerAudio(iframe)!(new AbortController().signal, started)
+    await vi.waitFor(() => expect(evaluate).toHaveBeenCalledOnce())
+    const [, options] = evaluate.mock.calls[0]!
+    expect(options).toMatchObject({ appOrigin: 'https://stub.test', video: 'video' })
+    expect(() => structuredClone(options)).not.toThrow()
+    const [, send] = on.mock.calls[0]!
+    send({ data: 'a different recording' })
+    expect(started).not.toHaveBeenCalled()
+    send({ data: options.cancel })
+    expect(started).toHaveBeenCalledOnce()
+    expect(started.mock.calls[0]![0].aborted).toBe(false)
+    sample.resolve(new ArrayBuffer(12))
+    await pending
+    expect(started).toHaveBeenCalledOnce()
+    expect(off).toHaveBeenCalledExactlyOnceWith('message', send)
+  } finally {
+    unmount(host)
+    vi.unstubAllGlobals()
+  }
+  expect(started.mock.calls[0]![0].aborted).toBe(true)
+})

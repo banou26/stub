@@ -1,4 +1,4 @@
-import type { Result } from './identify'
+import type { Result } from '@banou/magni'
 
 import { css } from '@emotion/react'
 import { Music, X } from 'lucide-react'
@@ -89,13 +89,15 @@ export const MusicControl = ({ embed }: { embed?: HTMLIFrameElement | null }) =>
   const label = intl.formatMessage({ id: 'Identify music', defaultMessage: 'Identify music' })
   const close = intl.formatMessage({ id: 'Close', defaultMessage: 'Close' })
   const cancel = intl.formatMessage({ id: 'Cancel', defaultMessage: 'Cancel' })
-  const song = typeof result === 'object' ? result.song : undefined
+  const song = result?.status === 'match' ? result.track : undefined
+  const shazam = song?.url && /(^|\.)shazam\.com$/.test(new URL(song.url).hostname) ? song.url : undefined
   const match = song && [song.title, song.artist].join(' · ')
+  const unheard = result?.status === 'error' && ['no-audio', 'sparse', 'too-short', 'unreadable', 'unsupported'].includes(result.reason)
   const status = phase === 'listening' ? intl.formatMessage({ id: 'Listening…', defaultMessage: 'Listening…' })
     : phase === 'searching' ? intl.formatMessage({ id: 'Searching...', defaultMessage: 'Searching...' })
-    : result === 'miss' ? intl.formatMessage({ id: 'No results found.', defaultMessage: 'No results found.' })
-    : result === 'no-audio' ? intl.formatMessage({ id: 'No audio detected.', defaultMessage: 'No audio detected.' })
-    : result === 'error' ? intl.formatMessage({ id: 'Search did not answer.', defaultMessage: 'Search did not answer.' })
+    : result?.status === 'no-match' ? intl.formatMessage({ id: 'No results found.', defaultMessage: 'No results found.' })
+    : unheard ? intl.formatMessage({ id: 'No audio detected.', defaultMessage: 'No audio detected.' })
+    : result?.status === 'error' ? intl.formatMessage({ id: 'Search did not answer.', defaultMessage: 'Search did not answer.' })
     : undefined
   const stop = () => {
     active.current?.abort()
@@ -104,7 +106,7 @@ export const MusicControl = ({ embed }: { embed?: HTMLIFrameElement | null }) =>
   }
   const dismiss = () => {
     stop()
-    setResult(previous => typeof previous === 'object' ? previous : undefined)
+    setResult(previous => previous?.status === 'match' ? previous : undefined)
     setOpen(false)
   }
   useLayoutEffect(() => {
@@ -129,7 +131,7 @@ export const MusicControl = ({ embed }: { embed?: HTMLIFrameElement | null }) =>
   }, [open])
 
   const canShare = typeof navigator.mediaDevices?.getDisplayMedia === 'function'
-  const direct = open && !(canShare && result === 'no-audio') && playerAudio(embed)
+  const direct = open && !(canShare && unheard) && playerAudio(embed)
   const share = !direct && canShare
   const start = async () => {
     if (active.current) return stop()
@@ -160,7 +162,7 @@ export const MusicControl = ({ embed }: { embed?: HTMLIFrameElement | null }) =>
             {song ? <p>
               <bdi><strong>{song.title}</strong></bdi>
               <bdi>{song.artist}</bdi>
-              {song.url && <a href={song.url} target="_blank" rel="noopener noreferrer">{provider}</a>}
+              {shazam && <a href={shazam} target="_blank" rel="noopener noreferrer">{provider}</a>}
             </p> : status && <p>{status}</p>}
           </div>
           {!phase && (direct || share)

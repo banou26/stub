@@ -94,6 +94,6 @@ export default defineConfig({
     //
     // The SDK now has a Node entry too. Resolve mocks and browser imports through
     // Vite together or the real frame API runs in tests with a mock document.
-    server: { deps: { inline: ['@fkn/lib', /graphql-yoga/, /@envelop\//, /@graphql-tools\//, /@whatwg-node\//, /@emotion\//, /wouter/, /use-sync-external-store/, /@xyflow\//, /zustand/, /classcat/, /@banou\/media-player/, /@banou\/social/, /@videojs\//, /@floating-ui\//, /react-intl/] } },
+    server: { deps: { inline: ['@fkn/lib', /graphql-yoga/, /@envelop\//, /@graphql-tools\//, /@whatwg-node\//, /@emotion\//, /wouter/, /use-sync-external-store/, /@xyflow\//, /zustand/, /classcat/, /@banou\/magni/, /@banou\/media-player/, /@banou\/social/, /@videojs\//, /@floating-ui\//, /react-intl/] } },
   },
 })

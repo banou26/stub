@@ -241,6 +241,7 @@
   },
   "devDependencies": {
     "@banou/fkn-3p-auth": "^0.2.1",
+    "@banou/magni": "^0.1.1",
     "@banou/media-player": "^0.10.86",
     "@banou/ponyfill": "^0.0.29",
     "@banou/social": "^0.1.5",
