@@ -9,7 +9,7 @@ import Draggable from '../../components/draggable'
 import KindTag from '../../components/kind-tag'
 import { MediaFriends } from '../../components/media-friends'
 import { CARD_COVER, posterImages } from '../../components/media-title'
-import { posterStyle } from '../../components/poster'
+import { PosterLabel, posterStyle } from '../../components/poster'
 import { isRightToLeft } from '../../i18n'
 import { isSameShow, standsInFor } from '../../utils/theater'
 import { useCoverUrl } from '../../utils/use-cover-url'
@@ -39,7 +39,7 @@ const ShowCard = ({ media, featured, load, pick, hover, cancel }: {
   const title = media.titles?.[0]?.title
   const label = title || intl.formatMessage({ id: 'Unknown title', defaultMessage: 'Unknown title' })
   const images = featured || load ? posterImages(media.covers ?? [], media.banners) : []
-  const poster = useCoverUrl(images, media, { standIn: true, ...CARD_COVER })
+  const poster = useCoverUrl(images, media, { standIn: true, ...CARD_COVER, portraitCount: media.covers.length })
   const synopsis = featured && media.shortDescriptions?.[0]?.shortDescription
   const episodes = featured && episodesLabel(media)
   return (
@@ -58,7 +58,7 @@ const ShowCard = ({ media, featured, load, pick, hover, cancel }: {
         {episodes && <span className="count">{episodes}</span>}
         {synopsis && <p className="short-description">{synopsis}</p>}
       </div>
-      <KindTag media={media}/>
+      {featured ? <KindTag media={media}/> : <PosterLabel media={media}/>}
       <MediaFriends uri={media.uri} medium="VIDEO" view="compact"/>
     </div>
   )

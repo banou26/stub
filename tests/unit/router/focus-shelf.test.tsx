@@ -22,7 +22,7 @@ const show = (id: string, title: string): Shows[number] => {
     ...node, titles: [{ language: 'en', title }], categories: [MediaCategory.Series],
     shortDescriptions: [{ language: 'en', shortDescription: `Synopsis ${id}` }],
     handles: [{ relation: MediaHandleRelation.SameAs, node }],
-    trailers: [], covers: [], banners: [], episodeCount: 10,
+    trailers: [], covers: [], banners: [], genres: [], episodeCount: 10,
   }
 }
 

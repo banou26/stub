@@ -10,7 +10,8 @@ import { useMemo } from 'preact/hooks'
 import { Link } from 'wouter'
 
 import { intl } from '../i18n'
-import { bookCount, episodesLabel } from '../router/title/facts'
+import { bookCount } from '../router/title/facts'
+import { isMovieMedia, runtimeText } from '../router/home/movie'
 import { isAniListCover } from '../sources/cover'
 import { bookCategoryOf } from '../worker/graph/plugins/origins'
 import { MediaFriends } from './media-friends'
@@ -142,11 +143,14 @@ type Props = Omit<HTMLAttributes<HTMLDivElement>, 'style'> & {
   style?: AllCSSProperties
   media: Pick<Media, 'titles' | 'covers' | 'episodeCount' | 'chapterCount' | 'volumeCount'> & CoverOwner & {
     banners?: Media['banners']
+    ratings?: Media['ratings']
+    duration?: number | null
     type?: string | null
     categories?: readonly string[] | null
   }
   to: Path
   layout?: 'poster' | 'landscape'
+  posterBox?: { width: number, height: number }
   ellipsis?: boolean
   standIn?: boolean
   kind?: ReactNode
@@ -157,11 +161,16 @@ export const posterImages = (covers: Media['covers'] = [], banners: Media['banne
 
 const countOf = (media: Props['media']) => {
   const work = { ...media, type: media.type as MediaType }
-  return bookCategoryOf(media.type) ? bookCount(work) : episodesLabel(work)
+  if (bookCategoryOf(media.type)) return bookCount(work)
+  if (isMovieMedia(media)) return runtimeText(media.duration)
+  return media.episodeCount ? intl.formatMessage({
+    id: '{count, plural, one {{count} EP} other {{count} EPS}}',
+    defaultMessage: '{count, plural, one {{count} EP} other {{count} EPS}}',
+  }, { count: media.episodeCount }) : undefined
 }
 
 /** Home supplies a layout and optional progress. The search grid supplies its kind as a line below the title. */
-const MediaTitle = ({ media, to, layout, ellipsis = true, standIn = false, kind, children, ...rest }: Props) => {
+const MediaTitle = ({ media, to, layout, posterBox, ellipsis = true, standIn = false, kind, children, ...rest }: Props) => {
   const title = media.titles?.at(0)?.title
   const { covers, banners } = media
   const images = useMemo(() => layout === 'landscape' ? headerImages({ covers, banners })
@@ -169,7 +178,8 @@ const MediaTitle = ({ media, to, layout, ellipsis = true, standIn = false, kind,
   // A cached portrait, however sharp, must give way to the landscape still when it loads.
   const coverUrl = useCoverUrl(images, media, layout === 'landscape'
     ? { standIn, box: banners?.length ? undefined : LANDSCAPE_BOX }
-    : { standIn, ...CARD_COVER })
+    : { standIn, ...CARD_COVER, box: posterBox ?? CARD_COVER.box, portraitCount: covers.length })
+  const mal = layout === 'poster' && !kind && media.ratings?.find(rating => rating.source === 'MAL' && rating.scale === 10 && rating.value > 0 && rating.value <= 10)
 
   return (
     <div
@@ -187,7 +197,8 @@ const MediaTitle = ({ media, to, layout, ellipsis = true, standIn = false, kind,
       />
       {layout
         ? <PosterCaption to={to} title={title || intl.formatMessage({ id: 'Unknown title', defaultMessage: 'Unknown title' })}
-            progress={kind} count={kind ? undefined : countOf(media)}/>
+            progress={kind} count={kind || layout === 'landscape' ? undefined : countOf(media)}
+            rating={mal ? `${mal.source} ${mal.value.toFixed(2)}` : undefined}/>
         : <div className="information">
           <div className="title">
             <Link to={to} className="title-text">

@@ -6,7 +6,7 @@ import type { Kinded } from '../../components/kind-tag'
 import type { RowCard, RowCellProps } from './card-row'
 
 import { css } from '@emotion/react'
-import { useContext } from 'preact/hooks'
+import { useContext, useState } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 import { Link } from 'wouter'
 
@@ -14,13 +14,16 @@ import { readAutoPause, watchAutoPause } from '../../tracking/auto-pause-setting
 import { useSetting } from '../../utils/use-setting'
 import { usePositions } from '../../utils/watch-positions'
 import { useWatchCards } from '../../utils/watch-cards'
-import { PosterCaption, posterStyle } from '../../components/poster'
+import { CARD_COVER } from '../../components/media-title'
+import { useCoverUrl } from '../../utils/use-cover-url'
+import { malLargeImage } from '../../sources/mal-image'
+import { PosterCaption, PosterLabel, posterStyle } from '../../components/poster'
 import { WatchProgress } from '../../components/watch-progress'
 import { continueWatching, listedIn } from './continue-watching'
 import { followsSeries } from './episode-alerts'
 import { EpisodeHeading, EpisodeOffer } from './episode-notifications'
 import { getRoutePath, Route } from '../path'
-import KindTag, { kindOf } from '../../components/kind-tag'
+import { kindOf } from '../../components/kind-tag'
 import { HomeMediaCard } from './media-section'
 import RowTitle from './row-title'
 import CardRow from './card-row'
@@ -59,22 +62,33 @@ export const useNewEpisodes = (category: HomeTab = null) => {
 
 type NewEpisode = ReturnType<typeof useNewEpisodes>['episodes'][number]
 
-/**
- * A card of a work on the viewer's lists, which opens its preview: the cover, the title, `children` under it, and the
- * format its list names, else the one `stored` names.
- */
+const portraits = (work: NewEpisode['work'], stored?: NewEpisode['stored']) => {
+  const urls = work.covers?.length ? work.covers : work.summary.cover ? [work.summary.cover] : []
+  const covers = urls.flatMap(url => {
+    const large = malLargeImage(url)
+    return large === url ? [{ url }] : [{ url: large }, { url }]
+  })
+  return [...covers, ...(stored?.covers ?? [])]
+}
+
+/** A linked poster on the full list or the Continue reading shelf. */
 export const ListedCard = ({ work, stored, style, children, episodeUri, share }: {
   work: NewEpisode['work'], stored?: Kinded, style?: CSSProperties, children: ComponentChildren, episodeUri?: string, share?: number
-}) => (
-  <Link to={episodeUri ? getRoutePath(Route.WATCH, { mediaUri: work.uri, episodeUri }) : getRoutePath(Route.MEDIA, { uri: work.uri, name: work.summary.title })}
-    css={posterStyle} data-layout="poster" className="card" style={style}>
-    {work.summary.cover ? <img src={work.summary.cover} alt="" loading="lazy"/> : undefined}
-    <PosterCaption title={work.summary.title ?? work.uri} progress={<span className="facts">{children}</span>}/>
-    {/* a device's own list names no format */}
-    <KindTag media={work.type ? work : stored ?? work}/>
-    <WatchProgress share={share}/>
-  </Link>
-)
+}) => {
+  const covers = portraits(work)
+  // Keep the full list lazy. Check alternatives only when the browser has tried the first image.
+  const [seen, setSeen] = useState(false)
+  const cover = useCoverUrl(seen && covers.length > 1 ? covers : undefined, { _id: work._id, uri: work.uri }, CARD_COVER) ?? covers[0]?.url
+  return (
+    <Link to={episodeUri ? getRoutePath(Route.WATCH, { mediaUri: work.uri, episodeUri }) : getRoutePath(Route.MEDIA, { uri: work.uri, name: work.summary.title })}
+      css={posterStyle} data-layout="poster" className="card" style={style}>
+      {cover && <img src={cover} alt="" loading="lazy" onLoad={() => setSeen(true)} onError={() => setSeen(true)}/>}
+      <PosterCaption title={work.summary.title ?? work.uri} progress={<span className="facts">{children}</span>}/>
+      <PosterLabel media={work.type || work.studios?.length ? work : stored ?? work}/>
+      <WatchProgress share={share}/>
+    </Link>
+  )
+}
 
 const EpisodeFacts = ({ work, next, count }: Pick<NewEpisode, 'work' | 'next' | 'count'>) => {
   const intl = useIntl()
@@ -102,8 +116,7 @@ const Cell = ({ style, columnIndex, card, episodes }: RowCellProps<{ episodes: N
   const episode = episodes[columnIndex]
   if (!episode) return null
   const { work, stored, next, count } = episode
-  const { title, cover } = work.summary
-  // A tracker supplies a single title and cover. Reuse its summary without requesting every title page.
+  const { title } = work.summary
   const kind = kindOf(work.type ? work : stored ?? work)
   return (
     <HomeMediaCard
@@ -115,7 +128,8 @@ const Cell = ({ style, columnIndex, card, episodes }: RowCellProps<{ episodes: N
         _id: work._id,
         uri: work.uri,
         titles: [{ title: title ?? work.uri, language: 'und' }],
-        covers: cover ? [{ url: cover }] : [],
+        covers: portraits(work, stored),
+        studios: work.studios?.length ? work.studios : stored?.studios,
         trailers: [],
         shortDescriptions: [],
         type: work.type ?? stored?.type,

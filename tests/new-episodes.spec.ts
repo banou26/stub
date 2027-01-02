@@ -201,13 +201,13 @@ test('Continue watching matches the catalogue posters and Home skips recommendat
     await expect(row.first().locator('.title-text')).toHaveAttribute('href', (await row.first().locator('.link').getAttribute('href'))!)
     expect(theirCard.width, `${width}: the size of the catalogue cards`).toBe(width === 390 ? 150 : 250)
     // the device's own list names no format, stub's merged data does
-    const tags = row.locator('.kind-tag')
+    const tags = row.locator(':scope > .kind-tag, :scope > .studio')
     await expect(tags, `${width}: every card is tagged`).toHaveCount(count)
     const tag = await box(tags.first())
     expect(tag.x > ownCard.x && tag.x + tag.width < ownCard.x + ownCard.width && tag.y > ownCard.y && tag.y + tag.height < ownCard.y + ownCard.height, `${width}: the tag sits inside its card`).toBe(true)
     for (const shelf of [watching, seasonRow]) {
       const title = shelf.locator('.category-item .information .title').first()
-      await expect(title).toHaveCSS('font-size', width === 390 ? '14px' : '22px')
+      expect(await title.evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeCloseTo(ownCard.width * .0978, 1)
     }
     const [watchNow, seasonNow] = [await box(watching), await box(seasonRow)]
     expect(seasonNow.y - (watchNow.y + watchNow.height), `${width}: room between Continue watching and Current season`).toBeGreaterThanOrEqual(width === 390 ? 25 : 40)

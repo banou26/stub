@@ -97,11 +97,13 @@ test('a row names the score\'s users grouped, the episodes and the next airing t
     .toEqual(['1 user', 'TV Show', '1 episode'])
 })
 
-test('a row\'s preview names its episodes, and a count no source gave as a question mark', () => {
+test('a preview names only known episode counts and lists distinct genres', () => {
   const preview = (episodeCount: number | null) =>
     draw(<MediaPreview ref={{ current: null }} media={{ ...AIRING, trailers: [], episodeCount } as never}/>).text('.episodes')
   // a lone episode read "1 Episodes" until the plural was a message
-  expect([preview(1180), preview(1), preview(null)]).toEqual([['1180 Episodes'], ['1 Episode'], ['? Episodes']])
+  expect([preview(1180), preview(1), preview(null)]).toEqual([['1180 Episodes'], ['1 Episode'], []])
+  const row = draw(<MediaPreview media={{ ...AIRING, trailers: [], genres: ['Action', 'Action', 'Comedy'] } as never}/>)
+  expect(row.text('.genres')).toEqual(['Action · Comedy'])
 })
 
 // a film is one work, so it names no episode count, the one a source gave or a question mark

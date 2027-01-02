@@ -45,7 +45,7 @@ test('a poster and search both honor a viewer’s custom cover order and keep th
   const media = { covers, episodeCount: 12 }
   const poster = await draw('poster', media)
   expect(poster.style.backgroundImage).toContain('custom.jpg')
-  expect(poster.querySelector('.count')?.textContent).toBe('12 Episodes')
+  expect(poster.querySelector('.count')?.textContent).toBe('12 EPS')
   const grid = await draw(undefined, { covers: covers.map(({ url }) => ({ url: url + '?grid' })), episodeCount: 12 })
   expect(grid.style.backgroundImage).toContain('custom.jpg')
   expect(grid.querySelector('.information')?.textContent).toBe(title)
@@ -87,6 +87,15 @@ test('a book counts chapters and a film omits the episode count', async () => {
   expect(book.querySelector('.count')?.textContent).toBe('24 Chapters')
   const film = await draw('landscape', { type: 'MOVIE', episodeCount: 1 })
   expect(film.querySelector('.count')).toBeNull()
+})
+
+test('a portrait uses the exact source score and a movie runtime without guessing from a percentage', async () => {
+  const film = await draw('poster', { type: 'MOVIE', duration: 126, ratings: [{ source: 'MAL', value: 8.4, scale: 10 }] })
+  expect(film.querySelector('.count')?.textContent).toBe('2h 6m')
+  expect(film.querySelector('.rating')?.textContent).toBe('MAL 8.40')
+  const show = await draw('poster', { episodeCount: 1, ratings: [{ source: 'AniList', value: 87, scale: 100 }] })
+  expect(show.querySelector('.count')?.textContent).toBe('1 EP')
+  expect(show.querySelector('.rating')).toBeNull()
 })
 
 test('a pending title still names its keyboard link and does not request missing artwork', async () => {

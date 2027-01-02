@@ -4,6 +4,8 @@ import type { Path } from 'wouter'
 import { css } from '@emotion/react'
 import { Link } from 'wouter'
 
+import KindTag, { type Kinded } from './kind-tag'
+
 export const posterStyle = css`
   position: relative;
   display: block;
@@ -60,7 +62,6 @@ export const posterStyle = css`
       padding: .3rem .75rem;
       border: 1px solid #ffffffad;
       border-radius: 2rem;
-      background: #080b1873;
       font-size: 1.05rem;
       font-weight: 500;
       line-height: 1.2;
@@ -86,33 +87,52 @@ export const posterStyle = css`
       opacity: calc(1 - var(--lift-art, 0));
     }
 
-    /* Reserve the type line so a late format never shifts the title. */
-    > .information {
-      inset: 0 0 auto;
-      padding: 3.9rem 1rem 0;
-      text-shadow: 0 1px 5px #0006;
-      .title {
-        font-weight: 780;
-        line-height: 1.02;
-        letter-spacing: -.035em;
-        text-transform: uppercase;
-      }
-      .medium { font-size: .86em; }
-      .long { font-size: .75em; }
-    }
-    > .kind-tag {
-      inset: 2rem 1rem auto;
-      padding: 0;
-      background: none;
+    container-type: inline-size;
+    > .information, > .kind-tag, > .studio {
+      font-family: Poppins, Montserrat, system-ui, sans-serif;
       text-align: center;
       text-transform: uppercase;
-      letter-spacing: .04em;
-      font-size: 1rem;
+      text-shadow: 0 1px 4px #0006;
+    }
+
+    /* Reserve the studio line while the catalogue is still filling in the title. */
+    > .information {
+      inset: 0 0 auto;
+      padding: max(2.55rem, 13.45cqw) 5cqw 0;
+      .title {
+        font-size: 9.78cqw;
+        font-weight: 700;
+        line-height: 1.07;
+      }
+      .medium { font-size: max(1.25rem, 8.85cqw); }
+      .long { font-size: max(1.15rem, 7.48cqw); }
+      .kind-line, .count {
+        font-size: max(.95rem, 3.54cqw);
+        line-height: 1.12;
+        padding: max(.15rem, 1.12cqw) 2.92cqw;
+        border-radius: 10rem;
+        vertical-align: top;
+        background: transparent;
+        margin-top: max(.45rem, 2.45cqw);
+      }
+      .count + .count { margin-inline-start: 1.85cqw; }
+      .facts > .new { color: inherit; }
+    }
+    > .kind-tag, > .studio {
+      position: absolute;
+      inset: 8.35cqw 5cqw auto;
+      padding: 0;
+      background: none;
+      border-radius: 0;
+      font-size: max(.9rem, 3.45cqw);
       font-weight: 500;
-      line-height: 1.25;
+      line-height: 1.1;
       text-shadow: 0 1px 4px #0008;
+      white-space: nowrap;
+      pointer-events: none;
       overflow: hidden;
       text-overflow: ellipsis;
+      opacity: calc(1 - var(--lift-art, 0));
     }
   }
 
@@ -134,22 +154,22 @@ export const posterStyle = css`
 
   @media (max-width: 768px) {
     border-radius: 1.1rem;
-    &[data-layout='poster'] > .kind-tag { top: 1.2rem; font-size: .9rem; }
-    &[data-layout='poster'] > .information {
-      padding: 2.7rem .6rem 0;
-      .title { font-size: 1.4rem; }
-      .kind-line, .count { margin-top: .5rem; padding: .2rem .6rem; font-size: 1rem; }
-    }
     > .information .title { font-size: 1.6rem; }
     > .information .kind-line, > .information .count { font-size: 1.1rem; }
   }
 `
 
+/** The format stands in until the catalogue names a studio. */
+export const PosterLabel = ({ media }: { media: Kinded & { studios?: readonly string[] | null } }) => {
+  const studio = media.studios?.find(name => name.trim())
+  return studio ? <span className="studio" dir="auto">{studio}</span> : <KindTag media={media}/>
+}
+
 /** A listed work is already a link. Catalogue cards use a separate, keyboard-accessible title link. */
-export const PosterCaption = ({ title = '', to, progress, count }: {
-  title?: string, to?: Path, progress?: ComponentChildren, count?: string
+export const PosterCaption = ({ title = '', to, progress, count, rating }: {
+  title?: string, to?: Path, progress?: ComponentChildren, count?: string, rating?: string
 }) => {
-  const name = `title-text${title.length > 46 ? ' long' : title.length > 28 ? ' medium' : ''}`
+  const name = `title-text${title.length > 34 ? ' long' : title.length > 24 ? ' medium' : ''}`
   return (
     <div className="information">
       <div className="title">
@@ -158,6 +178,7 @@ export const PosterCaption = ({ title = '', to, progress, count }: {
           : <span className={name} dir="auto">{title}</span>}
       </div>
       {progress ? <div className="kind-line">{progress}</div> : count && <span className="count">{count}</span>}
+      {rating && <span className="count rating" dir="ltr">{rating}</span>}
     </div>
   )
 }
