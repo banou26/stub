@@ -1334,6 +1334,23 @@ describe('the address names the work', () => {
   const frieren = work(1, 'Frieren')
   const NAMED = '%E8%91%AC%E9%80%81%E3%81%AE%E3%83%95%E3%83%AA%E3%83%BC%E3%83%AC%E3%83%B3'
 
+  test('More details follows new catalogue IDs while the preferred spelling stays out of both URLs', () => {
+    vi.stubGlobal('localStorage', memoryStorage())
+    setTitlePreference('jp')
+    const { answer, history } = open('/media/' + frieren.uri, () =>
+      <TitlePreferenceProvider><MediaModal mediaNodes={[]}/></TitlePreferenceProvider>)
+    const titles = [frieren.titles[0]!, { language: 'jp', title: '葬送のフリーレン', score: 1 }]
+    for (const uri of [frieren.uri, 'ag:(anilist:1,mal:2)']) {
+      const current = { ...frieren, titles, uri }
+      answer(current, frieren.uri)
+      expect(modal().querySelector('.hero .stack > .title')?.textContent).toBe('葬送のフリーレン')
+      expect(history).toEqual([`/media/${uri}/frieren`])
+      const details = modal().querySelector('a.more')
+      expect(details?.textContent).toBe('More details')
+      expect(details?.getAttribute('href')).toBe(`/title/${uri}/frieren`)
+    }
+  })
+
   for (const [route, page] of [['media', (path: string) => open(`/media/${path}`, () => <MediaModal mediaNodes={[]}/>)], ['title', (path: string) => open(`/title/${path}`, TitlePage)]] as const) {
     const drawn = (host: HTMLElement) => (route === 'media' ? modal() : host).textContent
 

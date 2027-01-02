@@ -22,13 +22,7 @@
 // whatever the code said would have shown the first two filled as well. The fourth is the answer
 // staying honest, since nothing on that page names Cowboy Bebop; the store fills it a beat later.
 //
-// The rule is tested through `src/router/home/modal-media.ts` because media-modal.tsx cannot be
-// imported here at all: it reaches urql, whose CommonJS `require('react')` no resolve alias
-// intercepts, so the import dies with "Cannot find module 'react'" (measured 2026-10-10). The
-// `tests/unit/components/dom.ts` harness does not help, and it was measured rather than assumed:
-// importing the modal behind it fails identically, since what is missing is a module and not a
-// document. The component's own shape is therefore read off the source below, each
-// assertion with a control, the way tests/unit/components/chrome.test.ts reads css it cannot lay out.
+// The mounted preview, including its route changes and links, is covered in media-pages.test.tsx.
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, test } from 'vite-plus/test'
@@ -179,13 +173,12 @@ describe('the address the modal leaves behind', () => {
     expect(shouldRewriteAddress(SHARED_LINK, CARD)).toBe(true)
   })
 
-  test('the modal rewrites the address only through that rule', () => {
+  test('the modal has a single address rewrite and defers to the season redirect', () => {
     const source = readFileSync(fileURLToPath(new URL('../../../src/router/home/media-modal.tsx', import.meta.url)), 'utf-8')
     const navigations = source.match(/navigate\([^\n]*/g) ?? []
     // CONTROL: the rewrite is there to be guarded, and it goes to the media route.
     expect(navigations, 'no navigation was found, so this test read nothing').toHaveLength(1)
     expect(navigations[0]).toContain('moved.path')
-    expect(source).toContain('const moved = movedAddress(Route.MEDIA, rawParams, media && { uri: media.uri, name: title }, written.current)')
     expect(source).toContain('if (moved && !firstSeasonRedirect(data?.media?.seasons, seasonUris)) {')
   })
 })

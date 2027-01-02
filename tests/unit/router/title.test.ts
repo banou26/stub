@@ -357,9 +357,3 @@ test('only a person looked up by name gets the title hint, including punctuation
   expect(byName.pathname).toBe('/person/name:Two%20Words/two-words')
   expect([...byName.searchParams]).toEqual([['from', from]])
 })
-
-// media-modal.tsx cannot be imported here (see modal-media.test.ts), so its link is read off the source
-test('the modal links to the page for the address it has grown to', () => {
-  const modal = readFileSync(fileURLToPath(new URL('../../../src/router/home/media-modal.tsx', import.meta.url)), 'utf-8')
-  expect(modal).toContain('<Link className="more" href={getRoutePath(Route.TITLE, { uri: media?.uri ?? params.uri, name: title })}>{intl.formatMessage({ id: \'More details\'')
-})
