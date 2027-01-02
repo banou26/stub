@@ -18,6 +18,8 @@ export const RELEASES = gql(`
       settled
       type
       categories
+      covers { url }
+      studios
       handles { node { _id origin } }
       episodeCount
       nextAiringEpisode { episodeNumber airingAt }

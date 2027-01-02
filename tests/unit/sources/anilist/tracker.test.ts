@@ -742,6 +742,18 @@ describe('the whole list', () => {
   const listOf = (result: any) => result.data.viewerLists.lists[0]
   const VIEWER_BODY = { data: { Viewer: VIEWER } }
 
+  test('the existing list read delivers both portrait sizes and the animation studios', async () => {
+    const coverImage = { extraLarge: 'https://s4.anilist.co/large/show.jpg', large: 'https://s4.anilist.co/medium/show.jpg' }
+    const media = { ...AIRING_LIST_ENTRY.media, coverImage, studios: { nodes: [{ name: 'Shaft' }, null, { name: 'Sunrise' }] } }
+    const { target, operations } = setup({
+      StubViewer: () => response(VIEWER_BODY),
+      StubList: () => response(listBody([{ ...AIRING_LIST_ENTRY, media }])),
+    })
+    const { items } = listOf(await lists(target).next())
+    expect(items[0]).toMatchObject({ poster: coverImage.extraLarge, studios: ['Shaft', 'Sunrise'], entry: { cover: coverImage.large } })
+    expect(operations()).toEqual(['StubViewer', 'StubList'])
+  })
+
   test('a new Calendar read cannot inherit the previous viewer when AniList is unavailable', async () => {
     const { target, script, changed } = setup({
       StubViewer: () => response(VIEWER_BODY),

@@ -256,6 +256,12 @@ type StubTrackerStorage {
 """One entry of a tracker's whole list, with what that tracker says of the media beside it."""
 type ListItem {
   entry: ListEntry!
+  """When the rating was made, if the tracker dates it separately from progress."""
+  scoreUpdatedAt: Date
+  """A full-size poster when the list entry carries a smaller cover."""
+  poster: String
+  """The main animation studios from the list read."""
+  studios: [String!]
   """The media's episode count as the tracker last saw it, when its entry does not count its own (stub's)."""
   episodeCount: Int
   """Whether the media still airs, as the tracker states it. Null when it does not say."""
@@ -291,6 +297,9 @@ type ListRow {
   """Every tracker that lists it, LISTED, each with its own entry."""
   answers: [TrackerAnswer!]!
   summary: ListEntry!
+  """Portraits for this run, with the original thumbnails as fallbacks."""
+  covers: [String!]
+  studios: [String!]
   disagreements: [TrackingField!]!
   """The episodes the summary counts to, else the count a tracker last saw."""
   episodeCount: Int

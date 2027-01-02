@@ -15,7 +15,9 @@ import { newEpisodes, releasedOf } from './new-episodes'
 type ListRow = NonNullable<ViewerListsSubscription['viewerLists']>['rows'][number]
 type Answer = NonNullable<NewEpisodesReleasesSubscription['media']>
 
-type Work = Kinded & { _id: string, uri: string, episodeCount?: number | null, summary: { title?: string | null, cover?: string | null, episodeCount?: number | null } }
+type Work = Kinded & Pick<ListRow, '_id' | 'uri' | 'episodeCount' | 'covers' | 'studios'> & {
+  summary: { title?: string | null, cover?: string | null, episodeCount?: number | null }
+}
 type Episode = { work: Work, at: number, next: number, count?: number, stored?: Answer, episodeUri?: string, share?: number }
 
 const categoriesOf = (work: ListRow, media?: Answer): readonly string[] => media?.categories?.length ? media.categories : [

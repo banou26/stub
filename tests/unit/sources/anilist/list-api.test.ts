@@ -194,9 +194,9 @@ const MAIN_SAVE = `
 `
 
 describe("an anime's requests", () => {
-  test('are byte for byte the ones main sent', () => {
+  test('only the whole list asks for larger artwork and main studios', () => {
     expect(trackingQuery('ANIME')).toBe(MAIN_TRACKING_QUERY)
-    expect(listQuery('ANIME')).toBe(MAIN_LIST_QUERY)
+    expect(listQuery('ANIME')).toBe(MAIN_LIST_QUERY.replace('coverImage { large }', 'coverImage { extraLarge large }\n  studios(isMain: true) { nodes { name } }'))
     expect(entryIdQuery('ANIME')).toBe(MAIN_ENTRY_ID_QUERY)
     for (const built of [saveRequest(154587, { status: 'REWATCHING', progress: 3, score: 85 }), saveRequest(154587, { status: 'REWATCHING', progress: 3, score: 85 }, 'ANIME')]) {
       if ('error' in built) throw new Error(built.error)
@@ -214,6 +214,8 @@ describe("a book's requests", () => {
     }
     expect(listQuery('MANGA')).toContain('MediaListCollection(userId: $userId, type: MANGA, chunk: $chunk, perChunk: $perChunk)')
     expect(listQuery('MANGA')).not.toContain('ANIME')
+    expect(listQuery('MANGA')).toContain('coverImage { extraLarge large }')
+    expect(listQuery('MANGA')).not.toContain('studios')
     for (const query of [trackingQuery('MANGA'), listQuery('MANGA')]) {
       for (const field of ['progressVolumes', 'type', 'chapters', 'volumes', 'idMal', 'countryOfOrigin']) expect(query).toMatch(new RegExp(`^\\s*${field}$`, 'm'))
     }
@@ -294,6 +296,14 @@ describe('an AniList book as stub shows it', () => {
     expect(listItemOf({ ...MONSTER_LIST_MEDIA, idMal: null }, MONSTER_ENTRY).ids).toEqual(['anilist:30001'])
     expect(listItemOf({ ...MONSTER_LIST_MEDIA, countryOfOrigin: 'KR' }, MONSTER_ENTRY).countryOfOrigin, 'its country, which reads a Korean comic as a webtoon').toBe('KR')
     expect([18, null].map(volumes => listItemOf({ ...MONSTER_LIST_MEDIA, volumes }, MONSTER_ENTRY).volumeCount), 'its volumes, which stop a list\'s + at the last').toEqual([18, null])
+  })
+
+  test('a book list offers the full-size cover and keeps the image the tracker already supplied', () => {
+    const coverImage = { extraLarge: 'https://s4.anilist.co/large/monster.jpg', large: 'https://s4.anilist.co/medium/monster.jpg' }
+    const item = listItemOf({ ...MONSTER_LIST_MEDIA, coverImage }, MONSTER_ENTRY)
+    expect(item.poster).toBe(coverImage.extraLarge)
+    expect(item.entry.cover).toBe(coverImage.large)
+    expect(item.studios).toBeUndefined()
   })
 
   test('the control: an anime list item names no ids and no book format', () => {

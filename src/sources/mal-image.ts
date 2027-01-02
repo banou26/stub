@@ -2,9 +2,8 @@
 // the default spelling.
 // Nothing here imports anything, so both the offline bundle and the jikan source can use it.
 
-// `.../images/anime/1527/158340.jpg`, optionally with a size letter before the extension, or resized
-// under `/r/116x180/` as the site's search answers spell it
-const MAL_IMAGE = /^https:\/\/cdn\.myanimelist\.net(\/r\/\d+x\d+)?(\/images\/anime\/[^/]+\/\d+)[a-z]?\.\w+(\?.*)?$/
+// Anime and manga use the same sized paths. The list thumbnail also carries a resize prefix and query.
+const MAL_IMAGE = /^https:\/\/cdn\.myanimelist\.net(\/r\/\d+x\d+)?(\/images\/(?:anime|manga)\/[^/]+\/\d+)[a-z]?\.\w+(\?.*)?$/
 
 /**
  * The LARGE .webp variant of a MyAnimeList image url, or the url unchanged when it is not one.

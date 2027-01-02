@@ -4,11 +4,19 @@ import { useEffect, useState } from 'preact/hooks'
 import { isSameShow, standsInFor, theaterKey } from './theater'
 
 type Box = { width: number, height: number }
-type Options = { standIn?: boolean, box?: Box, preferred?: (url: string) => boolean }
+type Options = {
+  standIn?: boolean
+  box?: Box
+  preferred?: (url: string) => boolean
+  /** Number of portraits before the optional banner fallbacks. By default all images are portraits. */
+  portraitCount?: number
+}
 
 const probeResults = new Map<string, Promise<boolean>>()
 const loaded = new Map<string, Box>()
 const FAILED_PROBE_TTL_MS = 30_000
+const UPGRADE = 1.25
+const EXTRA_PORTRAITS = 2
 
 const probe = (url: string) => {
   const existing = probeResults.get(url)
@@ -34,10 +42,14 @@ const sharpness = (url: string, box: Box) => {
   return size ? Math.min(size.width / box.width, size.height / box.height) : 0
 }
 
-const keeps = (held: string, candidate: string, { box, preferred }: Options) => {
+const keeps = (held: string, candidate: string, { box, preferred }: Options, target: number) => {
   if (held === candidate) return true
-  if (!box || preferred?.(held) !== preferred?.(candidate)) return false
-  return sharpness(held, box) >= (globalThis.devicePixelRatio || 1) || sharpness(candidate, box) < 1.25 * sharpness(held, box)
+  if (!box) return false
+  const before = sharpness(held, box), after = sharpness(candidate, box)
+  if (preferred && preferred(held) !== preferred(candidate)) {
+    return after < target && before >= UPGRADE * after
+  }
+  return before >= target || after < UPGRADE * before
 }
 
 type Images = ({ url: string } | null | undefined)[] | null | undefined
@@ -62,17 +74,28 @@ export type CoverOwner = Pick<TheaterCandidate, '_id' | 'uri' | 'handles'>
  *
  * With `box`, the size the cover is drawn at in CSS px, a cover drawn for the same show also stays when
  * another of `covers` loads, unless it is not sharp enough for this screen and the one that loads is
- * markedly sharper (1.25 times). When `preferred` distinguishes two covers, the merged order wins.
+ * markedly sharper (1.25 times). Portrait cards with `preferred` follow the merged order across
+ * sources unless that would replace a better image with a thumbnail. If the first portrait is too
+ * small, try up to two other portraits. Banners are only for when no portrait loads.
  * Sharpness is the smaller of the width and height ratios of the image to `box` in CSS pixels.
- * Sharp enough is at least `devicePixelRatio`.
+ * Portraits tolerate a small shortfall on dense screens: a 460 px poster at 250 CSS px and 2x
+ * is already within the 25% upgrade margin. Other layouts target the full pixel density.
  */
 export const useCoverUrl = (
   covers: Images,
   owner: CoverOwner | null | undefined,
   options: Options = {}
 ) => {
-  const { standIn } = options
-  const urls = (covers ?? []).map(cover => cover?.url).filter((url): url is string => Boolean(url))
+  const { standIn, box, preferred, portraitCount = Infinity } = options
+  const seen = new Set<string>()
+  let portraits = 0
+  for (const [i, cover] of (covers ?? []).entries()) {
+    if (cover?.url) seen.add(cover.url)
+    if (i < portraitCount) portraits = seen.size
+  }
+  const urls = [...seen]
+  const density = globalThis.devicePixelRatio || 1
+  const target = preferred ? Math.max(1, density / UPGRADE) : density
   const key = urls.join('|')
   const [drawn, setDrawn] = useState<{ owner: typeof owner, url?: string }>({ owner })
   const sameShow = (held: typeof owner) => !!owner && !!held && isSameShow(owner, held)
@@ -83,17 +106,25 @@ export const useCoverUrl = (
     let cancelled = false
     setDrawn(drawn => continues(drawn.owner) ? { ...drawn, url: drawn.url ?? url } : { owner, url })
     void (async () => {
-      for (const candidate of urls) {
-        const loaded = await probe(candidate)
+      let best: string | undefined
+      let limit = urls.length
+      for (const [index, candidate] of urls.entries()) {
+        if (index >= limit) break
+        const available = await probe(candidate)
         if (cancelled) return
-        if (loaded) {
-          setDrawn(drawn => ({ owner, url: drawn.url && sameShow(drawn.owner) && keeps(drawn.url, candidate, options) ? drawn.url : candidate }))
-          return
-        }
+        if (!available) continue
+        if (best && box && sharpness(candidate, box) < UPGRADE * sharpness(best, box)) continue
+        if (!best) limit = Math.min(portraits, index + 1 + EXTRA_PORTRAITS)
+        best = candidate
+        setDrawn(({ owner: prior, url: held }) => {
+          const fromBanner = held && index < portraits && urls.indexOf(held) >= portraits
+          return { owner, url: held && !fromBanner && sameShow(prior) && keeps(held, candidate, options, target) ? held : candidate }
+        })
+        if (!preferred || !box || sharpness(candidate, box) >= target) break
       }
     })()
     return () => { cancelled = true }
-  }, [key, owner && theaterKey(owner)])
+  }, [key, owner && theaterKey(owner), portraits, box?.width, box?.height, target])
 
   return url
 }

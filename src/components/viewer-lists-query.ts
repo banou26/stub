@@ -17,6 +17,8 @@ export const VIEWER_LISTS = gql(`
       rows {
         _id
         uri
+        covers
+        studios
         episodeCount
         mediaStatus
         type

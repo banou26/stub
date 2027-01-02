@@ -11,6 +11,7 @@ import { forPage } from '../../i18n/said'
 import { isScored, nativeScore } from '../../tracking/score-scale'
 import { endedSignedOut, episodesOf, isBlockPage } from './page-text'
 import { MAL_MEDIA } from './session-page'
+import { malLargeImage } from '../mal-image'
 
 export const MAL_TRACKER_ID = 'mal'
 export const MAL_URL = 'https://myanimelist.net'
@@ -246,14 +247,18 @@ const MEDIA_TYPES: Record<Medium, Record<string, MediaType>> = {
 const COUNTRY_OF: Record<string, string> = { Manhwa: 'KR', Manhua: 'CN' }
 
 /** One row as an item of the viewer's whole list. MyAnimeList's list states no schedule. */
-export const listItemOf = (user: string, row: MalListRow): ListItem => ({
-  entry: listEntryOf(user, row),
-  episodeCount: row.episodes,
-  mediaStatus: row.airing == null ? null : RELEASE[row.medium ?? 'VIDEO'][row.airing] ?? null,
-  type: row.mediaType ? MEDIA_TYPES[row.medium ?? 'VIDEO'][row.mediaType] ?? null : null,
-  nextAiringEpisode: null,
-  ...row.medium === 'BOOK' ? { countryOfOrigin: row.mediaType && COUNTRY_OF[row.mediaType] || null, volumeCount: row.volumeCount ?? null } : {},
-})
+export const listItemOf = (user: string, row: MalListRow): ListItem => {
+  const poster = malLargeImage(row.cover)
+  return {
+    entry: listEntryOf(user, row),
+    ...poster !== row.cover && { poster },
+    episodeCount: row.episodes,
+    mediaStatus: row.airing == null ? null : RELEASE[row.medium ?? 'VIDEO'][row.airing] ?? null,
+    type: row.mediaType ? MEDIA_TYPES[row.medium ?? 'VIDEO'][row.mediaType] ?? null : null,
+    nextAiringEpisode: null,
+    ...row.medium === 'BOOK' ? { countryOfOrigin: row.mediaType && COUNTRY_OF[row.mediaType] || null, volumeCount: row.volumeCount ?? null } : {},
+  }
+}
 
 /** What the list should show once a phase of a save landed, its volumes only when the save named them. */
 export type MalExpect = { status: ListStatus, progress?: number, score?: number, volumes?: number }

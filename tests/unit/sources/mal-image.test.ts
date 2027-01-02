@@ -39,3 +39,8 @@ test('a resized url upgrades to the plain large one, without the size\'s signatu
   expect(malLargeImage('https://cdn.myanimelist.net/r/116x180/images/anime/1921/154528.jpg?s=2c8f7a88b0c041948774328f15908fec'))
     .toBe('https://cdn.myanimelist.net/images/anime/1921/154528l.webp')
 })
+
+test('a manga keeps its own catalogue and id when selecting the larger file', () => {
+  expect(malLargeImage('https://cdn.myanimelist.net/images/manga/2/242975.jpg'))
+    .toBe('https://cdn.myanimelist.net/images/manga/2/242975l.webp')
+})

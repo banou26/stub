@@ -38,7 +38,7 @@ export type AnilistMedia = {
   episodes: number | null
   siteUrl: string | null
   title: { userPreferred: string | null } | null
-  coverImage: { large: string | null } | null
+  coverImage: { large: string | null, extraLarge?: string | null } | null
   /** Asked of a book only, so a media read without it is an anime. */
   type?: string | null
   chapters?: number | null
@@ -61,19 +61,17 @@ const ENTRY_FIELDS = `
   updatedAt
 `
 
-const MEDIA_FIELDS = `
+const mediaFields = (type: AnilistType, list = false) => `
   id
   episodes
   siteUrl
   title { userPreferred }
-  coverImage { large }
-`
+  coverImage { ${list ? 'extraLarge ' : ''}large }
+${type === 'MANGA' ? '  type\n  chapters\n  volumes\n  idMal\n  countryOfOrigin\n' : list ? '  studios(isMain: true) { nodes { name } }\n' : ''}`
 
-// what each type's reads ask: a book's adds its volumes read and counted, chapters, type, MyAnimeList id and country, and an anime's is
-// what it always was, so its requests stay byte for byte the same
 const FIELDS: Record<AnilistType, { entry: string, media: string }> = {
-  ANIME: { entry: ENTRY_FIELDS, media: MEDIA_FIELDS },
-  MANGA: { entry: `${ENTRY_FIELDS}  progressVolumes\n`, media: `${MEDIA_FIELDS}  type\n  chapters\n  volumes\n  idMal\n  countryOfOrigin\n` },
+  ANIME: { entry: ENTRY_FIELDS, media: mediaFields('ANIME') },
+  MANGA: { entry: `${ENTRY_FIELDS}  progressVolumes\n`, media: mediaFields('MANGA') },
 }
 
 /**
@@ -116,7 +114,7 @@ export const listQuery = (type: AnilistType) => `
         entries {
           ${FIELDS[type].entry}
           media {
-            ${FIELDS[type].media}
+            ${mediaFields(type, true)}
             status
             format
             nextAiringEpisode { episode airingAt }
@@ -128,6 +126,7 @@ export const listQuery = (type: AnilistType) => `
 `
 
 export type AnilistListMedia = AnilistMedia & {
+  studios?: { nodes?: ({ name: string } | null)[] | null } | null
   status: string | null
   format: string | null
   /** `airingAt` in unix seconds. */
@@ -325,6 +324,8 @@ export const listItemOf = (media: AnilistListMedia, entry: AnilistEntry): ListIt
   const kind = kindOf(media)
   return {
     entry: listEntryOf(media, entry),
+    poster: media.coverImage?.extraLarge,
+    ...kind.medium === 'VIDEO' && media.studios && { studios: media.studios.nodes?.flatMap(node => node?.name ? [node.name] : []) },
     episodeCount: countOf(media),
     mediaStatus: media.status && MEDIA_STATUSES.has(media.status) ? media.status as MediaStatus : null,
     type: media.format && (kind.formats as readonly string[]).includes(media.format) ? media.format as MediaType : null,

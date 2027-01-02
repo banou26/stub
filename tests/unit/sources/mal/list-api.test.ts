@@ -17,6 +17,16 @@ import { inEnglish } from '../../in-english'
 
 const row = (raw: unknown) => rowOf(raw)!
 
+test('a list item offers a full-size poster alongside its original thumbnail', () => {
+  const item = listItemOf('viewer', row(COWBOY_BEBOP))
+  expect(item.poster).toBe('https://cdn.myanimelist.net/images/anime/4/19644l.webp')
+  expect(item.entry.cover).toBe(COWBOY_BEBOP.anime_image_path)
+  const manga = 'https://cdn.myanimelist.net/r/192x272/images/manga/2/242975.jpg?s=thumb'
+  const book = listItemOf('viewer', rowOf({ ...MONSTER, manga_image_path: manga }, 'BOOK')!)
+  expect(book.poster).toBe('https://cdn.myanimelist.net/images/manga/2/242975l.webp')
+  expect(book.entry.cover).toBe(manga)
+})
+
 const answer = (text: string, { status = 200, url = 'https://myanimelist.net/animelist/viewer/load.json', retryAfter = null }: Partial<MalPageAnswer> = {}): MalPageAnswer =>
   ({ kind: 'answer', status, url, text, retryAfter })
 

@@ -68,6 +68,9 @@ export const LISTS_DOCUMENT = `
         tracker { ${TRACKER} }
         items {
           entry { ${ENTRY} }
+          scoreUpdatedAt
+          poster
+          studios
           episodeCount
           mediaStatus
           type
