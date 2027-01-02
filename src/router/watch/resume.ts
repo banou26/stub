@@ -43,6 +43,7 @@ export const useResume = (
   fromPlay = false,
 ) => {
   const key = typeof target === 'string' ? target : WATCH_POSITIONS_KEY
+  const resuming = useRef(false)
   const onCopies = useRef<(() => void) | undefined>(undefined)
   const latest = useRef({ uris, guest, start, target })
   latest.current = { uris, guest, start, target }
@@ -50,7 +51,9 @@ export const useResume = (
   // A final frame message can arrive after the route changes but before passive
   // cleanup. Retire the old writer before the next screen can clear or resume a point.
   useLayoutEffect(() => {
+    resuming.current = false
     if (!link || !sourceUri) return
+    let pending: { from: number, to: number } | undefined
     let asked = false
     let last: number | undefined
     let paused = false
@@ -68,7 +71,12 @@ export const useResume = (
       const time = start ?? newestPosition(uris, readPositions(key))?.[1]
       if (time === undefined) return
       asked = true
-      if (!duration || time < duration) link.seek(time)
+      if (!duration || time < duration) {
+        // Every listener receives the same report. Keep an old recap at zero from overriding this seek.
+        pending = { from: at, to: time }
+        resuming.current = true
+        link.seek(time)
+      }
     }
     // Unlike a player, a still chapter sends no more reports. Do not manufacture a playback
     // event to look for a bookmark: it could save a place or count the chapter.
@@ -78,6 +86,10 @@ export const useResume = (
     const stop = link.onReport(state => {
       const duration = link.duration?.()
       const { uris } = latest.current
+      if (pending && (pending.from <= pending.to ? state.time >= pending.to - 1 : state.time <= pending.to + 1)) {
+        pending = undefined
+        resuming.current = false
+      }
       resume(state.time, duration)
       const ended = link.ended?.()
       played ||= !state.paused
@@ -102,4 +114,5 @@ export const useResume = (
 
   const copies = link?.scrolled && uris.join('\n')
   useEffect(() => { onCopies.current?.() }, [copies])
+  return resuming
 }

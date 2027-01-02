@@ -242,10 +242,11 @@ const Privacy = () => (
         the IDs of up to 50 shows on your lists to get recommendations.
       </li>
       <li>Anime News Network <span className="host">cdn.animenewsnetwork.com</span></li>
-      <li>AnimeThemes <span className="host">graphql.animethemes.moe</span></li>
+      <li>AnimeThemes <span className="host">graphql.animethemes.moe</span> for song credits and, with automatic
+        skipping on, the episodes where each theme plays. It gets the show's AniList or MyAnimeList ID.</li>
       <li>
-        AniSkip <span className="host">api.aniskip.com</span>, for where an episode's ending starts when the player does
-        not report chapters: it gets the show's MyAnimeList id, the episode's number and its length
+        AniSkip <span className="host">api.aniskip.com</span> for missing ending times and, with automatic skipping on,
+        opening and recap times. It gets the show's MyAnimeList ID, the episode number and the length of the video.
       </li>
       <li>AniZip <span className="host">api.ani.zip</span></li>
       <li>Apple TV <span className="host">uts-api.itunes.apple.com</span></li>

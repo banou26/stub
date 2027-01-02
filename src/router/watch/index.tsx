@@ -53,7 +53,7 @@ import { serveEmbedTitle } from '../../embed-title'
 import { embedTracks, type TracksLink } from '../../embed-tracks'
 import { entryLabel, entryLabelParts, isSingleFilm } from '../../utils/episode-label'
 import { hideEpisodeSpoilers } from '../../utils/episode-spoilers'
-import { skipFiller } from '../../utils/episode-skips'
+import { autoSkipSegments, skipFiller } from '../../utils/episode-skips'
 import { readAutoplay, watchAutoplay } from '../../utils/autoplay'
 import { useNow } from '../../utils/use-now'
 import { useDocumentTitle } from '../../utils/use-document-title'
@@ -73,6 +73,7 @@ import { bestSource, playPick, useAutoPick, type Ways } from './auto-pick'
 import { EpisodeTabs, FilmComments, useWatchComments } from './comments'
 import { useExternalSubtitles } from './external-subtitles'
 import { useFallbackEnding } from './fallback-ending'
+import { useAutoSkip } from './auto-skip'
 import { adjacentRun, isFiller, neighbours, sourceFor } from './neighbours'
 import { hasEnding } from '../../utils/next-offer'
 import NoSource from './no-source'
@@ -1222,7 +1223,7 @@ const Watch = () => {
   useAutoPick(redirect ? undefined : pick, { ...params, sourceUri: selectedSourceUri, guest, cannotPlay, search }, navigate)
   const playingTitle = playing?.titles?.at(0)?.title
   const playingNumber = playingEpisode?.episodeNumber ?? (singleFilm ? 1 : undefined)
-  useResume(playbackLink, selectedSourceUri, episodeHandles.map(handle => handle.uri), guest, startOf(search),
+  const resuming = useResume(playbackLink, selectedSourceUri, episodeHandles.map(handle => handle.uri), guest, startOf(search),
     playing && playingTitle && playingEpisode?.uri && selectedSourceUri && playingNumber != null ? {
       uri: playing.uri,
       video: {
@@ -1280,6 +1281,7 @@ const Watch = () => {
   const solo = !guest && (party.status !== 'active' || party.members === 1)
   const autoplay = useSetting(readAutoplay, watchAutoplay)
   const omitFiller = useSetting(skipFiller.read, skipFiller.watch) && solo && autoplay && !disabledSources.includes('mal')
+  const autoSkip = useSetting(autoSkipSegments.read, autoSkipSegments.watch) && solo && Number.isInteger(playingNumber) && (playingNumber ?? 0) > 1
   // A run may finish with several filler episodes. Only ask for its sequel when it could be next.
   const atEnd = index === episodes.length - 1 || (omitFiller && media?.episodeCount != null
     && media.episodeCount === episodes.at(-1)?.episodeNumber && episodes.slice(index + 1).every(isFiller))
@@ -1431,13 +1433,19 @@ const Watch = () => {
   const nextUri = automatic && viaPlugin ? sourceOf(targetHandles) : undefined
   const nextHandle = nextUri ? targetHandles.find(handle => handle.uri === nextUri) : undefined
   const nextRelease = nextHandle ? { uri: nextHandle.uri, url: nextHandle.url ?? undefined } : undefined
-  const malId = media?.uri ? extractAggregatedUriOrigin(media.uri, 'mal')?.id : undefined
-  // asked only where there is a Next episode to time and no Crunchyroll skip-events of its own
+  const malId = playing?.uri ? extractAggregatedUriOrigin(playing.uri, 'mal')?.id : undefined
   const markedEnding = !viaPlugin && hasEnding(chapters, playbackLink?.duration?.())
-  const needsFallback = Boolean((upNext || automatic) && (viaPlugin || (selected?.origin !== 'cr' && !markedEnding)))
+  const needsFallback = autoSkip || ((upNext || automatic) && (viaPlugin || (selected?.origin !== 'cr' && !markedEnding)))
+  const ownChapters = useMemo(() => viaPlugin ? undefined : autoSkip
+    ? skipEventsToChapters(skipEvents, undefined, 'automatic') : chapters, [viaPlugin, autoSkip, skipEvents, chapters])
   const fallback = useFallbackEnding(needsFallback ? playbackLink : undefined, {
-    crunchyroll: episodeHandles.find(handle => handle.origin === 'cr' && handle.url)?.url ?? undefined,
+    crunchyroll: selected?.origin === 'cr' ? undefined : episodeHandles.find(handle => handle.origin === 'cr' && handle.url)?.url ?? undefined,
     mal: malId && Number.isInteger(episodeNumber) ? { id: malId, episode: episodeNumber! } : undefined,
+    episode: params.episodeUri, autoSkip, chapters: ownChapters,
+  })
+  useAutoSkip({
+    link: playbackLink, enabled: autoSkip, episode: params.episodeUri, number: playingEpisode?.episodeNumber,
+    mediaUri: disabledSources.includes('animethemes') ? undefined : playing?.uri, chapters: ownChapters, fallback, resuming,
   })
   const externalSubtitles = useExternalSubtitles({
     enabled: Boolean(viaPlugin || readyEmbedUrl),
@@ -1530,7 +1538,7 @@ const Watch = () => {
                 {party.status === 'active' && party.role === 'host' && <PartyArrival id={party.arrival}/>}
                 <UpNext link={playbackLink} next={upNext} automatic={automatic}
                   number={target !== next ? target?.episode.episodeNumber : undefined}
-                  chapters={viaPlugin ? fallback : (markedEnding || !fallback.length ? chapters : fallback)}
+                  chapters={!viaPlugin && (markedEnding || !fallback.chapters.length) ? chapters : fallback.chapters}
                   stage={stage} episode={params.episodeUri} release={nextRelease}
                   onAdvance={href => {
                     autoAdvanced.current = true

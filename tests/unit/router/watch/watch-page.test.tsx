@@ -1694,9 +1694,11 @@ test('no playable story episode leaves filler available manually without a count
   expect(navigate).toHaveBeenCalledExactlyOnceWith(watchPath(3, 'cr:GX3'))
 })
 
-test('a shared viewing session ignores the filler preference', async () => {
+test('a shared viewing session ignores personal filler and segment preferences', async () => {
   stored.set('stub.player.skip-filler', 'on')
+  stored.set('stub.player.auto-skip', 'on')
   party = { status: 'active', role: 'host', members: 2 } as typeof party
+  pluginPlayers.chapters = [{ title: 'Recap', start: 0, end: 50 }]
   await atTheEnd({ filler: true }, 'extsrc:a')
   await report({ paused: false, time: 10 }, ended)
   await wait(UP_NEXT_MS)
@@ -1711,6 +1713,16 @@ test('a disabled MyAnimeList source cannot skip a cached filler badge', async ()
   await report(played, ended)
   await wait(UP_NEXT_MS)
   expect(navigate).toHaveBeenCalledExactlyOnceWith(watchPath(3, 'cr:GX3'))
+})
+
+test.each(['saved position', 'explicit start'])('an opening recap cannot override a %s on the same player report', async kind => {
+  stored.set('stub.player.auto-skip', 'on')
+  if (kind === 'explicit start') search = 't=650'
+  else stored.set(WATCH_POSITIONS_KEY, JSON.stringify([['extsrc:a', 650, 1000]]))
+  pluginPlayers.chapters = [{ title: 'Recap', start: 0, end: 30 }]
+  await atTheEnd({}, 'extsrc:a')
+  await report({ paused: false, time: 0 }, { paused: false, time: 0.2 }, { paused: false, time: 650 })
+  expect(bridge.links.at(-1)?.seek.mock.calls).toEqual([[650]])
 })
 
 test('spoiler protection keeps the current title, hides unwatched neighbours and keeps the next source', async () => {
@@ -2438,6 +2450,38 @@ const pluginMediaOf = async (chapters: object[] | undefined, third: object = {})
 const PARTS = [{ start: 0, end: 700, title: 'Part A' }, { start: 700, end: 1395, title: 'Part B' }]
 const CREDITS = { credits: { start: 1300, end: 1390 } }
 const crunchyrollUrl = (n: number) => `https://www.crunchyroll.com/watch/GX${n}`
+
+test.each(['cr:GX2', 'extsrc:a'])('a raw recap that overlaps a debut opening on %s cannot skip the opening', async source => {
+  stored.set('stub.player.auto-skip', 'on')
+  bridge.duration = 1395
+  lengths.byUrl[crunchyrollUrl(2)] = 1395
+  relay.files[skipEventsUrl('GX2')] = { recap: { start: 0, end: 145 }, intro: { start: 45, end: 135 } }
+  direct.answers['https://graphql.animethemes.moe/'] = { data: { filterAnimeByExternalSite: [{ themes: [
+    { type: 'OP', entries: [{ episodes: '2-12' }] },
+  ] }] } }
+  await atTheEnd({}, source)
+  await report(played)
+  await settle()
+  await report({ paused: false, time: 2 }, { paused: false, time: 50 })
+  expect(relay.asked).toContain(skipEventsUrl('GX2'))
+  expect(bridge.links.at(-1)?.seek).not.toHaveBeenCalled()
+})
+
+test('automatic skips use AniSkip for a repeated opening and leave a debut ending and rewinds alone', async () => {
+  stored.set('stub.player.auto-skip', 'on')
+  direct.answers['https://graphql.animethemes.moe/'] = { data: { filterAnimeByExternalSite: [{ themes: [
+    { type: 'OP', entries: [{ episodes: '1-12' }] }, { type: 'ED', entries: [{ episodes: '2-12' }] },
+  ] }] } }
+  direct.answers[aniskipUrl('5', 2, 1395, true)] = { found: true, results: [
+    { interval: { startTime: 60, endTime: 150 }, skipType: 'op', episodeLength: 1395 },
+    { interval: { startTime: 1300, endTime: 1390 }, skipType: 'ed', episodeLength: 1395 },
+  ] }
+  await pluginMediaOf(PARTS)
+  await report(played)
+  await settle()
+  await report({ paused: false, time: 61 }, { paused: false, time: 70 }, { paused: false, time: 1301 })
+  expect(bridge.links.at(-1)?.seek.mock.calls).toEqual([[150]])
+})
 
 test('a plugin release whose chapters mark no ending takes Crunchyroll\'s credits when its length is Crunchyroll\'s', async () => {
   lengths.byUrl[crunchyrollUrl(2)] = 1394.95

@@ -1,34 +1,33 @@
 import type { FetchLike } from '../worker/backoff'
 
-/**
- * Where aniskip answers the crowd sourced ending of an episode, by its MyAnimeList id and number, for a player
- * `length` s long. Only `ed`: its `mixed-ed` is the song over the story, which is no ending. It answers its most voted
- * entry recorded within 20 s of the length, and 404 when it has none (aniskip-api 02bdc46,
- * src/repositories/skip-times.repository.ts).
- */
-export const aniskipUrl = (malId: string, episode: number, length: number) =>
-  `https://api.aniskip.com/v2/skip-times/${encodeURIComponent(malId)}/${episode}?types=ed&episodeLength=${length}`
+/** Mixed OP/ED play over the story. Only ask for self-contained intervals. */
+export const aniskipUrl = (malId: string, episode: number, length: number, autoSkip = false) =>
+  `https://api.aniskip.com/v2/skip-times/${encodeURIComponent(malId)}/${episode}?types=ed${autoSkip ? '&types=op&types=recap' : ''}&episodeLength=${length}`
 
-/** An ending aniskip has, in seconds, with the length of the episode it was recorded on. */
-export type AniskipEnding = { start: number, end: number, length: number }
+type Marker = { start: number, end: number, length: number }
+type Markers = Partial<Record<'op' | 'ed' | 'recap', Marker>>
 
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
 
-/** The ending in an answer of `aniskipUrl`, or nothing for an answer without one of the right shape. */
-export const aniskipEndingOf = (answer: unknown): AniskipEnding | undefined => {
-  const results = (answer as { results?: unknown } | null | undefined)?.results
-  const ending = Array.isArray(results)
-    ? results.find(result => (result as { skipType?: unknown } | null)?.skipType === 'ed') as { interval?: { startTime?: unknown, endTime?: unknown }, episodeLength?: unknown }
-    : undefined
-  const { startTime: start, endTime: end } = ending?.interval ?? {}
-  const length = ending?.episodeLength
-  return finite(start) && finite(end) && finite(length) && end > start ? { start, end, length } : undefined
+/** Each interval can have been submitted against a different cut. */
+export const aniskipMarkersOf = (answer: unknown): Markers => {
+  const results = (answer as { results?: unknown } | null)?.results
+  const markers: Markers = {}
+  if (!Array.isArray(results)) return markers
+  for (const result of results) {
+    const { skipType, interval, episodeLength: length } = result ?? {}
+    if (skipType !== 'op' && skipType !== 'ed' && skipType !== 'recap') continue
+    const { startTime: start, endTime: end } = interval ?? {}
+    if (finite(start) && finite(end) && finite(length) && start >= 0 && end > start && end <= length) {
+      markers[skipType] ??= { start, end, length }
+    }
+  }
+  return markers
 }
 
-/** The ending aniskip has for the episode, asked as `aniskipUrl` says. Rejects on a failed request. */
-export const fetchAniskipEnding = async (malId: string, episode: number, length: number, fetch: FetchLike): Promise<AniskipEnding | undefined> => {
-  const response = await fetch(aniskipUrl(malId, episode, length), { credentials: 'omit' })
-  if (response.status === 404) return undefined
+export const fetchAniskipMarkers = async (malId: string, episode: number, length: number, fetch: FetchLike, autoSkip = false, signal?: AbortSignal): Promise<Markers> => {
+  const response = await fetch(aniskipUrl(malId, episode, length, autoSkip), { credentials: 'omit', signal })
+  if (response.status === 404) return {}
   if (!response.ok) throw new Error(`aniskip answered ${response.status}`)
-  return aniskipEndingOf(await response.json())
+  return aniskipMarkersOf(await response.json())
 }

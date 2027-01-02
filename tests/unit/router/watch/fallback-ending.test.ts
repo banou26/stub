@@ -17,7 +17,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
 // relay, releases' from their listings, aniskip's as recorded in tests/fixtures/aniskip.
 
 // Crunchyroll's length by watch url, as relay-check.ts reads it when the release plays
-const crunchyroll = vi.hoisted(() => ({ lengths: {} as Record<string, number | undefined | Error>, asked: [] as string[] }))
+const crunchyroll = vi.hoisted(() => ({ lengths: {} as Record<string, number | undefined | Error | Promise<number>>, asked: [] as string[] }))
 vi.mock('../../../../src/sources/crunchyroll/relay-check', () => ({
   crunchyrollLength: async (url: string) => {
     crunchyroll.asked.push(url)
@@ -163,6 +163,38 @@ test('Crunchyroll\'s credits win over aniskip\'s, which is then never asked', as
   expect(browser.asked).toEqual([])
 })
 
+test('auto-skip fills missing markers while keeping Crunchyroll timings and checking each cut separately', async () => {
+  const url = onCrunchyroll('GD9UEVK8N', 1440.024, { credits: { start: 1338, end: 1438 } })
+  const answer = 'https://api.aniskip.com/v2/skip-times/59978/3?types=ed&types=op&types=recap&episodeLength=1440.11'
+  browser.answers[answer] = { results: [
+    { skipType: 'ed', interval: { startTime: 1340, endTime: 1440 }, episodeLength: 1440.107 },
+    { skipType: 'op', interval: { startTime: 45, endTime: 135 }, episodeLength: 1440.107 },
+    { skipType: 'recap', interval: { startTime: 0, endTime: 45 }, episodeLength: 1438.11 },
+  ] }
+  const chapters = await fallbackEnding(1440.11, { crunchyroll: url, mal: FRIEREN, autoSkip: true })
+  expect(chapters.filter(({ title }) => title !== 'Episode')).toEqual([
+    { start: 45, end: 135, title: 'Opening' },
+    { start: 1338, end: 1438, title: 'Ending' },
+  ])
+  expect(browser.asked).toEqual([[answer, expect.objectContaining({ credentials: 'omit' })]])
+})
+
+test('a broad AniSkip recap cannot take the place of an opening that may be a debut', async () => {
+  browser.answers[aniskipUrl(FRIEREN.id, FRIEREN.episode, 1440.11, true)] = { results: [
+    { skipType: 'recap', interval: { startTime: 0, endTime: 145 }, episodeLength: 1440.107 },
+    { skipType: 'op', interval: { startTime: 45, endTime: 135 }, episodeLength: 1440.107 },
+  ] }
+  const chapters = await fallbackEnding(1440.11, { mal: FRIEREN, autoSkip: true })
+  expect(chapters.filter(({ title }) => title !== 'Episode')).toEqual([{ start: 45, end: 135, title: 'Opening' }])
+})
+
+test('auto-skip keeps a matching opening without an ending, even if AniSkip is down', async () => {
+  const url = onCrunchyroll('GD9UEVK8N', 1440.024, { intro: { start: 0, end: 88 } })
+  browser.failing = true
+  expect(await fallbackEnding(1440.11, { crunchyroll: url, mal: FRIEREN, autoSkip: true }))
+    .toContainEqual({ start: 0, end: 88, title: 'Opening' })
+})
+
 test('a failed request gives no ending, and Crunchyroll\'s goes on to aniskip', async () => {
   crunchyroll.lengths[watchUrl('GD9UEVK8N')] = new Error('Crunchyroll episode through cz-prg-001: 503')
   browser.answers[aniskipUrl(FRIEREN.id, FRIEREN.episode, 1440.11)] = recorded('frieren-s2-e3')
@@ -190,7 +222,7 @@ const player = (length: number) => {
 }
 let found: MediaChapter[] = []
 const Hook = ({ link, sources }: { link: PlaybackLink, sources: EndingSources }) => {
-  found = useFallbackEnding(link, sources)
+  found = useFallbackEnding(link, sources).chapters
   return null
 }
 const CREDITS = { start: 1338, end: 1438, title: 'Ending' }
@@ -226,4 +258,130 @@ test('the next player, with nowhere to ask, carries no ending over from the last
   // the next episode's, which has no Crunchyroll handle and no MyAnimeList id
   act(() => { render(h(Hook, { link: player(1420).link, sources: {} }), host) })
   expect(found).toEqual([])
+})
+
+test('a native ending alone does not suppress the opening lookup, but a complete set does', async () => {
+  const key = aniskipUrl(FRIEREN.id, FRIEREN.episode, 1440.11, true)
+  browser.answers[key] = { results: [{ skipType: 'op', interval: { startTime: 40, endTime: 130 }, episodeLength: 1440.107 }] }
+  const { link, plays } = player(1440.11)
+  link.chapters = () => [CREDITS]
+  const sources = { mal: FRIEREN, autoSkip: true }
+  const host = mount(h(Hook, { link, sources }))
+  hosts.push(host)
+  await plays()
+  await plays()
+  await settle()
+  expect(browser.asked.map(([url]) => url)).toEqual([key])
+  expect(found).toContainEqual({ start: 40, end: 130, title: 'Opening' })
+  const other = player(1440.11)
+  const chapters = [{ start: 0, end: 30, title: 'Recap' }, { start: 40, end: 130, title: 'Opening' }, CREDITS]
+  act(() => { render(h(Hook, { link: other.link, sources: { ...sources, chapters } }), host) })
+  await other.plays()
+  await settle()
+  expect(found).toEqual([])
+  expect(browser.asked.map(([url]) => url)).toEqual([key])
+})
+
+test('a corrected length retires the first lookup, rejects its late response and only asks once per cut', async () => {
+  const held = Promise.withResolvers<void>()
+  browser.held = held.promise
+  const { link, plays } = player(1440.11)
+  const url = aniskipUrl(FRIEREN.id, FRIEREN.episode, 1440.11, true)
+  const corrected = aniskipUrl(FRIEREN.id, FRIEREN.episode, 1510, true)
+  browser.answers[url] = recorded('frieren-s2-e3')
+  browser.answers[corrected] = { results: [{ skipType: 'ed', interval: { startTime: 1400, endTime: 1500 }, episodeLength: 1510 }] }
+  const host = mount(h(Hook, { link, sources: { mal: FRIEREN, autoSkip: true } }))
+  hosts.push(host)
+  await plays()
+  browser.held = undefined
+  link.duration = () => 1510
+  await plays()
+  link.duration = () => 1510.05
+  await plays()
+  await settle()
+  expect(browser.asked.map(([query]) => query)).toEqual([url, corrected])
+  expect(browser.asked[0]?.[1]?.signal?.aborted).toBe(true)
+  expect(ending(found)).toEqual({ start: 1400, end: 1500, title: 'Ending' })
+  held.resolve()
+  await settle()
+  expect(ending(found)).toEqual({ start: 1400, end: 1500, title: 'Ending' })
+})
+
+test('a stale loaded cut leaves immediately when a stopped player reports its corrected length', async () => {
+  const { link, plays } = player(1440.11)
+  browser.answers[aniskipUrl(FRIEREN.id, FRIEREN.episode, 1440.11)] = recorded('frieren-s2-e3')
+  hosts.push(mount(h(Hook, { link, sources: { mal: FRIEREN } })))
+  await plays()
+  await settle()
+  expect(ending(found)).toBeDefined()
+  link.duration = () => 1500
+  link.ended = () => true
+  await plays()
+  expect(found).toEqual([])
+  expect(browser.asked).toHaveLength(1)
+  link.ended = () => false
+  await plays()
+  await settle()
+  expect(browser.asked).toHaveLength(2)
+})
+
+test('retiring during the Crunchyroll length request starts neither skip events nor AniSkip for that episode', async () => {
+  const held = Promise.withResolvers<number>()
+  const url = watchUrl('GD9UEVK8N')
+  crunchyroll.lengths[url] = held.promise
+  const { link, plays } = player(1440.11)
+  const host = mount(h(Hook, { link, sources: { crunchyroll: url, mal: FRIEREN, autoSkip: true } }))
+  await plays()
+  expect(crunchyroll.asked).toEqual([url])
+  unmount(host)
+  held.resolve(1440.024)
+  await settle()
+  expect(relay.asked).toEqual([])
+  expect(browser.asked).toEqual([])
+})
+
+test('a growing or oscillating duration never polls for markers, and a matching cut can be reused', async () => {
+  const { link, plays } = player(1440.11)
+  browser.answers[aniskipUrl(FRIEREN.id, FRIEREN.episode, 1440.11)] = recorded('frieren-s2-e3')
+  hosts.push(mount(h(Hook, { link, sources: { mal: FRIEREN } })))
+  await plays()
+  await settle()
+  for (const duration of [1440.2, 1500, 1500, 1600, 1700, 1500, 1440.11]) {
+    link.duration = () => duration
+    await plays()
+    await settle()
+    expect(!!ending(found), String(duration)).toBe(duration < 1441)
+  }
+  expect(browser.asked.map(([url]) => url)).toEqual([
+    aniskipUrl(FRIEREN.id, FRIEREN.episode, 1440.11),
+    aniskipUrl(FRIEREN.id, FRIEREN.episode, 1500),
+  ])
+})
+
+test('an overly broad Crunchyroll intro leaves an accurate AniSkip opening available', async () => {
+  const url = onCrunchyroll('GD9UEVK8N', 1440.024, { intro: { start: 0, end: 300 } })
+  browser.answers[aniskipUrl(FRIEREN.id, FRIEREN.episode, 1440.11, true)] = { results: [
+    { skipType: 'op', interval: { startTime: 50, endTime: 140 }, episodeLength: 1440.1 },
+  ] }
+  const chapters = await fallbackEnding(1440.11, { crunchyroll: url, mal: FRIEREN, autoSkip: true })
+  expect(chapters.filter(({ title }) => title === 'Opening')).toEqual([{ start: 50, end: 140, title: 'Opening' }])
+})
+
+test('a new episode on the same link retires the old lookup even when the handles match', async () => {
+  const held = Promise.withResolvers<number>()
+  const url = watchUrl('GD9UEVK8N')
+  crunchyroll.lengths[url] = held.promise
+  const { link, plays } = player(1440.11)
+  const sources = { crunchyroll: url, mal: FRIEREN, autoSkip: true, episode: 'episode:1' }
+  const host = mount(h(Hook, { link, sources }))
+  hosts.push(host)
+  await plays()
+  act(() => { render(h(Hook, { link, sources: { ...sources, episode: 'episode:2' } }), host) })
+  held.resolve(1440.024)
+  await settle()
+  expect([relay.asked, browser.asked]).toEqual([[], []])
+  await plays()
+  await settle()
+  expect(relay.asked).toEqual([skipEventsUrl('GD9UEVK8N')])
+  expect(browser.asked.map(([url]) => url)).toEqual([aniskipUrl(FRIEREN.id, FRIEREN.episode, 1440.11, true)])
 })

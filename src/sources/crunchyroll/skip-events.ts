@@ -46,7 +46,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
  * Fill the gaps with `Episode` chapters so the seek bar labels the time between events.
  * The last stretch can only be filled once the duration is known.
  */
-export const skipEventsToChapters = (events: unknown, duration?: number): MediaChapter[] => {
+export const skipEventsToChapters = (events: unknown, duration?: number, mode: 'manual' | 'automatic' = 'manual'): MediaChapter[] => {
   if (!isRecord(events)) return []
   const runtime = duration !== undefined && Number.isFinite(duration) && duration > 0 ? duration : Infinity
   const spans = SKIP_EVENTS
@@ -61,8 +61,11 @@ export const skipEventsToChapters = (events: unknown, duration?: number): MediaC
     .sort((a, b) => a.start - b.start)
 
   const chapters: MediaChapter[] = []
+  // An overlapping recap can otherwise swallow the opening before the debut check gets to see it.
+  const opening = mode === 'automatic' ? spans.find(span => span.title === 'Opening') : undefined
   let cursor = 0
   for (const span of spans) {
+    if (opening && span.title === 'Recap' && span.start < opening.end && opening.start < span.end) continue
     // an event overlapping the one before starts where that one ends
     const start = Math.max(span.start, cursor)
     if (span.end <= start) continue
