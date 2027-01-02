@@ -20,7 +20,7 @@ test('themes keep song credits in order and drop video links from older answers'
   expect(themes.flatMap(theme => theme.versions ?? [])).toEqual([])
 })
 
-test('a version keeps its episodes and only its own official release, never an archive copy or song resource', () => {
+test('a version keeps its episodes and only its own linked YouTube preview, never an archive copy or song resource', () => {
   const link = { site: 'YOUTUBE', link: 'https://www.youtube.com/watch?v=specTheme01&list=unrelated' }
   const entry = { version: 1, episodes: '1-14, 16', nsfw: false, spoiler: false, resources: [link] }
   const ending = {

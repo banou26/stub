@@ -562,7 +562,7 @@ type MediaTheme {
   video: String
 }
 
-"""The episode range and publisher preview of one opening or ending."""
+"""The episode range and optional YouTube preview linked to one opening or ending version."""
 type MediaThemeVersion {
   version: Int!
   episodes: String
