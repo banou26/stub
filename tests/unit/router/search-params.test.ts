@@ -5,7 +5,7 @@ import { startLanguage } from '../../../src/i18n'
 import {
   BOOK_FORMAT_OPTIONS, EMPTY_SEARCH_FILTERS, SITE_GENRES, YEAR_MIN,
   choiceLabel, formatLabel, formatOptions, genreLabel, hasSearchFilters, legacySearchTerm, namesAQuery, parseSearchFilters, pickFormats,
-  readsBooks, sceneOf, scenePath, searchFiltersQuery, searchHeading, searchPath, seasonLabel, seasonValue, statusLabel, statusOptions,
+  readsBooks, sceneOf, scenePath, searchFiltersQuery, searchHeading, searchInput, searchPath, seasonLabel, seasonValue, statusLabel, statusOptions,
   workStatusLabel, yearMax,
 } from '../../../src/router/search/params'
 import type { SearchFilters } from '../../../src/router/search/params'
@@ -35,6 +35,7 @@ describe('parseSearchFilters', () => {
     const filters = {
       query: 'mushoku tensei',
       category: MediaCategory.Anime,
+      trending: false,
       status: MediaStatus.Releasing,
       season: MediaSeason.Summer,
       year: 2026,
@@ -181,6 +182,66 @@ describe('the round trip through wouter, which decodes once more than URLSearchP
   })
 })
 
+describe('Trending links', () => {
+  test('each home opens its catalogue ranking without a second popularity sort', () => {
+    for (const [category, current, input] of [
+      [MediaCategory.Anime, 'anime', { animeShelf: 'TRENDING', categories: ['ANIME'] }],
+      [MediaCategory.Anime, 'stub', { animeShelf: 'TRENDING', categories: ['ANIME'] }],
+      [MediaCategory.Manga, 'stub', { bookShelf: 'TRENDING', categories: ['MANGA'], formats: ['MANGA', 'ONE_SHOT'] }],
+      ['WEBTOONS', 'stub', { bookShelf: 'TRENDING', formats: ['MANGA'] }],
+      [MediaCategory.Movie, 'movie', { categories: ['MOVIE'] }],
+      [MediaCategory.Series, 'series', { categories: ['SERIES'] }],
+    ] as const) {
+      const path = searchPath({ category, trending: true })
+      expect(path).toBe(`/search?category=${category}&sort=TRENDING`)
+      const filters = parseSearchFilters(path.split('?')[1]!, AT, current)
+      expect(filters.trending).toBe(true)
+      expect(namesAQuery(filters)).toBe(true)
+      expect(searchInput(filters)).toEqual(input)
+      expect(searchPath(filters)).toBe(path)
+      expect(searchHeading(filters)).toContain('Trending')
+    }
+  })
+
+  test.each([
+    'category=ANIME&status=RELEASING', 'category=ANIME&season=WINTER', 'category=ANIME&year=2026',
+    'category=ANIME&format=TV', 'category=ANIME&tag=Isekai', 'category=MOVIE&year=2026',
+    'category=MOVIE&genre=Comedy', 'category=SERIES&genre=Comedy', 'category=SERIES&year=2026',
+  ])('a refinement outside the ranking drops Trending when opening and writing %s', query => {
+    const plain = parseSearchFilters(query, AT, 'stub')
+    const selected = { ...plain, trending: true }
+    expect(parseSearchFilters(query + '&sort=TRENDING', AT, 'stub')).toEqual(plain)
+    expect(searchPath(selected)).toBe('/search?' + query)
+    expect(searchInput(selected)).toEqual(searchInput(plain))
+  })
+
+  test('book rankings support year, status, format, genres and tags', () => {
+    for (const category of ['MANGA', 'WEBTOONS']) {
+      const query = `category=${category}&sort=TRENDING&status=RELEASING&year=2026&format=MANGA&genre=Action&tag=Isekai`
+      const filters = parseSearchFilters(query, AT, 'stub')
+      expect(searchFiltersQuery(filters)).toBe(query)
+      expect(searchInput(filters)).toMatchObject({
+        bookShelf: 'TRENDING', status: 'RELEASING', seasonYear: 2026, formats: ['MANGA'], genres: ['Action'], tags: ['Isekai'],
+      })
+    }
+  })
+
+  test('a title takes priority over the ranking in the header, page and quick search', () => {
+    const typed = { ...parseSearchFilters('category=ANIME&sort=TRENDING'), query: 'frieren' }
+    expect(searchInput(typed)).toEqual({ categories: ['ANIME'], search: 'frieren' })
+    expect(searchPath(typed)).toBe('/search?q=frieren&category=ANIME')
+    expect(parseSearchFilters('category=ANIME&sort=TRENDING&q=Frieren').trending).toBe(false)
+    expect(searchInput(parseSearchFilters('q=Trending'))).toEqual({ search: 'Trending' })
+  })
+
+  test('an unknown sort or missing category cannot start a ranking', () => {
+    expect(parseSearchFilters('sort=TRENDING')).toEqual(EMPTY_SEARCH_FILTERS)
+    expect(parseSearchFilters('sort=TRENDING&category=WEBTOONS', AT, 'movie')).toEqual(EMPTY_SEARCH_FILTERS)
+    expect(searchPath({ category: null, trending: true })).toBe('/search')
+    expect(namesAQuery(parseSearchFilters('sort=UNKNOWN&category=ANIME'))).toBe(false)
+  })
+})
+
 describe('searchPath', () => {
   test('nothing set is the bare route, so a cleared page has a clean address', () => {
     expect(searchPath()).toBe('/search')
@@ -202,6 +263,7 @@ describe('searchPath', () => {
     expect(parseSearchFilters(new URL(written).search.slice(1), AT)).toEqual({
       query: 're zero',
       category: null,
+      trending: false,
       status: 'FINISHED',
       season: 'WINTER',
       year: 2024,

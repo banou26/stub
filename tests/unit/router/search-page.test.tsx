@@ -139,6 +139,60 @@ const open = (path: string, covered?: boolean) => {
 }
 
 describe('the search page', () => {
+  test('the Trending chip keeps genre refinements and can be removed or cleared with the category', async () => {
+    const path = '/search?category=ANIME&sort=TRENDING'
+    const page = open(path)
+    const host = hosts.at(-1)!
+    const chip = () => host.querySelector<HTMLButtonElement>('button[aria-label="Remove Trending"]')
+    expect(chip()?.textContent).toBe('Trending')
+    expect(page.field()).toBe('')
+    expect(stream.started).toEqual([{ categories: ['ANIME'], animeShelf: 'TRENDING' }])
+    await publish('featured', 'no-banner')
+    expect(page.results()).toEqual(['featured', 'no-banner'])
+    act(() => stream.pickers['Genres & Tags']!.onChange(['Comedy']))
+    expect(page.history).toEqual([path + '&genre=Comedy'])
+    expect(stream.started.at(-1)).toEqual({ categories: ['ANIME'], animeShelf: 'TRENDING', genres: ['Comedy'] })
+    act(() => chip()!.click())
+    expect(page.history).toEqual(['/search?category=ANIME&genre=Comedy'])
+    expect(stream.started.at(-1)).toEqual({ categories: ['ANIME'], genres: ['Comedy'], sorts: ['POPULARITY_DESC'] })
+    page.go(path)
+    expect(chip()).toBeTruthy()
+    act(() => host.querySelector<HTMLButtonElement>('.chip-clear')!.click())
+    expect(page.history).toEqual(['/search'])
+    expect(chip()).toBeNull()
+    expect(stream.running).toBeUndefined()
+  })
+
+  test('picking a year leaves Anime Trending and keeps the selected genre for a regular browse', () => {
+    const page = open('/search?category=ANIME&sort=TRENDING&genre=Comedy')
+    act(() => stream.pickers['Year']!.onChange(['2026']))
+    expect(page.history).toEqual(['/search?category=ANIME&year=2026&genre=Comedy'])
+    expect(hosts.at(-1)!.querySelector('button[aria-label="Remove Trending"]')).toBeNull()
+    expect(hosts.at(-1)!.querySelector('h1.heading')?.textContent).toBe('2026')
+    expect(stream.started.at(-1)).toEqual({ categories: ['ANIME'], sorts: ['POPULARITY_DESC'], seasonYear: 2026, genres: ['Comedy'] })
+  })
+
+  test('typing from Trending starts a title search while keeping the category', async () => {
+    const page = open('/search?category=ANIME&sort=TRENDING')
+    await publish('featured')
+    expect(page.results()).toEqual(['featured'])
+    page.type('frieren')
+    expect(page.history).toEqual(['/search?q=frieren&category=ANIME'])
+    expect(page.results()).toEqual([])
+    await wait(350)
+    expect(stream.started.at(-1)).toEqual({ search: 'frieren', categories: ['ANIME'] })
+  })
+
+  test('typing from Webtoons Trending skips the unrelated popularity request during the debounce', async () => {
+    const page = open('/search?category=WEBTOONS&sort=TRENDING')
+    page.type('Tower')
+    await wait(350)
+    expect(stream.started).toEqual([
+      { bookShelf: 'TRENDING', formats: ['MANGA'] },
+      { search: 'Tower', formats: ['MANGA'] },
+    ])
+  })
+
   test('the catalogue switch filters cards and their facets without changing the search', async () => {
     vi.stubGlobal('localStorage', memoryStorage())
     const page = open('/search?q=sample')

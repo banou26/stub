@@ -11,7 +11,7 @@ import { LoaderCircle, Search as SearchIcon } from 'lucide-react'
 import { gql } from '../../generated'
 import { getRoutePath, Route } from '../path'
 import {
-  BOOK_FORMAT_OPTIONS, CATEGORY_OPTIONS, SEASON_OPTIONS, SITE_GENRES,
+  BOOK_FORMAT_OPTIONS, CATEGORY_OPTIONS, EMPTY_SEARCH_FILTERS, SEASON_OPTIONS, SITE_GENRES,
   YEAR_MIN, choiceLabel, formatOptions, genreLabel, hasSearchFilters, inReadingCategory, namesAQuery, parseSearchFilters, pickFormats, readingCategory, readsBooks, sceneOf,
   searchHeading, searchInput, searchPath, statusOptions, yearMax,
 } from './params'
@@ -383,17 +383,18 @@ const Search = ({ covered = false }: { covered?: boolean }) => {
   }, [filters.query])
   const pending = fetchedQuery !== filters.query
 
-  // Keyed and paused on what is fetched rather than on the url, so typing a letter and deleting it
-  // again neither restarts the subscription nor loses the results it already holds.
-  const fetched = { ...filters, query: fetchedQuery }
+  // A title replaces Trending immediately in the URL. Keep the whole prior request
+  // until it settles, or that first keystroke also starts a popularity browse.
+  const fetched = useRef(EMPTY_SEARCH_FILTERS)
+  if (!pending) fetched.current = filters
   // A Webtoons browse and a Manga format search can share a subscription. Changing only the
   // local split must not hide its answer while waiting for data that will never change.
-  const variables = searchInput(fetched)
+  const variables = searchInput(fetched.current)
   const input = useMemo(() => variables, [JSON.stringify(variables)])
   const [{ data }] = useSubscription({
     query: SEARCH_MEDIA_PAGE,
     variables: { input, shortDescriptionInput: { count: 1 } },
-    pause: personal || Boolean(scene) || !namesAQuery(fetched),
+    pause: personal || Boolean(scene) || !namesAQuery(fetched.current),
   })
 
   // Read from storage once rather than kept in the url: see ./display.ts for why a layout is not part
@@ -506,6 +507,7 @@ const Search = ({ covered = false }: { covered?: boolean }) => {
   const pendingItems = <div className={layout.className}>{Array.from({ length: 12 }, (_, index) => <Placeholder key={index} className="pending"/>)}</div>
 
   const chips: { key: string, label: string, clear: Partial<SearchFilters> }[] = [
+    ...filters.trending ? [{ key: 'trending', label: intl.formatMessage({ id: 'Trending', defaultMessage: 'Trending' }), clear: { trending: false } }] : [],
     ...filters.year ? [{ key: 'year', label: String(filters.year), clear: { year: null } }] : [],
     ...filters.season ? [{ key: 'season', label: choiceLabel(SEASON_OPTIONS, filters.season)!, clear: { season: null } }] : [],
     ...filters.status ? [{ key: 'status', label: choiceLabel(statuses, filters.status)!, clear: { status: null } }] : [],
@@ -659,7 +661,7 @@ const Search = ({ covered = false }: { covered?: boolean }) => {
           <button
             type="button"
             className="chip-clear"
-            onClick={() => setFilters({ category: null, status: null, season: null, year: null, formats: [], genres: [], tags: [] })}
+            onClick={() => setFilters({ ...EMPTY_SEARCH_FILTERS, query: filters.query })}
           >
             {intl.formatMessage({ id: 'Clear filters', defaultMessage: 'Clear filters' })}
           </button>

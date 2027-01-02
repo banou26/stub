@@ -5,7 +5,7 @@ import type { MessageDescriptor } from 'react-intl'
 
 import { defineMessage, defineMessages } from 'react-intl'
 
-import { MediaCategory, MediaSeason, MediaSort, MediaStatus, MediaType } from '../../generated/graphql'
+import { AnimeShelf, BookShelf, MediaCategory, MediaSeason, MediaSort, MediaStatus, MediaType } from '../../generated/graphql'
 import { intl } from '../../i18n'
 import { JUSTWATCH_GENRES, genreKey } from '../../sources/justwatch/genres'
 import { site, siteLists, type Site } from '../../site'
@@ -18,14 +18,14 @@ import { isSceneCode } from '../../scene/search'
  *
  * One type rather than a bag of props, because three places have to agree on it: the page that renders
  * the controls, the header search box that must not wipe the rest while rewriting `query`, and the
- * home page linking in with a season prefilled.
+ * home page linking in with a season or ranking prefilled.
  *
- * Absent is spelled `null` for the single-valued axes and `[]` for the multi-valued ones, never
- * `undefined`, so a parsed url and a hand-built filter set compare equal.
+ * Empty filters use explicit values, so a parsed URL and a hand-built filter set compare equal.
  */
 export type SearchFilters = {
   query: string
   category: MediaCategory | 'WEBTOONS' | null
+  trending: boolean
   status: MediaStatus | null
   season: MediaSeason | null
   year: number | null
@@ -44,6 +44,7 @@ export type SearchFilters = {
 export const SEARCH_PARAMS = {
   query: 'q',
   category: 'category',
+  sort: 'sort',
   status: 'status',
   season: 'season',
   year: 'year',
@@ -55,6 +56,7 @@ export const SEARCH_PARAMS = {
 export const EMPTY_SEARCH_FILTERS: SearchFilters = {
   query: '',
   category: null,
+  trending: false,
   status: null,
   season: null,
   year: null,
@@ -297,6 +299,15 @@ const parseYear = (raw: string | null, now = new Date()): number | null => {
   return year >= YEAR_MIN && year <= yearMax(now) ? year : null
 }
 
+// The book query ranks filtered results. The anime ranking accepts only genres,
+// and the film and series rows keep catalogue order only for an unfiltered category.
+const supportsTrending = ({ category, query, season, year, status, formats, genres, tags }: Partial<SearchFilters>) => {
+  if (!category || query?.trim() || season) return false
+  if (readingCategory(category)) return true
+  if (year || status || formats?.length || tags?.length) return false
+  return category === MediaCategory.Anime || (!genres?.length && (category === MediaCategory.Movie || category === MediaCategory.Series))
+}
+
 /**
  * The filters a query string names, with everything unrecognised dropped: a book format on a site whose listings draw
  * no book and the status beside it, the formats of a second medium (`readsBooks`), and a season beside a book format.
@@ -316,14 +327,15 @@ const parseYear = (raw: string | null, now = new Date()): number | null => {
  */
 export const parseSearchFilters = (search: string, now = new Date(), current: Site = site): SearchFilters => {
   const params = new URLSearchParams(search)
+  const query = (params.get(SEARCH_PARAMS.query) ?? '').trim()
   const named = params.getAll(SEARCH_PARAMS.format)
   const selected = memberOf(CATEGORY_VALUES, params.get(SEARCH_PARAMS.category))
   const category = current !== 'stub' && readingCategory(selected) ? null : selected
   const reading = readingCategory(category)
   const offered = reading?.formats ?? formatOptions(current).map(option => option.value)
   const formats = oneMedium(membersOf(offered, named))
-  return {
-    query: (params.get(SEARCH_PARAMS.query) ?? '').trim(),
+  const filters = {
+    query,
     category,
     status: readsBooks(named) && !formats.length ? null : memberOf(STATUS_VALUES, params.get(SEARCH_PARAMS.status)),
     // a book is published, never broadcast in a season
@@ -334,6 +346,7 @@ export const parseSearchFilters = (search: string, now = new Date(), current: Si
     genres: dedupeLabels(params.getAll(SEARCH_PARAMS.genre).map(genre => siteGenre(genre, current) ?? genre)),
     tags: dedupeLabels(params.getAll(SEARCH_PARAMS.tag)),
   }
+  return { ...filters, trending: params.get(SEARCH_PARAMS.sort) === 'TRENDING' && supportsTrending(filters) }
 }
 
 // A url can repeat a label, and the page renders one chip per entry, so a duplicate would render twice
@@ -354,15 +367,19 @@ const dedupeLabels = (labels: string[]): string[] => {
 /**
  * The variables for a filter set.
  *
- * `sorts` is sent only when there is no free text. The resolver applies `sorts` AFTER its relevance
- * pass, so asking for a popularity sort alongside a search would throw the relevance ranking away and
- * answer the most popular media that matched at all.
+ * The resolver sorts last. Keep relevance for title searches and the catalogue's
+ * own order for Trending. Movies and Series get their ranking from the category alone.
  */
 export const searchInput = (filters: SearchFilters) => {
   const reading = readingCategory(filters.category)
   const formats = filters.formats.length ? filters.formats : reading?.formats
+  const order = filters.query ? { search: filters.query }
+    : !filters.trending || !supportsTrending(filters) ? { sorts: [MediaSort.PopularityDesc] }
+    : reading ? { bookShelf: BookShelf.Trending }
+    : filters.category === MediaCategory.Anime ? { animeShelf: AnimeShelf.Trending }
+    : {}
   return {
-    ...filters.query ? { search: filters.query } : { sorts: [MediaSort.PopularityDesc] },
+    ...order,
     ...filters.category && filters.category !== 'WEBTOONS' ? { categories: [filters.category] } : {},
     ...filters.status ? { status: filters.status } : {},
     ...filters.season ? { season: filters.season } : {},
@@ -379,6 +396,7 @@ export const searchFiltersQuery = (filters: Partial<SearchFilters>): string => {
   const query = filters.query?.trim()
   if (query) params.set(SEARCH_PARAMS.query, query)
   if (filters.category) params.set(SEARCH_PARAMS.category, filters.category)
+  if (filters.trending && supportsTrending(filters)) params.set(SEARCH_PARAMS.sort, 'TRENDING')
   if (filters.status) params.set(SEARCH_PARAMS.status, filters.status)
   if (filters.season) params.set(SEARCH_PARAMS.season, filters.season)
   if (filters.year) params.set(SEARCH_PARAMS.year, String(filters.year))
@@ -435,6 +453,7 @@ export const sceneOf = (search: string): string | undefined => {
  */
 export const searchHeading = (filters: SearchFilters): string => {
   if (filters.query) return intl.formatMessage({ id: 'Results for “{query}”', defaultMessage: 'Results for “{query}”' }, { query: filters.query })
+  if (filters.trending) return intl.formatMessage({ id: 'Trending', defaultMessage: 'Trending' })
   const reading = readingCategory(filters.category)
   if (reading) return intl.formatMessage(reading.label)
   const season = SEASON_OPTIONS.find(option => option.value === filters.season)
@@ -487,10 +506,10 @@ export const hasSearchFilters = (filters: SearchFilters): boolean =>
 /**
  * Whether anything here is a QUESTION a source can answer, as opposed to a refinement of one.
  *
- * A video category only refines results, but a reading category also names formats to browse.
+ * A video category only refines results unless it names a ranking. A reading category names formats to browse.
  */
 export const namesAQuery = (filters: SearchFilters): boolean =>
   Boolean(
-    filters.query || readingCategory(filters.category) || filters.status || filters.season || filters.year
+    filters.query || filters.trending || readingCategory(filters.category) || filters.status || filters.season || filters.year
     || filters.formats.length || filters.genres.length || filters.tags.length
   )
