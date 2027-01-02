@@ -14,12 +14,12 @@ import { deviceKey, episodeCandidates, EPISODE_CATEGORY, followsSeries } from '.
 
 const airings = phoneAirings(readSchedule)
 
-// An off-site title can never settle here. Leave unclassified rows for the catalogue to resolve.
+// Anime, like its calendar, needs an anime handle or format. A recent live-action
+// show can have no type, and its off-site lookup would hold back the whole list.
 export const phoneSeries = (row: Work) => {
   if (!followsSeries(row) || bookCategoryOf(row.type)) return false
   if (site === 'stub') return true
-  if (isAnime(row.uri, row.type)) return site === 'anime'
-  return site === 'series' || !row.type
+  return isAnime(row.uri, row.type) ? site === 'anime' : site === 'series'
 }
 
 const publicId = (row: Work) => {

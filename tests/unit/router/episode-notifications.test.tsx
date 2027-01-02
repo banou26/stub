@@ -211,6 +211,8 @@ test.each(['unknown', 'locked', 'failed', 'signed in during a guest check'])('no
 test.each([
   ['series', 'tvmaze:1', 'mal:30', null],
   ['anime', 'kitsu:30', 'tvmaze:1', 'TV'],
+  ['anime', 'kitsu:30', 'tvmaze:1', null],
+  ['anime', 'kitsu:30', 'jw:12', null],
 ] as const)('a null result outside %s does not hold back this site’s episode', async (site, here, elsewhere, type) => {
   setSite(site)
   phone(site + '.fkn.app')
