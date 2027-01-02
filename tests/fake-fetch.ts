@@ -213,7 +213,7 @@ const ONE_PIECE = { id: 900030, type: 'ANIME', format: 'TV', status: 'RELEASING'
  * names its next episode, which the rig records for no work of its own. While `held`, the browse waits for the spec to
  * write the file again without it, as a slow AniList keeps the season's listing out.
  */
-type SpecAnilist = { season: { id: number }[], more?: { id: number }[], held?: boolean }
+type SpecAnilist = { season: { id: number }[], more?: { id: number }[], held?: boolean, rankings?: Record<string, { id: number }[]> }
 const specAnilist = async (): Promise<SpecAnilist | undefined> => {
   try {
     const directory = await (await navigator.storage.getDirectory()).getDirectoryHandle('spec')
@@ -536,8 +536,13 @@ export const answer = async (input: RequestInfo | URL, init?: FetchInit): Promis
     return Response.json(BREAKING_BAD_ANSWER)
   }
   if (input !== 'https://graphql.anilist.co/' || typeof init?.body !== 'string') return undefined
-  const { query, variables } = JSON.parse(init.body) as { query: string, variables: { id?: number, idMal?: number, format_in?: string[], search?: string, season?: string, seasonYear?: number, sort?: string[] } }
+  const { query, variables } = JSON.parse(init.body) as { query: string, variables: { id?: number, idMal?: number, format_in?: string[], search?: string, season?: string, seasonYear?: number, sort?: string[], genre_in?: string[] } }
   const manga = variables.idMal !== undefined && query.includes('idMal: $idMal, type: MANGA')
+  if (query.includes('query HomeAnime(')) {
+    const key = variables.genre_in?.[0] ?? variables.sort?.[0]
+    const ranking = key && (await specAnilist())?.rankings?.[key]
+    return Response.json({ data: { Page: { media: ranking || [] } } })
+  }
   if (query.includes('Page(') && query.includes('type: MANGA')) {
     const ranking = variables.sort?.[0]
     if (ranking === 'START_DATE_DESC') {

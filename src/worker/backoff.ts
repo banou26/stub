@@ -50,8 +50,9 @@ export const backoffDelay = (attempt: number): number =>
  * was opened from stays on the one node. A request asked from the browser (./direct-fetch.ts) ignores it.
  *
  * `relay` is `cloud.fetch`'s own choice of relays.
+ * `retry: false` leaves retries to the viewer for optional listings.
  */
-export type FetchInit = RequestInit & { spread?: boolean, relay?: RelayChoice }
+export type FetchInit = RequestInit & { spread?: boolean, relay?: RelayChoice, retry?: false }
 export type FetchLike = (input: RequestInfo | URL, init?: FetchInit) => Promise<Response>
 
 /**
@@ -64,6 +65,11 @@ export const withBackoff = (
   { wait = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms)), now = () => Date.now() } = {}
 ): FetchLike =>
   async (input, init) => {
+    if (init?.retry === false) {
+      const { retry: _retry, ...request } = init
+      request.signal?.throwIfAborted()
+      return fetchImpl(input, request)
+    }
     for (let attempt = 0; ; attempt++) {
       init?.signal?.throwIfAborted()
       // A rejected fetch is a dropped connection or a proxy hiccup, which is at least as transient

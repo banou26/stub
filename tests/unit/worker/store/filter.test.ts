@@ -236,6 +236,16 @@ describe('the site a page is served on', () => {
 // A listing draws only what its sources answered, so it must know itself apart from a page that
 // filters the store: a season, a search or any other filter makes it the latter.
 describe('a listing', () => {
+  test('an anime genre shelf preserves its catalogue rank instead of reordering by follower count', async () => {
+    const page = { animeShelf: 'POPULAR', categories: ['ANIME'], genres: ['Drama'] }
+    const rows = [1, 2, 3].map(id => media('anilist:' + id, {
+      categories: ['ANIME'], genres: id === 1 ? ['Action'] : ['Drama'], followers: 4 - id,
+    }))
+    expect(isListing(page)).toBe(true)
+    expect(isListing({ genres: ['Drama'], categories: ['ANIME'] })).toBe(false)
+    expect(uris(await sortPage(rows, page, ['anilist:3', 'anilist:2', 'anilist:1'], 'stub'))).toEqual(['anilist:3', 'anilist:2'])
+  })
+
   test('a reading shelf keeps the source ranking, even when previously seen books have more followers', () => {
     const page = { bookShelf: 'TRENDING', formats: ['MANGA'] }
     const rows = [1, 2].map(id => media('anilist:' + id, { type: 'MANGA', categories: ['MANGA'], followers: 3 - id }))

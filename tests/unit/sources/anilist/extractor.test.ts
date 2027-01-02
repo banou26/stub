@@ -10,6 +10,7 @@ import { afterEach, describe, expect, test, vi } from 'vite-plus/test'
 
 import { createHash } from 'node:crypto'
 
+import { withBackoff } from '../../../../src/worker/backoff'
 import { closeRoot, openRoot } from '../../../../src/worker/request-context'
 import { origin, resolvers, supportedUris } from '../../../../src/sources/anilist/extractor'
 import { shouldAskOnOrigins } from '../../../../src/sources/supported'
@@ -204,6 +205,48 @@ const PAGE_MEDIA = {
   coverImage: {},
   siteUrl: 'https://anilist.co/anime/1',
 }
+
+test.each([
+  ['TRENDING', 'TRENDING_DESC', undefined],
+  ['POPULAR', 'POPULARITY_DESC', undefined],
+  ['POPULAR', 'POPULARITY_DESC', 'Sci-Fi'],
+] as const)('the %s anime shelf asks for a single ranked page, sorted by %s, genre %s', async (animeShelf, sort, genre) => {
+  const shows = [
+    { ...PAGE_MEDIA, id: 14, isAdult: false, studios: { nodes: [{ name: 'Sample Studio' }] } },
+    { ...PAGE_MEDIA, id: 4, isAdult: true },
+    { ...PAGE_MEDIA, id: 8, isAdult: false, status: 'NOT_YET_RELEASED' },
+    { ...PAGE_MEDIA, id: 21, isAdult: false },
+  ]
+  const { ctx, requests } = browseContext({ lastPage: 20 }, shows)
+  const { value } = await openMediaPage(ctx, { categories: ['ANIME'], animeShelf, genres: genre ? [genre] : undefined })
+  expect(requests).toHaveLength(1)
+  expect(requests[0]?.variables.sort).toEqual([sort])
+  expect(requests[0]?.variables.genre_in).toEqual(genre ? [genre] : undefined)
+  expect(requests[0]?.query).toContain('isAdult: false')
+  expect(requests[0]?.query).toContain('status_not: NOT_YET_RELEASED')
+  expect(requests[0]?.query).toContain('studios(isMain: true)')
+  expect(value.mediaPage.nodes.map((item: { uri: string }) => item.uri)).toEqual(['anilist:14', 'anilist:21'])
+  expect(value.mediaPage.nodes[0].studios).toEqual(['Sample Studio'])
+})
+
+test.each([429, 503])('a %s response to an optional shelf leaves retries to the viewer and follows the request lifetime', async status => {
+  const gate = Promise.withResolvers<Response>()
+  const controller = new AbortController()
+  const attempts: RequestInit[] = []
+  const fetch = withBackoff(async (_, init) => {
+    attempts.push(init!)
+    return attempts.length === 1 ? gate.promise : Response.json({ data: { Page: { media: [PAGE_MEDIA] } } })
+  }, { wait: async () => {} })
+  const ctx = { fetch, request: { signal: controller.signal } }
+  const answer = openMediaPage(ctx as never, { animeShelf: 'POPULAR', genres: ['Action'] })
+  gate.resolve(Response.json({ data: { Page: { media: [] } } }, { status }))
+  expect((await answer).value.mediaPage.nodes).toEqual([])
+  expect(attempts).toHaveLength(1)
+  expect(attempts[0]).not.toHaveProperty('retry')
+  expect(attempts[0]?.signal?.aborted).toBe(false)
+  controller.abort()
+  expect(attempts[0]?.signal?.aborted).toBe(true)
+})
 
 test('a filtered browse carries anilist own argument names, and drops the formats it has no name for', async () => {
   const { ctx, requests } = browseContext({ lastPage: 1 })

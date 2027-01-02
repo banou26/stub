@@ -393,9 +393,10 @@ const frontend = createAnilistFrontendSession((input, init) => {
 })
 
 // AniList reports failures with an HTTP 200 and a `{ data: null, errors: [...] }` body, rate limits above all
-const fetchPublicAnilist = async <T>({ query, variables }: { query: string, variables: any }, context: ExtractorServerContext): Promise<T | undefined> => {
+const fetchPublicAnilist = async <T>({ query, variables }: { query: string, variables: any }, context: ExtractorServerContext, optional = false): Promise<T | undefined> => {
   const response = await context.fetch('https://graphql.anilist.co/', {
     method: 'POST',
+    ...optional ? { retry: false as const, signal: context.request?.signal } : {},
     // The public API meters per source address, 30 a minute measured. A page asks it from the browser
     // (worker/direct-fetch.ts), so those are the viewer's own; the link preview relays it, where every
     // preview behind one FKN node would share them, and spreading across nodes multiplies it by the
@@ -1022,6 +1023,33 @@ const BOOK_BROWSE_QUERY = `
 const SEASON_BROWSE_QUERY = animeBrowseQuery(true)
 const BROWSE_QUERIES: Record<AnilistType, string> = { ANIME: animeBrowseQuery(false), MANGA: BOOK_BROWSE_QUERY }
 
+// One page per row. The full airing schedule and credits wait until a viewer opens a title.
+const HOME_ANIME = `query HomeAnime($sort: [MediaSort], $genre_in: [String]) {
+  Page(perPage: 40) {
+    media(type: ANIME, isAdult: false, status_not: NOT_YET_RELEASED, sort: $sort, genre_in: $genre_in) {
+      id idMal type format status isAdult episodes duration genres averageScore popularity siteUrl
+      title { romaji native english }
+      startDate { year month day }
+      endDate { year month day }
+      season seasonYear
+      coverImage { extraLarge large color }
+      bannerImage description
+      studios(isMain: true) { nodes { name } }
+      trailer { id site thumbnail }
+      nextAiringEpisode { airingAt episode }
+    }
+  }
+}`
+
+const homeAnime = async (input: MediaPageInput, ctx: ExtractorServerContext) => {
+  const sort = input.animeShelf === 'TRENDING' ? 'TRENDING_DESC' : 'POPULARITY_DESC'
+  const variables = { sort: [sort], genre_in: input.genres?.length ? input.genres : undefined }
+  const result = await fetchPublicAnilist<{ Page: Page }>({ query: HOME_ANIME, variables }, ctx, true)
+  const rows = result?.Page?.media ?? []
+  return normalizePage(rows.filter(row => row?.isAdult === false && row.status !== MediaStatus.NotYetReleased),
+    row => normalizeMedia(row as Media), 'AniList home')
+}
+
 export const resolvers: Resolvers = {
   Subscription: {
     media: {
@@ -1040,6 +1068,7 @@ export const resolvers: Resolvers = {
     },
     mediaPage: {
       subscribe: async function*(_, { input }, ctx: ExtractorServerContext) {
+        if (input.animeShelf) return yield { mediaPage: { nodes: await homeAnime(input, ctx) } }
         const asked = browseOf(input)
         if (!asked) return yield { mediaPage: { nodes: [] } }
         yield {

@@ -174,3 +174,32 @@ test('a row card tags an anime show JustWatch lists as a series', async () => {
   const { tags } = await row([onePiece])
   expect(tags()).toEqual([['One Piece', 'Series']])
 })
+
+test('a new genre gets its own loading time and keeps its picker when a previous request timed out', () => {
+  vi.useFakeTimers()
+  const { hook } = memoryLocation({ path: '/' })
+  const retry = vi.fn()
+  const view = (genre: string, empty?: string) => withIntl(<Router hook={hook}>
+    <MediaSection name="anime-genre" title="Anime by genre" titleTo={'/search?genre=' + genre}
+      mediaNodes={[]} retry={retry} empty={empty} controls={<select aria-label="Genres"/>}/>
+  </Router>)
+  const host = mount(view('Action'))
+  hosts.push(host)
+  const select = host.querySelector('select')
+  act(() => { vi.advanceTimersByTime(5000) })
+  expect(host.querySelector('.retry')).not.toBeNull()
+  act(() => { render(view('Comedy'), host) })
+  expect(host.querySelector('select')).toBe(select)
+  expect(host.querySelector('.retry')).toBeNull()
+  act(() => { vi.advanceTimersByTime(4999) })
+  expect(host.querySelector('.pending')).not.toBeNull()
+  act(() => { vi.advanceTimersByTime(1) })
+  act(() => host.querySelector<HTMLButtonElement>('.retry')!.click())
+  expect(retry).toHaveBeenCalledOnce()
+  expect(host.querySelector('.pending')).not.toBeNull()
+  expect(host.querySelector('select')).toBe(select)
+  act(() => { render(view('Comedy', 'Try another genre'), host) })
+  expect(host.querySelector('.empty')?.textContent).toBe('Try another genre')
+  expect(host.querySelector('select')).toBe(select)
+  expect(host.querySelector('.retry')).toBeNull()
+})

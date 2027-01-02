@@ -18,6 +18,7 @@ import { idParentCandidate } from '../graph/plugins/profile'
  */
 export type MediaPageFilters = {
   bookShelf?: string | null
+  animeShelf?: string | null
   categories?: readonly string[] | null
   formats?: readonly string[] | null
   status?: string | null
@@ -119,11 +120,11 @@ export const siteMedia = <T extends Pick<GQLMedia, 'categories'>>(media: T, curr
   siteAllows(media.categories ?? [], current) ? media : undefined
 
 /**
- * A reading shelf or a single unfiltered video category is a source's own list. Show only
+ * A ranked shelf or a single unfiltered video category is a source's own list. Show only
  * its answers, in rank order, even when the store already contains other matching titles.
  */
-export const isListing = ({ bookShelf, search, categories, formats, status, season, seasonYear, genres, tags }: MediaPageFilters & { search?: string | null }) =>
-  !search && (Boolean(bookShelf) || (categories?.length === 1 && !status && !season && !seasonYear && !formats?.length && !genres?.length && !tags?.length))
+export const isListing = ({ bookShelf, animeShelf, search, categories, formats, status, season, seasonYear, genres, tags }: MediaPageFilters & { search?: string | null }) =>
+  !search && (Boolean(bookShelf || animeShelf) || (categories?.length === 1 && !status && !season && !seasonYear && !formats?.length && !genres?.length && !tags?.length))
 
 /**
  * Rows in the order the sources answered them, each placed by the first of its uris answered: its own, a member's

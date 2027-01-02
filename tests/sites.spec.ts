@@ -2139,3 +2139,54 @@ test('quick jump opens a catalogue match, drops stale results and respects page 
   expect(params.get('year')).toBe('2018')
   expect(params.get('format')).toBe('MANGA')
 })
+
+test('anime rankings keep the season, link their cards and switch genres without repeating a title', async ({ page }) => {
+  await page.goto(at('anime.localhost', '/blank'))
+  await page.evaluate(async () => {
+    localStorage.setItem('stub.sources.disabled', JSON.stringify(['offline', 'mal', 'kitsu', 'livechart']))
+    const directory = await (await navigator.storage.getDirectory()).getDirectoryHandle('spec', { create: true })
+    const writable = await (await directory.getFileHandle('anilist.json', { create: true })).createWritable()
+    const anime = (id: number, english: string, genres: string[] = ['Action']) => ({
+      type: 'ANIME', format: 'TV', status: 'FINISHED', isAdult: false, episodes: 12, id, title: { english }, genres,
+      coverImage: { extraLarge: 'https://s4.anilist.co/cover-' + id + '.jpg' }, bannerImage: 'https://s4.anilist.co/banner-' + id + '.jpg',
+      studios: { nodes: [{ name: 'Nori' }] }, siteUrl: 'https://anilist.co/anime/' + id,
+    })
+    const current = anime(999820, 'Summer Stories')
+    const trend = anime(999821, 'Blue Planet')
+    const allTime = anime(999822, 'Orange Skies')
+    const action = anime(999823, 'Crimson Signal')
+    const comedy = anime(999824, 'Rainy Sunday', ['Comedy'])
+    await writable.write(JSON.stringify({
+      season: [current], more: [trend, allTime, action, comedy],
+      rankings: {
+        TRENDING_DESC: [current, trend], POPULARITY_DESC: [trend, allTime], Action: [trend, allTime, action], Comedy: [comedy],
+      },
+    }))
+    await writable.close()
+  })
+  await page.goto(at('anime.localhost'))
+  await expect(page.locator('[data-shelf=season] .title-text').first()).toHaveText('Summer Stories')
+  const trending = page.locator('[data-shelf=trending-anime]')
+  const popular = page.locator('[data-shelf=popular-anime]')
+  const genres = page.locator('[data-shelf=anime-genre]')
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+  await expect(trending.locator('.title-text')).toHaveText(['Blue Planet'])
+  await expect(popular.locator('.title-text')).toHaveText(['Orange Skies'])
+  await expect(genres.locator('.title-text')).toHaveText(['Crimson Signal'])
+  await expect(popular.locator('.studio')).toHaveText('Nori')
+  const size = await trending.locator('.category-item').boundingBox()
+  expect(size!.width).toBeGreaterThan(size!.height)
+  const select = genres.getByRole('combobox', { name: 'Genres' })
+  await select.selectOption('Comedy')
+  await expect(genres.locator('.title-text')).toHaveText(['Rainy Sunday'])
+  await expect(genres.locator('h2 a')).toHaveAttribute('href', '/search?category=ANIME&genre=Comedy')
+  await expect(trending.locator('.title-text')).toHaveText(['Blue Planet'])
+  await page.setViewportSize({ width: 320, height: 780 })
+  await expect(select).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0)
+  await genres.locator('.category-item a.link, a.category-item.link').first().click()
+  await expect(page).toHaveURL(/\/media\/.*anilist:999824/)
+  await expect(page.locator('.modal')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(select).toHaveValue('Comedy')
+})

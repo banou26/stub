@@ -6,7 +6,7 @@ import type { Kinded } from '../../components/kind-tag'
 import type { RowCard, RowCellProps } from './card-row'
 
 import { css } from '@emotion/react'
-import { useContext, useState } from 'preact/hooks'
+import { useContext, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 import { Link } from 'wouter'
 
@@ -144,10 +144,24 @@ const Cell = ({ style, columnIndex, card, episodes }: RowCellProps<{ episodes: N
 }
 
 /** Home's row of the newest MOST, under a heading that opens the page of all of them. Nothing at all while none. */
-const NewEpisodes = ({ category, season }: { category?: HomeTab, season?: readonly SeasonWork[] }) => {
+const NewEpisodes = ({ category, season, onListed }: {
+  category?: HomeTab
+  season?: readonly SeasonWork[]
+  onListed?: (uris: string[]) => void
+}) => {
   const intl = useIntl()
   const { episodes, asks, schedule } = useNewEpisodes(category)
   const sequels = useSequels(category ?? null, schedule)
+  // Only the cards actually shown preempt a place in the public rankings.
+  const listed = useRef<string[] | undefined>(undefined)
+  useLayoutEffect(() => {
+    if (!onListed) return
+    const uris = [...episodes.slice(0, MOST).map(({ work }) => work.uri), ...sequels.map(({ media }) => media.uri)]
+    const last = listed.current
+    if (last && last.length === uris.length && last.every((uri, i) => uri === uris[i])) return
+    listed.current = uris
+    onListed(uris)
+  }, [episodes, sequels, onListed])
   const ask = useContext(EpisodeOffer)
   const offer = ask && schedule.rows.some(row => followsSeries(row) && listedIn(row, schedule.stored[row.uri], category ?? null))
     ? ask : undefined

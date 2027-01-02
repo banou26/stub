@@ -8,6 +8,7 @@ import { BookShelf, MediaCategory, MediaSort, type MediaPageInput } from '../../
 import HomeTheater from './theater'
 import MediaSection from './media-section'
 import NewEpisodes from './new-episodes-row'
+import { useHomeRankings } from './rankings'
 import ContinueReading from './continue-reading-row'
 import { readHomeDiscovery, watchHomeDiscovery } from './discovery-setting'
 import { useSetting } from '../../utils/use-setting'
@@ -30,6 +31,7 @@ const GET_RELEASING_MEDIA_PAGE = gql(`
         score
         type
         categories
+        isAdult
         episodeCount
         duration
         studios
@@ -212,6 +214,15 @@ const Index = () => {
     books: useRow(POPULAR_BOOKS, 'books'),
   }
   const shown = rows.filter(row => SHOWN[row](category))
+  const [personal, setPersonal] = useState<string[]>([])
+  const elsewhere = useMemo(
+    () => [
+      ...personal.map(uri => ({ uri })), ...listings.season.nodes,
+      ...category ? [] : [...listings.movies.nodes, ...listings.shows.nodes],
+    ],
+    [personal, category, listings.season.nodes, listings.movies.nodes, listings.shows.nodes],
+  )
+  const rankings = useHomeRankings({ category, shown: elsewhere })
 
   return (
     <div css={style}>
@@ -225,7 +236,7 @@ const Index = () => {
           )
           : undefined
       }
-      {!books && <NewEpisodes category={category} season={showDiscovery
+      {!books && <NewEpisodes category={category} onListed={setPersonal} season={showDiscovery
         ? shown.includes('shows') ? [...listings.season.nodes, ...listings.shows.nodes] : listings.season.nodes
         : undefined}/>}
       {shown.includes('season') && <MediaSection name='season' title={intl.formatMessage({ id: 'Current season', defaultMessage: 'Current season' })} titleTo={CURRENT_SEASON_SEARCH} mediaNodes={listings.season.nodes}/>}
@@ -234,7 +245,8 @@ const Index = () => {
       {shown.includes('shows') && <MediaSection name='shows' title={intl.formatMessage({ id: 'Popular shows', defaultMessage: 'Popular shows' })} mediaNodes={listings.shows.nodes} retry={listings.shows.retry}/>}
       {/* AniList alone lists books, so a books answer that failed or came back empty is no row at all, and a line alone on the Reads tab */}
       {shown.includes('books') && <MediaSection name='books' title={intl.formatMessage({ id: 'Popular reads', defaultMessage: 'Popular reads' })} mediaNodes={listings.books.nodes} optional empty={books ? intl.formatMessage({ id: 'No results found.', defaultMessage: 'No results found.' }) : undefined}/>}
-      {matchMediaRoute && <MediaModal mediaNodes={[...listings.season.nodes, ...listings.movies.nodes, ...listings.shows.nodes, ...listings.books.nodes]} />}
+      {rankings.shelves}
+      {matchMediaRoute && <MediaModal mediaNodes={[...listings.season.nodes, ...listings.movies.nodes, ...listings.shows.nodes, ...listings.books.nodes, ...rankings.cards]} />}
     </div>
   )
 }

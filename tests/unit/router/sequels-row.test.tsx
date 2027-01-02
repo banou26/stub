@@ -26,6 +26,7 @@ const fake = vi.hoisted(() => ({
   error: undefined as unknown,
   fetch: vi.fn<typeof fetch>(),
   change: (_: { switched: boolean }) => {},
+  onListed: vi.fn<(uris: string[]) => void>(),
 }))
 vi.mock('urql', () => ({
   useSubscription: () => [{ data: { viewerLists: fake.viewer }, error: fake.error }],
@@ -81,6 +82,7 @@ beforeEach(() => {
   vi.stubGlobal('Image', class { set src (_: string) {} })
   fake.viewer = { lists: complete, rows: [first] }
   fake.error = undefined
+  fake.onListed.mockClear()
   fake.device = fake.confirmed = 'initial'
   fake.connected = fake.locked = false
   fake.availability.mockReset().mockImplementation(async () => fake.connected ? 'connected' : 'disconnected')
@@ -96,7 +98,7 @@ afterEach(() => {
 
 const draw = (category?: MediaCategory) => act(() => {
   render(withIntl(<Router hook={location.hook} searchHook={location.searchHook}>
-    <TitlePreferenceProvider><NewEpisodes category={category}/></TitlePreferenceProvider>
+    <TitlePreferenceProvider><NewEpisodes category={category} onListed={fake.onListed}/></TitlePreferenceProvider>
   </Router>), host)
 })
 const settle = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 0)) })
@@ -319,4 +321,18 @@ test('list edits that reorder watched titles reuse the answer, a different set c
   late.resolve(answer(30, 'Retired result'))
   await settle()
   expect(title()).toBe('Second season')
+})
+
+test('rankings can exclude both displayed list rows and release their titles when they go away', async () => {
+  const next = { ...first, summary: { ...first.summary, status: 'WATCHING', progress: 2, updatedAt: new Date().toISOString() } }
+  fake.viewer = { lists: complete, rows: [next] }
+  missedSequels.set(true)
+  draw()
+  await settle()
+  expect(title()).toBe('Second season')
+  expect(fake.onListed).toHaveBeenLastCalledWith(['anilist:12', 'ag:(anilist:25,mal:575)'])
+  fake.viewer = { lists: complete, rows: [] }
+  draw()
+  await settle()
+  expect(fake.onListed).toHaveBeenLastCalledWith([])
 })

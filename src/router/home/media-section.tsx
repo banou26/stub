@@ -1,3 +1,4 @@
+import type { ComponentChildren } from 'preact'
 import type { GetReleasingMediaPageSubscription } from '../../generated/graphql'
 import type { RowCard, RowCellProps } from './card-row'
 
@@ -37,9 +38,20 @@ position: relative;
   & > * { flex: 0 0 ${ROW_CARD.width}px; height: ${ROW_CARD.height}px; border-radius: 1rem; }
 }
 
-&[data-shelf=movies] .pending {
+&[data-landscape] .pending {
   height: ${LANDSCAPE_CARD.height + 5}px;
   & > * { flex-basis: ${LANDSCAPE_CARD.width}px; height: ${LANDSCAPE_CARD.height}px; }
+}
+
+& > .shelf-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .8rem 2rem;
+  padding-inline: var(--card-gutter);
+  padding-block-end: .8rem;
+  h2.title { margin: 0; padding: 0; }
+  h2.title > a { padding-bottom: 0; }
 }
 
 & > .empty {
@@ -69,7 +81,7 @@ position: relative;
 
     & > * { flex-basis: ${PHONE_ROW_CARD.width}px; height: ${PHONE_ROW_CARD.height}px; }
   }
-  &[data-shelf=movies] .pending {
+  &[data-landscape] .pending {
     height: ${PHONE_LANDSCAPE_CARD.height + 5}px;
     & > * { flex-basis: ${PHONE_LANDSCAPE_CARD.width}px; height: ${PHONE_LANDSCAPE_CARD.height}px; }
   }
@@ -136,38 +148,46 @@ export const HomeMediaCard = ({ media, style, card, detail, episodeUri, progress
 }
 
 export const MediaSection = (
-  { name, title, titleTo, mediaNodes, optional = false, empty, retry }: {
+  { name, title, titleTo, mediaNodes, optional = false, empty, retry, landscape = name === 'movies', controls }: {
     name: string
     title: string
     titleTo?: string
+    landscape?: boolean
+    controls?: ComponentChildren
     mediaNodes: GetReleasingMediaPageSubscription['mediaPage']['nodes']
     /** Draws nothing once it has waited with no card, rather than its title over an empty row, until a card lands. */
     optional?: boolean
-    /** With `optional`, the line it draws in its place rather than nothing. */
+    /** A successful empty result. Optional rows can replace the heading too. */
     empty?: string
     retry?: () => void
   }
 ) => {
   const intl = useIntl()
-  const [waited, setWaited] = useState(false)
+  const listing = titleTo ?? name
+  const [expired, setExpired] = useState<string>()
+  const waited = expired === listing
   useEffect(() => {
     if (waited) return
-    const timer = setTimeout(() => setWaited(true), 5_000)
+    setExpired(undefined)
+    const timer = setTimeout(() => setExpired(listing), 5_000)
     return () => clearTimeout(timer)
-  }, [waited])
+  }, [listing, waited])
 
   if (optional && waited && !mediaNodes.length) return empty ? <div css={style} className='home-row'><p className='empty'>{empty}</p></div> : null
 
+  const heading = <RowTitle title={title} to={titleTo}/>
   return (
-    <div css={style} className="home-row" data-shelf={name}>
-      <RowTitle title={title} to={titleTo}/>
+    <div css={style} className="home-row" data-shelf={name} data-landscape={landscape || undefined}>
+      {controls ? <div className="shelf-heading">{heading}{controls}</div> : heading}
       {
-        mediaNodes.length > 0 && name === 'shows'
+        !mediaNodes.length && empty && !optional
+          ? <p className="empty" role="status">{empty}</p>
+          : mediaNodes.length > 0 && name === 'shows'
           ? <FocusShelf name={name} mediaNodes={mediaNodes}/>
           : mediaNodes.length || (waited && !retry)
-          ? <CardRow name={name} count={mediaNodes.length} landscape={name === 'movies'} cell={CellComponent} cellProps={{ mediaNodes }}/>
+          ? <CardRow name={name} count={mediaNodes.length} landscape={landscape} cell={CellComponent} cellProps={{ mediaNodes }}/>
           : waited && retry
-          ? <button type="button" className="retry" onClick={() => { setWaited(false); retry() }}>
+          ? <button type="button" className="retry" onClick={() => { setExpired(undefined); retry() }}>
             {intl.formatMessage({ id: 'Retry', defaultMessage: 'Retry' })}
           </button>
           : (

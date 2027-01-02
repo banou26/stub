@@ -746,9 +746,16 @@ enum BookShelf {
   RECENT
 }
 
+"""Home's anime rankings, optionally narrowed to a genre."""
+enum AnimeShelf {
+  TRENDING
+  POPULAR
+}
+
 input MediaPageInput {
   context: RequestContext
   bookShelf: BookShelf
+  animeShelf: AnimeShelf
   """Filter by media IDs"""
   nodes: [MediaInput!]
   """Filter by search terms"""
