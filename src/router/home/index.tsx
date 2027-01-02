@@ -11,6 +11,7 @@ import NewEpisodes from './new-episodes-row'
 import { useHomeRankings } from './rankings'
 import ContinueReading from './continue-reading-row'
 import { readHomeDiscovery, watchHomeDiscovery } from './discovery-setting'
+import { useCatalogueFilter } from '../../utils/adult-titles'
 import { useSetting } from '../../utils/use-setting'
 import { forgetKept } from './recommended'
 import { useRoute } from 'wouter'
@@ -122,7 +123,7 @@ const SHOWN: Record<Row, (tab: HomeTab) => boolean> = {
 const FINAL: Row[] = ['movies', 'shows']
 
 /** One row's listing, asked only on a site that shows the row. */
-const useRow = (input: MediaPageInput, row: Row) => {
+const useRow = (input: MediaPageInput, row: Row, section?: ReadingCategory) => {
   const [{ data }, reload] = useSubscription({
     query: GET_RELEASING_MEDIA_PAGE,
     variables: {
@@ -154,19 +155,20 @@ const useRow = (input: MediaPageInput, row: Row) => {
     shownData.current = data
   }
   const resolved = shownKey.current === key ? data?.mediaPage?.nodes : undefined
-  const nodes = useMemo(() => {
+  const all = useMemo(() => {
+    if (section) return resolved?.filter(book => inReadingCategory(section, book)) ?? []
     if (!resolved?.length || row !== 'season') return resolved || []
     const ordered = settledOrder(resolved, placed.current)
     placed.current = orderKeys(ordered, placed.current)
     return ordered
-  }, [resolved, row])
-  return { nodes, retry: () => reload({ requestPolicy: 'network-only' }) }
+  }, [resolved, row, section])
+  const visible = useCatalogueFilter()
+  const nodes = useMemo(() => all.filter(visible), [all, visible])
+  return { nodes, all, retry: () => reload({ requestPolicy: 'network-only' }) }
 }
 
-const useShelf = (section: ReadingCategory, bookShelf: BookShelf) => {
-  const { nodes: books } = useRow({ formats: [...section.formats], bookShelf }, 'books')
-  return useMemo(() => books.filter(book => inReadingCategory(section, book)), [books, section])
-}
+const useShelf = (section: ReadingCategory, bookShelf: BookShelf) =>
+  useRow({ formats: [...section.formats], bookShelf }, 'books', section)
 
 /** A reading homepage has its own catalogue requests. No season or video row is mounted behind it. */
 export const ReadingHome = ({ section }: { section: ReadingCategory }) => {
@@ -174,16 +176,16 @@ export const ReadingHome = ({ section }: { section: ReadingCategory }) => {
   const trending = useShelf(section, BookShelf.Trending)
   const recent = useShelf(section, BookShelf.Recent)
   const popular = useShelf(section, BookShelf.Popular)
-  const listings = [trending, recent, popular].map(nodes => ({ nodes, final: true }))
+  const listings = [trending, recent, popular].map(row => ({ nodes: row.all, final: true }))
   return (
     <div css={style}>
       <HomeTheater listings={listings} tab="BOOKS" readingHome/>
       <ContinueReading section={section}/>
-      <MediaSection name="trending" title={intl.formatMessage({ id: 'Trending', defaultMessage: 'Trending' })} mediaNodes={trending} optional/>
-      <MediaSection name="recent" title={intl.formatMessage({ id: 'Recently released', defaultMessage: 'Recently released' })} mediaNodes={recent} optional/>
+      <MediaSection name="trending" title={intl.formatMessage({ id: 'Trending', defaultMessage: 'Trending' })} mediaNodes={trending.nodes} optional/>
+      <MediaSection name="recent" title={intl.formatMessage({ id: 'Recently released', defaultMessage: 'Recently released' })} mediaNodes={recent.nodes} optional/>
       <MediaSection name="books" title={intl.formatMessage({ id: 'Popular reads', defaultMessage: 'Popular reads' })}
-        titleTo={searchPath({ category: section.value })} mediaNodes={popular} optional
-        empty={!trending.length && !recent.length ? intl.formatMessage({ id: 'No results found.', defaultMessage: 'No results found.' }) : undefined}/>
+        titleTo={searchPath({ category: section.value })} mediaNodes={popular.nodes} optional
+        empty={!trending.nodes.length && !recent.nodes.length ? intl.formatMessage({ id: 'No results found.', defaultMessage: 'No results found.' }) : undefined}/>
     </div>
   )
 }
@@ -226,7 +228,7 @@ const Index = () => {
 
   return (
     <div css={style}>
-      <HomeTheater listings={shown.map(row => ({ nodes: listings[row].nodes, final: FINAL.includes(row) }))} tab={category}/>
+      <HomeTheater listings={shown.map(row => ({ nodes: listings[row].all, final: FINAL.includes(row) }))} tab={category}/>
       {
         site === 'stub'
           ? (

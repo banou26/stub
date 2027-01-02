@@ -8,6 +8,7 @@ import { type Choice, CANDIDATE_KEY, permitted, samePin, savedChoice, setChoice 
 import { accountDevice, accountGeneration, preview } from '../../interfaces/navigation'
 import { STUB_UI_PROTOCOL } from '../../plugin-sdk'
 import { onTrackerAccountChange } from '../../tracking/fkn-cloud-live'
+import { showAdultTitles } from '../../utils/adult-titles'
 import { gamepad, historyButtons } from '../../utils/navigation-preferences'
 import { typedPluginUri } from '../../utils/plugin-links'
 import { useSetting } from '../../utils/use-setting'
@@ -70,6 +71,7 @@ export function Appearance() {
   const intl = useIntl()
   const buttons = useSetting(historyButtons.read, historyButtons.watch)
   const controller = useSetting(gamepad.read, gamepad.watch)
+  const adult = useSetting(showAdultTitles.read, showAdultTitles.watch)
   const [address, setAddress] = useState('')
   const [chosen, choose] = useState<Choice>()
   const [device, setDevice] = useState('')
@@ -139,6 +141,9 @@ export function Appearance() {
         </Switch>
         <Switch on={controller} set={gamepad.set}>
           {intl.formatMessage({ id: 'Gamepad navigation', defaultMessage: 'Gamepad navigation' })}
+        </Switch>
+        <Switch on={adult} set={showAdultTitles.set}>
+          {intl.formatMessage({ id: 'Show adult titles', defaultMessage: 'Show adult titles' })}
         </Switch>
       </div>
       <div className="part">

@@ -16,6 +16,7 @@ import { getRoutePath, Route } from '../router/path'
 import { inReadingCategory, READING_CATEGORIES, readingCategory, searchInput, searchPath } from '../router/search/params'
 import { SETTINGS_SECTIONS } from '../router/settings/sections'
 import { listsBooks, offersCalendar } from '../site'
+import { useCatalogueFilter } from '../utils/adult-titles'
 import { preferredTitle } from '../utils/title-preference'
 import { useTitlePreference } from '../utils/use-title-preference'
 
@@ -70,6 +71,7 @@ type Choice = { label: string, href: string, icon: typeof Search, uri?: string, 
 // Subscribe only while the dialog is open. Never keep the last query's suggestions under a new term.
 const useMatches = (query: string, filters: SearchFilters) => {
   const client = useClient()
+  const visible = useCatalogueFilter()
   const key = searchPath({ ...filters, query })
   const [result, setResult] = useState<{ key: string, nodes: SearchCardFragment[] }>()
   useEffect(() => {
@@ -82,7 +84,7 @@ const useMatches = (query: string, filters: SearchFilters) => {
       subscription = client.subscription(SearchMediaPageDocument, { input, shortDescriptionInput: { count: 1 } }).subscribe(({ data }) => {
         if (!current) return
         const rows = data?.mediaPage?.nodes ?? []
-        setResult({ key, nodes: (reading ? rows.filter(row => inReadingCategory(reading, row)) : rows).slice(0, 6) })
+        setResult({ key, nodes: reading ? rows.filter(row => inReadingCategory(reading, row)) : rows })
       })
     }, 350)
     return () => {
@@ -91,7 +93,7 @@ const useMatches = (query: string, filters: SearchFilters) => {
       subscription?.unsubscribe()
     }
   }, [key, client])
-  return result?.key === key && query.length >= 2 ? result.nodes : []
+  return result?.key === key && query.length >= 2 ? result.nodes.filter(visible).slice(0, 6) : []
 }
 
 const Palette = ({ filters, close, label }: { filters: SearchFilters, close: () => void, label: string }) => {

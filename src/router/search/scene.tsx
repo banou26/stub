@@ -144,7 +144,9 @@ export const useScene = (code: string | undefined): { answer?: SceneAnswer, retr
  * One title a scene search found, drawn by the page's own `item`, with a link per episode it matched in that opens
  * the episode at the scene. A film plays from the time alone; a moment with no episode, a special, opens only the show.
  */
-export const SceneItem = ({ match, item }: { match: SceneMatch, item: (media: SearchCardFragment) => JSX.Element }) => {
+export const SceneItem = ({ match, item, visible }: {
+  match: SceneMatch, item: (media: SearchCardFragment) => JSX.Element, visible: (media: SearchCardFragment) => boolean
+}) => {
   const intl = useIntl()
   const [{ data }] = useSubscription({
     query: SCENE_MEDIA,
@@ -152,6 +154,7 @@ export const SceneItem = ({ match, item }: { match: SceneMatch, item: (media: Se
   })
   const media = data?.media
   if (!media) return <Placeholder className="pending"/>
+  if (!visible(media)) return null
   const film = media.type === MediaType.Movie
   return (
     <div className="scene">

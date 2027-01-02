@@ -6,6 +6,7 @@ import { memoryStorage } from '../party/fake-room'
 import { setSite } from '../../../src/site'
 import { setSourceEnabled } from '../../../src/sources/disabled-sources'
 import { MediaCategory, type MediaPageInput } from '../../../src/generated/graphql'
+import { showAdultTitles } from '../../../src/utils/adult-titles'
 import { useHomeRankings } from '../../../src/router/home/rankings'
 
 const fake = vi.hoisted(() => ({
@@ -81,6 +82,16 @@ test('the new rows wait until approached, retain catalogue order and remove dupl
   expect(cards('anime-genre')).toEqual(['anilist:5'])
   expect(host.firstElementChild?.getAttribute('data-posters')).toBe('ag:(anilist:2,mal:20)|anilist:4|anilist:1|anilist:5')
   expect(host.querySelector('[data-rank=anime-genre]')?.getAttribute('data-to')).toBe('/search?category=ANIME&genre=Action')
+})
+
+test('a rating merged after the source answered follows the same visibility choice as search', () => {
+  draw()
+  arrive()
+  expect(cards('trending-anime')).not.toContain('anilist:6')
+  act(() => showAdultTitles.set(true))
+  expect(cards('trending-anime')).toContain('anilist:6')
+  act(() => showAdultTitles.set(false))
+  expect(cards('trending-anime')).not.toContain('anilist:6')
 })
 
 test('an empty ranking cannot take another down and a changed genre rejects stale answers', () => {

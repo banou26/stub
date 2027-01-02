@@ -194,10 +194,7 @@ export const CATEGORY_OPTIONS: readonly FilterChoice<NonNullable<SearchFilters['
  * nothing to filter by. It is short and stable (AniList has published these since the v2 API), where
  * tags number in the hundreds and change, which is why tags are offered as a facet instead.
  *
- * ONE genre is deliberately missing. AniList's list also carries "Hentai", and its own browse hides it
- * behind an adult toggle. AniList's answers fill stub's `isAdult` mark, but only Post to Social's 18+ pick
- * reads it: the search page has no adult control, so offering Hentai would be offering a filter with no
- * control beside it.
+ * Keep this list usable by the discovery shelves, which ask AniList for non-adult titles.
  */
 const ANILIST_GENRES = [
   'Action', 'Adventure', 'Comedy', 'Drama', 'Ecchi', 'Fantasy', 'Horror', 'Mahou Shoujo', 'Mecha',

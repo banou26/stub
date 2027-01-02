@@ -8,6 +8,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 
 import { useSubscription } from 'urql'
 import { SearchMediaPageDocument, MediaCategory, MediaType, type SearchCardFragment } from '../generated/graphql'
+import { useCatalogueFilter } from '../utils/adult-titles'
 import { fromAggregatedUri } from '../utils/uri'
 import { bookCategoryOf, isWebtoon } from '../worker/graph/plugins/origins'
 import { useDetails, type Card } from './catalogue'
@@ -115,14 +116,22 @@ const pickerStyle = css`
 type Hit = SearchCardFragment & { uri: MediaPick }
 type Actions = { picks: readonly MediaPick[], add: (uri: MediaPick) => void }
 
-const Selection = ({ uri: selectedUri, card, picks, add, cancel }: Actions & { uri: MediaPick, card?: Hit, cancel: () => void }) => {
+const Selection = ({ uri: selectedUri, card, picks, add, cancel, hide = cancel }: Actions & {
+  uri: MediaPick, card?: Hit, cancel: () => void, hide?: () => void,
+}) => {
   const answer = useDetails(selectedUri)
   const media = answer ?? card
+  const visible = useCatalogueFilter()
+  const hidden = Boolean((card && !visible(card)) || (answer && !visible(answer)))
   // The first detail result can still be the search card. Wait for Stub's sources
   // to settle, then save the URI of the confirmed detail, exactly as returned.
   const waiting = answer === undefined || answer?.settled === false
   const button = useRef<HTMLButtonElement>(null)
-  useLayoutEffect(() => { if (card) button.current?.focus() }, [card])
+  useLayoutEffect(() => {
+    if (hidden) hide()
+    else if (card) button.current?.focus()
+  }, [card, hidden])
+  if (hidden) return null
   if (!media) return <p className="line">{waiting ? t(MESSAGES.loading) : t(MESSAGES.searchFailed)}</p>
   const uri = media.uri
   const name = media.titles[0]?.title ?? card?.titles[0]?.title ?? uri
@@ -172,16 +181,20 @@ const combined = (video: readonly SearchCardFragment[], reading: readonly Search
 
 // Keyed by the debounced term so a previous search can never supply the next one's cards.
 const Results = ({ term, picks, add, retry }: Actions & { term: string, retry: () => void }) => {
+  const visible = useCatalogueFilter()
   const video = useSearch(term)
   const reading = useSearch(term, comics)
   const [selected, select] = useState<Hit>()
+  const marked = useRef(new Set<MediaPick>())
   const buttons = useRef(new Map<string, HTMLButtonElement>())
   const back = useRef<string | undefined>(undefined)
   useLayoutEffect(() => {
     if (!selected && back.current) buttons.current.get(back.current)?.focus()
   }, [selected])
-  if (selected) return <Selection key={selected.uri} uri={selected.uri} card={selected} picks={picks} add={add} cancel={() => select(undefined)}/>
-  const items = combined(video.data?.mediaPage.nodes ?? [], reading.data?.mediaPage.nodes ?? [])
+  if (selected) return <Selection key={selected.uri} uri={selected.uri} card={selected} picks={picks} add={add}
+    cancel={() => select(undefined)} hide={() => { marked.current.add(selected.uri); select(undefined) }}/>
+  const items = combined(video.data?.mediaPage.nodes.filter(visible) ?? [], reading.data?.mediaPage.nodes.filter(visible) ?? [])
+    .filter(hit => visible({ isAdult: marked.current.has(hit.uri) }))
   const settled = [video, reading].every(result => result.error || result.data?.mediaPage.settled)
   const failed = [video, reading].some(result => result.error || result.data?.mediaPage.searchUnavailable)
   if (!items.length && settled && failed) return (

@@ -107,8 +107,10 @@ export const dismissOnDrag = (rail: HTMLElement) => active?.drag(rail)
 
 export function usePosterLift(key: string) {
   const ref = useRef<HTMLDivElement>(null)
+  const dismissed = useRef(false)
   const [phase, display] = useState<Phase>('closed')
   useLayoutEffect(() => {
+    dismissed.current = false
     const card = ref.current
     if (!card || typeof card.showPopover !== 'function') return
     const scope = new AbortController()
@@ -116,7 +118,7 @@ export function usePosterLift(key: string) {
     let pending = 0, x = 0, y = 0
     const cancel = () => { clearTimeout(pending); pending = 0 }
     const move = (event: PointerEvent) => {
-      if (event.pointerType !== 'mouse' || event.buttons || !event.isPrimary) return
+      if (dismissed.current || event.pointerType !== 'mouse' || event.buttons || !event.isPrimary) return
       if (active?.card === card) return active.enter()
       if (pending && Math.hypot(x - event.clientX, y - event.clientY) < 4) return
       cancel()
@@ -132,6 +134,7 @@ export function usePosterLift(key: string) {
     card.addEventListener('pointermove', move, { signal })
     card.addEventListener('pointerdown', cancel, { signal })
     card.addEventListener('pointerleave', () => {
+      dismissed.current = false
       cancel()
       if (active?.card === card) active.leave()
     }, { signal })
@@ -141,5 +144,9 @@ export function usePosterLift(key: string) {
       if (active?.card === card) active.finish()
     }
   }, [key])
-  return { ref, open: phase !== 'closed', ready: phase === 'open' }
+  const dismiss = () => {
+    dismissed.current = true
+    if (active && active.card === ref.current) active.finish()
+  }
+  return { ref, open: phase !== 'closed', ready: phase === 'open', dismiss }
 }

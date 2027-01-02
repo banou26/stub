@@ -220,6 +220,31 @@ test('only the expanded poster asks for details and plays its resolved trailer m
   await expect(page.locator('.title-hovercard, iframe[src*="ftube.fkn.app/embed/"]')).toHaveCount(0)
 })
 
+test('a late adult rating folds an unrated poster before its trailer loads', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const embeds: string[] = []
+  const reads: string[] = []
+  await page.route(ORIGIN + '/graphql', route => {
+    const { uri } = route.request().postDataJSON().variables.input
+    reads.push(uri)
+    return route.fulfill({ json: { data: { media: {
+      uri, isAdult: true, type: 'TV', episodeCount: 12, genres: [], banners: [],
+      trailers: [{ uri: 'yt:preview0001', url: 'https://www.youtube.com/watch?v=preview0001' }],
+    } } } })
+  })
+  await page.route('https://ftube.fkn.app/embed/**', route => {
+    embeds.push(route.request().url())
+    return route.fulfill({ contentType: 'text/html', body: '' })
+  })
+  await page.goto(ORIGIN)
+  await page.waitForFunction(() => 'draw' in window)
+  await draw(page, 5, true)
+  await hover(page, 2)
+  await expect.poll(() => reads).toEqual(['ag:(anilist:2)'])
+  await expect(page.locator('[data-expanded], .title-hovercard')).toHaveCount(0)
+  expect(embeds).toEqual([])
+})
+
 test('Home shows a count on the poster and a name in the preview only with profile access', async ({ page }) => {
   const reads: string[] = []
   await page.route('https://graphql.anilist.co/**', route => {

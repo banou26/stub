@@ -10,6 +10,7 @@ import { memoryLocation } from 'wouter/memory-location'
 import { MediaCategory } from '../../../src/generated/graphql'
 import { memoryStorage } from '../party/fake-room'
 import { TitlePreferenceProvider } from '../../../src/utils/use-title-preference'
+import { showAdultTitles } from '../../../src/utils/adult-titles'
 import { setTitlePreference } from '../../../src/utils/title-preference'
 
 vi.mock('lucide-react', () => Object.fromEntries(
@@ -169,6 +170,19 @@ const details = (id: string, { title = `${id} details title`, episodes = 2, aire
   })),
 })
 const uriOf = (id: string) => show(id).uri
+
+test('the theater drops its held trailer when a source marks the last candidate or the viewer changes the setting', () => {
+  vi.stubGlobal('localStorage', memoryStorage())
+  const item = show('example')
+  const { shown, update } = hero([item])
+  expect(shown().title).toBe('example title')
+  update([{ ...item, isAdult: true }])
+  expect(shown()).toEqual({ title: '', description: '', trailer: undefined })
+  act(() => showAdultTitles.set(true))
+  expect(shown().title).toBe('example title')
+  act(() => showAdultTitles.set(false))
+  expect(shown()).toEqual({ title: '', description: '', trailer: undefined })
+})
 
 test('a held theater pick can gain a preferred title without changing the trailer or synopsis', () => {
   vi.stubGlobal('localStorage', memoryStorage())

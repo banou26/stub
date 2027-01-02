@@ -30,6 +30,7 @@ import { AUTOPLAY_KEY } from '../../../src/utils/autoplay'
 import { AUTO_SKIP_KEY, SKIP_FILLER_KEY } from '../../../src/utils/episode-skips'
 import { MISSED_SEQUELS_KEY } from '../../../src/router/home/sequels-setting'
 import { HIDE_EPISODE_SPOILERS_KEY } from '../../../src/utils/episode-spoilers'
+import { SHOW_ADULT_TITLES_KEY } from '../../../src/utils/adult-titles'
 import { GAMEPAD_KEY, HISTORY_BUTTONS_KEY } from '../../../src/utils/navigation-preferences'
 import { TITLE_LANGUAGE_KEY } from '../../../src/utils/title-preference'
 import { BLUR_EPISODE_SCORES_KEY } from '../../../src/utils/blur-episode-scores'
@@ -74,7 +75,7 @@ describe('what stub keeps per viewer', () => {
     expect(byId('tab-source-settings').keys).toEqual({ store: 'session', names: [TAB_VALUES_KEY] })
     expect(byId('settings').keys).toEqual({
       store: 'local',
-      names: [DISABLED_SOURCES_KEY, HIDDEN_ICONS_KEY, COUNTRY_KEY, LANGUAGE_KEY, TITLE_LANGUAGE_KEY, GAMEPAD_KEY, HISTORY_BUTTONS_KEY, AUTOPLAY_KEY, SKIP_FILLER_KEY, AUTO_SKIP_KEY, AUTOMATIC_COMPLETION_KEY, OPEN_IN_NEW_TAB_KEY, BLUR_EPISODE_SCORES_KEY, HIDE_EPISODE_SPOILERS_KEY, WATCH_SOURCE_VIEW_KEY, CHAPTER_VIEW_KEY, READER_WIDTH_KEY, READER_DISPLAY_KEY, READER_MODE_KEY, READER_AMBIENT_KEY, DISPLAY_MODE_KEY, CALENDAR_FILTER_KEY, HOME_DISCOVERY_KEY, MISSED_SEQUELS_KEY, WIDGET_CALENDAR_KEY, COMPACT_PREFS_KEY, PLAY_ORDER_KEY, MERGE_ORDER_KEY, AUDIO_LANGUAGE_KEY, SUBTITLE_LANGUAGE_KEY, ALWAYS_SUBTITLES_KEY, SOCIAL_CATEGORIES_KEY, SOCIAL_NEVER_KEY, DISCORD_PARTY_KEY, ACCOUNT_SETTINGS_KEY],
+      names: [DISABLED_SOURCES_KEY, HIDDEN_ICONS_KEY, COUNTRY_KEY, LANGUAGE_KEY, TITLE_LANGUAGE_KEY, GAMEPAD_KEY, HISTORY_BUTTONS_KEY, SHOW_ADULT_TITLES_KEY, AUTOPLAY_KEY, SKIP_FILLER_KEY, AUTO_SKIP_KEY, AUTOMATIC_COMPLETION_KEY, OPEN_IN_NEW_TAB_KEY, BLUR_EPISODE_SCORES_KEY, HIDE_EPISODE_SPOILERS_KEY, WATCH_SOURCE_VIEW_KEY, CHAPTER_VIEW_KEY, READER_WIDTH_KEY, READER_DISPLAY_KEY, READER_MODE_KEY, READER_AMBIENT_KEY, DISPLAY_MODE_KEY, CALENDAR_FILTER_KEY, HOME_DISCOVERY_KEY, MISSED_SEQUELS_KEY, WIDGET_CALENDAR_KEY, COMPACT_PREFS_KEY, PLAY_ORDER_KEY, MERGE_ORDER_KEY, AUDIO_LANGUAGE_KEY, SUBTITLE_LANGUAGE_KEY, ALWAYS_SUBTITLES_KEY, SOCIAL_CATEGORIES_KEY, SOCIAL_NEVER_KEY, DISCORD_PARTY_KEY, ACCOUNT_SETTINGS_KEY],
     })
     expect(byId('connected-sites').keys).toEqual({ store: 'local', names: [CONNECTED_KEY, TRAKT_SESSION_GEN_KEY] })
     expect(byId('site-status').keys).toEqual({ store: 'local', names: [SITE_STATUS_KEY] })
@@ -158,6 +159,7 @@ describe('what stub keeps per viewer', () => {
   test('names the language picked in Settings among the settings', () => {
     expect(byId('settings').what).toContain('the country and the interface and title languages you picked')
     expect(byId('settings').what).toContain('controller navigation and history buttons')
+    expect(byId('settings').what).toContain('whether to show adult titles in the catalogue')
     expect(byId('settings').what).toContain('whether Stub marks episodes and movies as watched at 85%')
     expect(byId('settings').what).toContain('episode ratings or unwatched episode details are hidden')
   })

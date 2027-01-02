@@ -8,6 +8,8 @@ import { act } from 'preact/test-utils'
 import { Router } from 'wouter'
 import { memoryLocation } from 'wouter/memory-location'
 
+import { memoryStorage } from '../party/fake-room'
+import { showAdultTitles } from '../../../src/utils/adult-titles'
 import { startLanguage } from '../../../src/i18n'
 import { clearPictures, rememberPicture } from '../../../src/scene/picture-store'
 import { setSite, site } from '../../../src/site'
@@ -76,7 +78,7 @@ vi.mock('../../../src/components/media-row', () => ({ default: Result }))
 
 const { default: Search, SEARCH_CARD_FRAGMENT } = await import('../../../src/router/search')
 
-type PublishNode = string | { _id: string, genres: string[], tags: string[] }
+type PublishNode = string | { _id: string, genres: string[], tags: string[], isAdult?: boolean | null }
 const toPublishNodes = (nodes: PublishNode[]) =>
   nodes.map(node => typeof node === 'string' ? { _id: node, uri: node } : { ...node, uri: node._id })
 const publish = (...nodes: PublishNode[]) => act(() => {
@@ -93,6 +95,7 @@ const hosts: HTMLElement[] = []
 afterEach(() => {
   while (hosts.length) unmount(hosts.pop()!)
   vi.useRealTimers()
+  vi.unstubAllGlobals()
   stream.data = undefined
   stream.started.length = 0
   stream.running = undefined
@@ -136,6 +139,30 @@ const open = (path: string, covered?: boolean) => {
 }
 
 describe('the search page', () => {
+  test('the catalogue switch filters cards and their facets without changing the search', async () => {
+    vi.stubGlobal('localStorage', memoryStorage())
+    const page = open('/search?q=sample')
+    const marked = { _id: 'marked', isAdult: true, genres: [], tags: ['Only on this title'] }
+    const tags = () => stream.pickers['Genres & Tags']!.options.map(option => option.value)
+    await publishPage([marked, { _id: 'rated', isAdult: false, genres: [], tags: [] }, 'unrated'], true)
+    expect(page.results()).toEqual(['rated', 'unrated'])
+    expect(tags()).not.toContain('Only on this title')
+    act(() => showAdultTitles.set(true))
+    expect(page.results()).toEqual(['marked', 'rated', 'unrated'])
+    expect(tags()).toContain('Only on this title')
+    await publishPage([marked], true)
+    act(() => showAdultTitles.set(false))
+    expect(page.results()).toEqual([])
+    expect(page.status()).toBe('No results found.')
+    expect(stream.started).toHaveLength(1)
+    expect(page.history).toEqual(['/search?q=sample'])
+  })
+
+  test('search cards ask the catalogue for its rating', () => {
+    const { selectionSet } = SEARCH_CARD_FRAGMENT.definitions[0] as FragmentDefinitionNode
+    expect(selectionSet.selections.flatMap(node => node.kind === 'Field' ? [node.name.value] : [])).toContain('isAdult')
+  })
+
   test('a keystroke in its field writes the url at once', () => {
     const page = open('/search?q=mushoku&year=2020')
     page.type('naruto')
@@ -487,6 +514,23 @@ describe('the scene search', () => {
     page.go(`/search?scene=${CODE}`)
     await flush()
     expect(scenes.search, 'the same address, not asked again').toHaveBeenCalledOnce()
+  })
+
+  test('a hidden scene result also hides its playback links, and can come back without resubmitting the picture', async () => {
+    vi.stubGlobal('localStorage', memoryStorage())
+    scenes.search.mockResolvedValue(rabbit)
+    const page = open(`/search?scene=${CODE}`)
+    await flush()
+    await act(() => {
+      stream.data = { media: { _id: 'hidden', uri: 'ag:(anilist:21034)', isAdult: true, type: 'TV', episodes: [{ uri: 'ep:1', episodeNumber: 1 }] } }
+      for (const listener of stream.listeners) listener()
+    })
+    expect(page.results()).toEqual([])
+    expect(hosts.at(-1)!.querySelector('.moment')).toBeNull()
+    act(() => showAdultTitles.set(true))
+    expect(page.results()).toEqual(['hidden'])
+    expect(hosts.at(-1)!.querySelector('a.moment')).not.toBeNull()
+    expect(scenes.search).toHaveBeenCalledOnce()
   })
 
   test('each show it found is its card, with a link per episode that opens it at the scene', async () => {

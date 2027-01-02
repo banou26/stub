@@ -2465,3 +2465,15 @@ test('the bundled release notes expand in Appearance and close without navigatin
   expect(await page.evaluate(() => window.history.length)).toBe(history)
   await expect(page).toHaveURL(origin + '/settings#appearance')
 })
+
+test('Appearance hides adult titles by default and remembers the catalogue switch', async ({ page }) => {
+  await page.goto(origin + '/settings#appearance')
+  const control = page.getByRole('switch', { name: 'Show adult titles' })
+  await expect(control).not.toBeChecked()
+  await control.click()
+  await expect(control).toBeChecked()
+  await page.reload()
+  await expect(control).toBeChecked()
+  await control.click()
+  await expect(control).not.toBeChecked()
+})

@@ -2190,3 +2190,40 @@ test('anime rankings keep the season, link their cards and switch genres without
   await page.keyboard.press('Escape')
   await expect(select).toHaveValue('Comedy')
 })
+
+test('catalogue visibility filters search and quick jump together without changing the active query', async ({ page }) => {
+  await page.goto(at('anime.localhost', '/blank'))
+  await page.evaluate(async () => {
+    localStorage.setItem('stub.sources.disabled', JSON.stringify(['offline', 'mal', 'kitsu', 'livechart']))
+    const directory = await (await navigator.storage.getDirectory()).getDirectoryHandle('spec', { create: true })
+    const writable = await (await directory.getFileHandle('anilist.json', { create: true })).createWritable()
+    const title = (id: number, english: string, isAdult: boolean) => ({
+      id, type: 'ANIME', format: 'TV', status: 'FINISHED', isAdult, episodes: 12, title: { english },
+    })
+    await writable.write(JSON.stringify({ season: [], matches: [
+      title(981010, 'Cloud Rail', true), title(981012, 'Cloud Town', false),
+    ] }))
+    await writable.close()
+  })
+  await page.goto(at('anime.localhost', '/search?q=Cloud'))
+  await expect.poll(() => results(page)).toEqual(['Cloud Town'])
+  await page.keyboard.press('Control+k')
+  const dialog = page.getByRole('dialog', { name: 'Search or jump to…' })
+  await dialog.getByRole('combobox').fill('Cloud')
+  const match = (name: string) => dialog.getByRole('option').filter({ hasText: name })
+  await expect(match('Cloud Town')).toBeVisible()
+  await expect(match('Cloud Rail')).toHaveCount(0)
+  const change = (value: string | null) => page.evaluate(value => {
+    const key = 'stub.catalogue.show-adult'
+    if (value) localStorage.setItem(key, value)
+    else localStorage.removeItem(key)
+    dispatchEvent(new StorageEvent('storage', { key, newValue: value }))
+  }, value)
+  await change('on')
+  await expect(match('Cloud Rail')).toBeVisible()
+  await expect.poll(() => results(page)).toEqual(expect.arrayContaining(['Cloud Town', 'Cloud Rail']))
+  await change(null)
+  await expect(match('Cloud Rail')).toHaveCount(0)
+  await expect.poll(() => results(page)).toEqual(['Cloud Town'])
+  await expect(page).toHaveURL(at('anime.localhost', '/search?q=Cloud'))
+})

@@ -8,6 +8,7 @@ import { gql } from '../../generated'
 import { VIEWER_LISTS } from '../../components/viewer-lists-query'
 import { readDisabledSources, watchDisabledSources } from '../../sources/disabled-sources'
 import { mediaSeasonNow } from '../../sources/season'
+import { useCatalogueFilter } from '../../utils/adult-titles'
 import { useNow } from '../../utils/use-now'
 import { useSetting } from '../../utils/use-setting'
 import { browserFetch } from '../../worker/browser-fetch'
@@ -30,6 +31,7 @@ const SEASON_RELEASES = gql(`
       nodes {
         _id
         uri
+        isAdult
         titles { language title score }
         covers { language url }
         nextAiringEpisode { episodeNumber airingAt }
@@ -60,7 +62,9 @@ const useSeason = (input = CURRENT_SEASON_INPUT, pause = false) => {
   const key = `${input.seasonYear}:${input.season}`
   if (season?.mediaPage?.settled) finished.current = key
   const settled = finished.current === key || (season?.mediaPage?.settled == null && graceElapsed)
-  return { season, settled, graceElapsed, again }
+  const visible = useCatalogueFilter()
+  const works = useMemo(() => season?.mediaPage?.nodes.filter(visible), [season, visible])
+  return { works, settled, graceElapsed, again }
 }
 
 /**
@@ -72,10 +76,10 @@ const useSeason = (input = CURRENT_SEASON_INPUT, pause = false) => {
  */
 export const useCalendar = ({ offset, filter }: { offset: number, filter: Filter }) => {
   const now = useNow()
-  const { season, settled: known } = useSeason()
+  const { works, settled: known } = useSeason()
   const { rows, stored, asks, reading } = useListedStore()
   const settled = known && !reading
-  const releases = useMemo(() => releasesOf(season?.mediaPage?.nodes ?? [], rows, stored), [season, rows, stored])
+  const releases = useMemo(() => releasesOf(works ?? [], rows, stored), [works, rows, stored])
   const listed = rows.length > 0
   const shown = listed ? releases.filter(release => shows(filter, release)) : releases
   return { now, days: daysFrom(spanStart(now, offset), shown), steps: stepsOf(now, offset, shown, settled), listed, settled, asks }
@@ -101,11 +105,11 @@ export const useAirings = (start: number, end: number, enabled = true, read = re
   const initial = useSeason(first, !enabled)
   const final = useSeason(last, !enabled || !crosses)
   const works = useMemo(() => {
-    const nodes = initial.season?.mediaPage?.nodes ?? []
+    const nodes = initial.works ?? []
     if (!crosses) return nodes
-    const both = [...nodes, ...(final.season?.mediaPage?.nodes ?? [])]
+    const both = [...nodes, ...(final.works ?? [])]
     return [...new Map(both.map(work => [work.uri, work])).values()]
-  }, [initial.season, final.season, crosses])
+  }, [initial.works, final.works, crosses])
   const disabledHere = useSetting(disabled, watchDisabledSources)
   const off = !enabled || disabledHere
   const [answer, setAnswer] = useState<Schedule & { start: number, end: number }>()
@@ -137,7 +141,7 @@ export const useAirings = (start: number, end: number, enabled = true, read = re
     return () => clearTimeout(timer)
   }, [schedule])
   const settled = initial.settled && (!crosses || final.settled) && (off || schedule !== undefined)
-  const missing = !initial.season?.mediaPage || (crosses && !final.season?.mediaPage)
+  const missing = !initial.works || (crosses && !final.works)
   const incomplete = off || Boolean(schedule?.incomplete) || (settled && missing)
   const again = (season = false) => {
     if (off) return

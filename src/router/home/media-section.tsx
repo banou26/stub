@@ -3,7 +3,7 @@ import type { GetReleasingMediaPageSubscription } from '../../generated/graphql'
 import type { RowCard, RowCellProps } from './card-row'
 
 import { css } from '@emotion/react'
-import { useEffect, useState } from 'preact/compat'
+import { useEffect, useLayoutEffect, useState } from 'preact/compat'
 import { useIntl } from 'react-intl'
 import { useSubscription } from 'urql'
 import { GetMediaDetailsDocument, MediaDescriptionContentType } from '../../generated/graphql'
@@ -19,6 +19,7 @@ import { currentMedia } from './modal-media'
 import { bookCategoryOf } from '../../worker/graph/plugins/origins'
 import { isMovieMedia } from './movie'
 import { usePosterLift } from './poster-lift'
+import { useCatalogueFilter } from '../../utils/adult-titles'
 import Placeholder from '../../components/placeholder'
 
 const style = css`
@@ -98,7 +99,7 @@ const CellComponent = (
 type PreviewItem = Parameters<typeof MediaPreview>[0]['media']
 
 /** Ask only after expansion. The same subscription as the modal and theater shares their in-flight answers. */
-const HoverPreview = ({ media, destination, ready }: { media: PreviewItem, destination: string, ready: boolean }) => {
+const HoverPreview = ({ media, destination, ready, dismiss }: { media: PreviewItem, destination: string, ready: boolean, dismiss: () => void }) => {
   // Hold the address for this one lift. New sources can extend the URI without changing the work.
   const [input] = useState(() => ({ uri: media.uri }))
   const [incomplete] = useState(() => !media.genres?.length || !bookCategoryOf(media.type)
@@ -108,7 +109,11 @@ const HoverPreview = ({ media, destination, ready }: { media: PreviewItem, desti
     variables: { input, descriptionInput: { type: MediaDescriptionContentType.Html } },
     pause: !ready || !incomplete || !input.uri,
   })
-  return <MediaPreview media={media} destination={destination} details={currentMedia(result, input.uri)} play={ready}/>
+  const visible = useCatalogueFilter()
+  const details = currentMedia(result, input.uri)
+  const hidden = details && !visible(details)
+  useLayoutEffect(() => { if (hidden) dismiss() }, [hidden, dismiss])
+  return hidden ? null : <MediaPreview media={media} destination={destination} details={details} play={ready}/>
 }
 
 /** The same poster, title link and hover preview for catalogue and list entries on Home. */
@@ -123,7 +128,7 @@ export const HomeMediaCard = ({ media, style, card, detail, episodeUri, progress
   const destination = episodeUri ? getRoutePath(Route.WATCH, { mediaUri: media.uri, episodeUri })
     : getRoutePath(Route.MEDIA, { uri: media.uri, name: media.titles?.at(0)?.title })
   const key = media._id ?? media.uri
-  const { ref, open, ready } = usePosterLift(key)
+  const { ref, open, ready, dismiss } = usePosterLift(key)
   return (
     <MediaTitle
       ref={ref}
@@ -142,7 +147,7 @@ export const HomeMediaCard = ({ media, style, card, detail, episodeUri, progress
     >
       {card.width > card.height ? <KindTag media={media}/> : <PosterLabel media={media}/>}
       {progress}
-      {open && <HoverPreview key={key} media={media} destination={destination} ready={ready}/>}
+      {open && <HoverPreview key={key} media={media} destination={destination} ready={ready} dismiss={dismiss}/>}
     </MediaTitle>
   )
 }

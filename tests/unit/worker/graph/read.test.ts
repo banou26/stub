@@ -844,6 +844,7 @@ test('the home row document executes over cards with every selected field presen
   const node = nodes[0]!
 
   nonNull(node, ['_id', 'uri', 'origin', 'id', 'url', 'score', 'episodeCount', 'popularity'], 'card')
+  expect(node.isAdult).toBe(false)
   expect(node.studios).toEqual(['Studio Bind'])
   expect(node.duration).toBe(24)
   expect(node.genres).toContain('Adventure')
@@ -871,6 +872,7 @@ test('and so does the search page document, which selects the wider half of the 
   expect(node.status).toBe('FINISHED')
   expect(node.type).toBe('TV')
   expect(node.season).toBe('WINTER')
+  expect(node.isAdult).toBe(false)
   expect(node.seasonYear).toBe(2021)
   expect(node.genres).toEqual(expect.arrayContaining(['Fantasy']))
   expect(node.tags).toEqual(['Isekai'])
@@ -888,6 +890,7 @@ test('and so does the search page document, which selects the wider half of the 
 test('and so does the release calendar\'s document, which reads each work\'s next episode', async () => {
   const data = await execute(CALENDAR_PAGE, { input: { nodes: [{ uri: 'mal:39535' }] } })
   const node = (data.mediaPage.nodes as Record<string, unknown>[])[0]!
+  expect(node.isAdult).toBe(false)
   nonNull(node, ['_id', 'uri'], 'card')
   for (const field of ['titles', 'covers']) expect((node[field] as unknown[]).length, field).toBeGreaterThan(0)
   expect(node.nextAiringEpisode).toEqual({ episodeNumber: 12, airingAt: '2021-04-04' })
@@ -901,6 +904,7 @@ test('the scene search document executes over the detail view, with the episodes
     shortDescriptionInput: { count: 1 },
   })
   const media = data.media as Record<string, unknown>
+  expect(media.isAdult).toBe(false)
   expect(media._id).toBe(RUN_ID)
   nonNull(media, ['_id', 'uri', 'score', 'type', 'season', 'seasonYear'], 'card')
   const episodes = media.episodes as { uri: string, episodeNumber: number }[]

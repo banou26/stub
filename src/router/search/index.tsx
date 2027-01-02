@@ -16,6 +16,7 @@ import {
   searchHeading, searchInput, searchPath, statusOptions, yearMax,
 } from './params'
 import { SAUCENAO_ORIGIN } from '../../scene/saucenao'
+import { useCatalogueFilter } from '../../utils/adult-titles'
 import { sceneMatchUri } from '../../scene/search'
 import { SceneItem, sceneErrorDescriptor, useScene } from './scene'
 import { PictureButton, usePictureInput, usePictureSearch } from './picture'
@@ -72,6 +73,7 @@ export const SEARCH_CARD_FRAGMENT = gql(`
     followers
     genres
     tags
+    isAdult
     averageScore
     status
     type
@@ -279,7 +281,8 @@ const style = css`
   .cards > .pending { height: 23rem; border-radius: 0.8rem; }
   .rows > .pending { height: 9rem; border-radius: 0.6rem; }
 
-  .status {
+  .scene-results:not(:empty) + .scene-empty { display: none; }
+  .status, .scene-empty {
     font-size: 1.8rem;
     color: rgba(255, 255, 255, 0.5);
     button, a {
@@ -433,10 +436,9 @@ const Search = ({ covered = false }: { covered?: boolean }) => {
     shownInput.current = input
   }
   const currentPage = asked && !pending && shownInput.current === input ? data?.mediaPage : undefined
-  const nodes = useMemo(() => {
-    const rows = currentPage?.nodes ?? []
-    return reading ? rows.filter(row => inReadingCategory(reading, row)) : rows
-  }, [currentPage, reading])
+  const visible = useCatalogueFilter()
+  const nodes = useMemo(() => (currentPage?.nodes ?? []).filter(row => visible(row) && (!reading || inReadingCategory(reading, row))),
+    [currentPage, reading, visible])
   const pageSettled = currentPage?.settled
   const searching = !unreadable && (scene
     ? !sceneAnswer
@@ -518,7 +520,8 @@ const Search = ({ covered = false }: { covered?: boolean }) => {
   ]
   const choices = <T extends string>(options: readonly FilterChoice<T>[]) =>
     options.map(({ value, label }) => ({ value, label: intl.formatMessage(label) }))
-  const noResults = <div className="status">{intl.formatMessage({ id: 'No results found.', defaultMessage: 'No results found.' })}</div>
+  const nothing = intl.formatMessage({ id: 'No results found.', defaultMessage: 'No results found.' })
+  const noResults = <div className="status">{nothing}</div>
 
   return (
     <div css={style}>
@@ -687,7 +690,12 @@ const Search = ({ covered = false }: { covered?: boolean }) => {
                   </div>
                 )
                 : sceneAnswer.matches.length
-                  ? <div className={layout.className}>{sceneAnswer.matches.map(match => <SceneItem key={sceneMatchUri(match)} match={match} item={layout.item}/>)}</div>
+                  ? <>
+                    <div className={`scene-results ${layout.className}`}>
+                      {sceneAnswer.matches.map(match => <SceneItem key={sceneMatchUri(match)} match={match} item={layout.item} visible={visible}/>)}
+                    </div>
+                    <div className="scene-empty" role="status">{nothing}</div>
+                  </>
                   : noResults
             : nodes.length
               ? (

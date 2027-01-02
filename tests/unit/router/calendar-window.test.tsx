@@ -8,6 +8,8 @@ import { afterEach, expect, test, vi } from 'vite-plus/test'
 import { render } from 'preact'
 import { act } from 'preact/test-utils'
 
+import { memoryStorage } from '../party/fake-room'
+import { showAdultTitles } from '../../../src/utils/adult-titles'
 import { addDays } from '../../../src/router/calendar/model'
 
 const fake = vi.hoisted(() => ({
@@ -78,6 +80,23 @@ afterEach(() => {
   fake.season = []
   fake.quarters.clear()
   fake.asked = []
+  vi.unstubAllGlobals()
+})
+
+test('the catalogue switch updates a public calendar without requesting the schedule again', async () => {
+  vi.stubGlobal('localStorage', memoryStorage())
+  const start = new Date(2026, 1, 23).getTime()
+  fake.fetch.mockResolvedValueOnce(answer(start))
+  fake.season = [
+    { uri: 'anilist:10', covers: [], titles: [{ title: 'Marked' }], isAdult: true },
+    { uri: 'anilist:20', covers: [], titles: [{ title: 'Other' }] },
+  ]
+  show(start, 7, 'ALL')
+  await flush()
+  expect(titles()).toEqual(['Other'])
+  act(() => showAdultTitles.set(true))
+  expect(titles()).toEqual(['Marked', 'Other'])
+  expect(fake.fetch).toHaveBeenCalledTimes(1)
 })
 
 test('a month has every day while loading, and changing a list filter never reads the schedule again', async () => {

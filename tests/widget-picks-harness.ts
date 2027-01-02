@@ -94,12 +94,13 @@ const editions = [
   { id: 970003, name: 'Orbit manga', type: 'MANGA', countryOfOrigin: 'JP' },
   { id: 970004, name: 'Orbit webtoon', type: 'MANGA', countryOfOrigin: 'KR' },
   { id: 970005, name: 'Orbit special', type: 'ONE_SHOT', countryOfOrigin: 'JP' },
+  { id: 970006, name: 'Orbit marked', type: 'MANGA', countryOfOrigin: 'JP', isAdult: true },
 ]
 const card = (id: number, details: boolean, override?: string, files: (file: string) => string[] = file => [file]) => {
   const edition = editions.find(row => row.id === id)
   if (edition) return {
     _id: String(id), uri: details ? savedUri(id) : `ag:(shelf:${id})`, titles: [{ title: edition.name }],
-    handles: [], type: edition.type, startDate: '2023-06-01', countryOfOrigin: edition.countryOfOrigin,
+    handles: [], type: edition.type, isAdult: edition.isAdult, startDate: '2023-06-01', countryOfOrigin: edition.countryOfOrigin,
     shortDescriptions: [], covers: [], settled: true,
   }
   const recorded = FIXTURE.media.find(item => item.id === id)
@@ -140,11 +141,15 @@ export const wire = (context: BrowserContext, dir: string, seen: Seen[], knobs: 
         if (books && knobs.booksUnavailable) return route.fulfill({ headers, json: { data: {
           mediaPage: { settled: true, nodes: [], searchUnavailable: true },
         } } })
-        const hits = input.search === 'orbit' && !input.categories
+        const hits = input.search === 'late' ? (books ? [{ id: 970006 }] : [])
+          : input.search === 'orbit' && !input.categories
           ? editions.filter(row => books ? input.formats?.includes(row.type) : ['MOVIE', 'TV'].includes(row.type))
           : books ? [] : answerOf(input.search)
         return route.fulfill({ headers, json: { data: { mediaPage: {
-          settled: true, nodes: hits.map(({ id }) => card(id, false, undefined, knobs.covers)),
+          settled: true, nodes: hits.map(({ id }) => ({
+            ...card(id, false, undefined, knobs.covers),
+            ...input.search === 'late' && { isAdult: null, titles: [{ title: 'Unrated' }] },
+          })),
         } } } })
       }
       if (operationName === 'GetMediaDetails' && input?.uri) {

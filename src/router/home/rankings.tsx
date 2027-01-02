@@ -9,6 +9,7 @@ import { useSubscription } from 'urql'
 import { AnimeShelf, GetReleasingMediaPageDocument, MediaCategory } from '../../generated/graphql'
 import { siteAsks } from '../../site'
 import { readDisabledSources, watchDisabledSources } from '../../sources/disabled-sources'
+import { useCatalogueFilter } from '../../utils/adult-titles'
 import { handleUrisOf } from '../../utils/uri'
 import { useSetting } from '../../utils/use-setting'
 import { genreLabel, searchPath, SITE_GENRES } from '../search/params'
@@ -49,12 +50,12 @@ const useRanking = (active: boolean, animeShelf: AnimeShelf, genre?: string) => 
 }
 
 // An address grows as sources arrive. Sharing any catalogue ID identifies a repeat.
-const distinct = (shown: Shown, rows: (Cards | undefined)[]) => {
+const distinct = (shown: Shown, rows: (Cards | undefined)[], visible: (card: Cards[number]) => boolean) => {
   const seen = new Set(shown.flatMap(item => handleUrisOf(item.uri)))
   return rows.map(row => {
     const cards: Cards = []
     for (const item of row ?? []) {
-      if (item.isAdult || !item.titles?.[0]?.title || (!item.covers.length && !item.banners?.length)) continue
+      if (!visible(item) || !item.titles?.[0]?.title || (!item.covers.length && !item.banners?.length)) continue
       const ids = handleUrisOf(item.uri)
       const duplicate = ids.some(id => seen.has(id))
       for (const id of ids) seen.add(id)
@@ -86,8 +87,9 @@ export const useHomeRankings = ({ category, shown }: { category: HomeTab, shown:
   const trending = useRanking(active, AnimeShelf.Trending)
   const popular = useRanking(active, AnimeShelf.Popular)
   const byGenre = useRanking(active, AnimeShelf.Popular, genre)
-  const cards = useMemo(() => distinct(shown, [trending.cards, popular.cards, byGenre.cards]),
-    [shown, trending.cards, popular.cards, byGenre.cards])
+  const visible = useCatalogueFilter()
+  const cards = useMemo(() => distinct(shown, [trending.cards, popular.cards, byGenre.cards], visible),
+    [shown, trending.cards, popular.cards, byGenre.cards, visible])
   if (!active) return { cards: [], shelves: eligible ? <div ref={anchor} aria-hidden="true" data-rankings-start/> : null }
   const [now = [], top = [], matching = []] = cards
   const shelves = (

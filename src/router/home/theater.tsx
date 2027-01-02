@@ -14,6 +14,7 @@ import VolumeControl from '../../components/volume-control'
 import TextEllipsis from '../../components/text-ellipsis'
 import Placeholder, { PlaceholderLines } from '../../components/placeholder'
 import { SOURCES_WAIT_MS, THEATER_WAIT_MS, fromGoodSource, holdTheaterPick, isSameShow, mixedCandidates, slowConnection, theaterCandidates, theaterKey, type ConnectionReading, type TheaterListing } from '../../utils/theater'
+import { useCatalogueFilter } from '../../utils/adult-titles'
 import { headerImages, useCoverUrl } from '../../utils/use-cover-url'
 import { useMediaQuery } from '../../utils/use-media-query'
 import { useDisplayTitle } from '../../utils/use-title-preference'
@@ -281,7 +282,7 @@ const tabLists = (tab: HomeTab, categories: readonly string[]) =>
  * The home's banner, drawn from `listings`, the rows `tab` shows: on stub.fkn.app mixed by `mixedCandidates`, and on
  * the other sites from their one row as `theaterCandidates` selects, where `final` changes nothing.
  */
-const HomeHeader = ({ listings, tab = null, readingHome = false }: {
+const HomeHeader = ({ listings: incoming, tab = null, readingHome = false }: {
   listings: readonly TheaterListing<GetReleasingMediaPageSubscription['mediaPage']['nodes'][number]>[]
   tab?: HomeTab
   readingHome?: boolean
@@ -294,6 +295,8 @@ const HomeHeader = ({ listings, tab = null, readingHome = false }: {
     return () => clearTimeout(timer)
   }, [])
   const [start] = useState(Math.random)
+  const visible = useCatalogueFilter()
+  const listings = incoming.map(row => ({ ...row, nodes: row.nodes.filter(visible) }))
   const listing = listings.flatMap(({ nodes }) => nodes)
   // selected on the fields the hero renders, and for `THEATER_WAIT_MS` on a good source having filled them
   const candidates = site === 'stub'
@@ -301,6 +304,9 @@ const HomeHeader = ({ listings, tab = null, readingHome = false }: {
     : theaterCandidates(listing).filter(media => !waiting || fromGoodSource(media))
   // held as shown once a good source has filled it, so later merges change nothing on screen, see `holdTheaterPick`
   const held = useRef<typeof candidates[number] | undefined>(undefined)
+  // A new rating can arrive after the trailer has started, including for the only candidate.
+  const last = held.current
+  if (last && (!visible(last) || incoming.some(row => row.nodes.some(item => !visible(item) && isSameShow(item, last))))) held.current = undefined
   held.current = holdTheaterPick(candidates, held.current, undefined, listing)
   // a pick held while a tab's listings fill is shown only where the tab lists its kind, so an empty Reads tab shows none
   const media = held.current && tabLists(tab, held.current.categories) ? held.current : undefined

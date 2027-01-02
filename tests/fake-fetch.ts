@@ -213,7 +213,7 @@ const ONE_PIECE = { id: 900030, type: 'ANIME', format: 'TV', status: 'RELEASING'
  * names its next episode, which the rig records for no work of its own. While `held`, the browse waits for the spec to
  * write the file again without it, as a slow AniList keeps the season's listing out.
  */
-type SpecAnilist = { season: { id: number }[], more?: { id: number }[], held?: boolean, rankings?: Record<string, { id: number }[]> }
+type SpecAnilist = { season: { id: number }[], matches?: { id: number }[], more?: { id: number }[], held?: boolean, rankings?: Record<string, { id: number }[]> }
 const specAnilist = async (): Promise<SpecAnilist | undefined> => {
   try {
     const directory = await (await navigator.storage.getDirectory()).getDirectoryHandle('spec')
@@ -568,7 +568,11 @@ export const answer = async (input: RequestInfo | URL, init?: FetchInit): Promis
   }
   if (query.includes('Page(')) {
     while (variables.season && (await specAnilist())?.held) await new Promise(resolve => setTimeout(resolve, 200))
-    const season = variables.season && !variables.search ? (await specAnilist())?.season ?? [] : []
+    if (variables.search) {
+      const media = (await specAnilist())?.matches ?? []
+      return Response.json({ data: { Page: { pageInfo: { lastPage: 1 }, media } } })
+    }
+    const season = variables.season ? (await specAnilist())?.season ?? [] : []
     return Response.json({ data: { Page: { pageInfo: { lastPage: 1 }, media: season.map(media => ({ ...media, season: variables.season, seasonYear: variables.seasonYear })) } } })
   }
   const { characters, staff, studios } = BEBOP

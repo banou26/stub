@@ -163,6 +163,7 @@ export type ClusterCard = {
   popularity: number | null
   followers: number | null
   averageScore: number | null
+  isAdult: boolean | null
   ratings: unknown[]
   studios: string[]
   duration: number | null
@@ -734,6 +735,7 @@ export const cardOf = (media: AggregatedMedia, members: readonly string[]): Clus
   banners: listOf(media.banners),
   trailers: listOf(media.trailers),
   averageScore: (media.averageScore as number | null) ?? null,
+  isAdult: (media.isAdult as boolean | null) ?? null,
   ratings: listOf(media.ratings),
   studios: stringsOf(media.studios),
   duration: (media.duration as number | null) ?? null,

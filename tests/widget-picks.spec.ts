@@ -727,6 +727,16 @@ test.describe('the holder in Social\'s editor', () => {
 test.describe('the holder on a phone', () => {
   test.use(PHONE)
 
+  test('the picker retires an unrated hit if its details are marked adult', async ({ page }) => {
+    await openWidget(page, { place: 'editor', editing: 1, width: 312 })
+    const panel = widget(page)
+    await panel.getByRole('searchbox').fill('late')
+    await panel.getByRole('button', { name: 'Unrated', exact: true }).click()
+    await expect(panel.locator('.found .line')).toBeVisible()
+    await expect(panel.getByText('Orbit marked')).toHaveCount(0)
+    await expect(panel.locator('[data-add], [data-found]')).toHaveCount(0)
+  })
+
   test('a new panel offers search immediately and saves a mixed shelf using the detail addresses', async ({ page }) => {
     await openWidget(page, { place: 'editor', editing: 1, width: 312 })
     const panel = widget(page)
@@ -736,6 +746,7 @@ test.describe('the holder on a phone', () => {
     expect((await harnessOf(page)).panel.height).toBeLessThan(260)
     await field.fill('orbit')
     await expect(panel.locator('[data-found]')).toHaveCount(5)
+    await expect(panel.getByText('Orbit marked')).toHaveCount(0)
     const titles = ['Orbit film', 'Orbit manga', 'Orbit webtoon', 'Orbit special', 'Orbit series']
     const ids = [970001, 970003, 970004, 970005, 970002]
     const kinds = ['Movie', 'Manga', 'Webtoon', 'One Shot', 'TV']
