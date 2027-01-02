@@ -555,7 +555,8 @@ export const Chapters = ({ uri, rows, className, current, children }: {
       <Paged key={`${uri} ${jump?.times}`} items={rows} size={PAGE} label={heading} start={jump?.index ?? (reading ? rows.indexOf(reading) : 0)}>
         {page => (
           <ol ref={list} className={view === 'normal' ? 'chapters normal' : 'chapters'}>
-            {page.map(row => <Chapter key={row.key} book={uri} row={row} view={view} hidden={hidden} newTab={newTab} current={row === reading}/>)}
+            {/* Merging another edition changes the row key. Preserve the focused link to the chapter being read. */}
+            {page.map(row => <Chapter key={row === reading ? current : row.key} book={uri} row={row} view={view} hidden={hidden} newTab={newTab} current={row === reading}/>)}
           </ol>
         )}
       </Paged>

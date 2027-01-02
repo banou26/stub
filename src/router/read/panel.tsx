@@ -124,10 +124,22 @@ export const ReadingPanel = ({ heading, modal, onClose, children }: {
   const intl = useIntl()
   const { refs, context } = useFloating({ open: true })
   const scrim = useRef<HTMLDivElement>(null)
+  const opening = useRef(true)
   useEffect(() => {
-    const row = refs.floating.current!.querySelector<HTMLElement>('.open[aria-current]')
-    row?.scrollIntoView({ block: 'center', behavior: 'instant' })
-    ;(row ?? refs.floating.current!.querySelector<HTMLElement>('.close'))?.focus({ preventScroll: true })
+    if (!opening.current) return
+    const dialog = refs.floating.current!
+    const row = dialog.querySelector<HTMLElement>('.open[aria-current]')
+    // Another edition can arrive first. Keep Close focused until this one
+    // arrives, unless the reader has already moved to another control.
+    if (!row) {
+      dialog.querySelector<HTMLElement>('.close')?.focus({ preventScroll: true })
+      return
+    }
+    opening.current = false
+    row.scrollIntoView({ block: 'center', behavior: 'instant' })
+    row.focus({ preventScroll: true })
+  }, [children])
+  useEffect(() => {
     const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose() }
     addEventListener('keydown', escape)
     return () => removeEventListener('keydown', escape)
@@ -141,7 +153,8 @@ export const ReadingPanel = ({ heading, modal, onClose, children }: {
     if (event.defaultPrevented && (event.target as Element).closest('a')) onClose()
   }
   const close = (
-    <button type="button" className="close" aria-label={intl.formatMessage({ id: 'Close', defaultMessage: 'Close' })} onClick={onClose}>
+    <button type="button" className="close" aria-label={intl.formatMessage({ id: 'Close', defaultMessage: 'Close' })}
+      onBlur={() => { opening.current = false }} onClick={onClose}>
       <X size={18} aria-hidden="true"/>
     </button>
   )

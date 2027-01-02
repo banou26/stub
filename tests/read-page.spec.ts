@@ -1248,6 +1248,44 @@ test('at 390 px the chapter sheet is modal: Tab and Shift+Tab stay in it, the pa
   await expect(page, 'and pressed').toHaveURL(reader(EN_313))
 })
 
+for (const move of [false, true]) {
+  test(`a late chapter list ${move ? 'leaves the chosen control focused' : 'focuses the chapter being read'}`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.addInitScript(() => Object.assign(window, { specWebtoonLists: { held: true } }))
+    await openChapter(page, EN_313, 146)
+    await chaptersControl(page).click()
+    const dialog = panel(page)
+    await expect(dialog.locator('.close')).toBeFocused()
+    await expect(reading(page)).toHaveCount(0)
+    const layout = dialog.locator('.views button').last()
+    if (move) {
+      await page.keyboard.press('Shift+Tab')
+      await expect(layout).toBeFocused()
+    }
+    await page.evaluate(() => Object.assign((window as unknown as { specWebtoonLists: object }).specWebtoonLists, { held: false }))
+    await expect(reading(page)).toBeVisible()
+    // Focus can still move in the effect after the new row is painted.
+    if (move) await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => setTimeout(resolve, 0))))
+    await expect(move ? layout : reading(page)).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(chaptersControl(page)).toBeFocused()
+  })
+}
+
+test('the chapter keeps focus when a second edition joins the list', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.addInitScript(() => Object.assign(window, { specWebtoonLists: { holdNaver: true } }))
+  await openChapter(page, EN_313, 146)
+  await rowsAnswered(page, EN_312)
+  await chaptersControl(page).click()
+  await expect(reading(page)).toBeFocused()
+  const korean = panel(page).locator('.chapter:has(.open[aria-current]) a.platform[href*="naver:"]')
+  await expect(korean).toHaveCount(0)
+  await page.evaluate(() => Object.assign((window as unknown as { specWebtoonLists: object }).specWebtoonLists, { holdNaver: false }))
+  await expect(korean).toHaveCount(1)
+  await expect(reading(page)).toBeFocused()
+})
+
 test('at 390 px the focus is back on Chapters each time the sheet closes, one close after another: Escape, Enter on its close button, Escape again, a click on its close button', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await openChapter(page, EN_313, 146)
