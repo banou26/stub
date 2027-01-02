@@ -9,6 +9,7 @@ import { RETRY_MS } from '../../../../src/tracking/collect'
 import { DELETE_LIST_ENTRY_DOCUMENT, LISTS_DOCUMENT, SAVE_LIST_ENTRY_DOCUMENT, TRACKING_DOCUMENT } from '../../../../src/worker/tracking-document'
 import { providerServer, subscribe, yogaClient } from '../../worker/yoga-client'
 import { inEnglish } from '../../in-english'
+import simpsons from './__fixtures__/show-the-simpsons.json'
 import {
   fakeTrakt, movieRatingItem, progress, publicReads, ratingItem, traktAnswer, watchedMovieItem, watchedShowItem, watchlistItem,
   type FakeTraktOptions,
@@ -319,6 +320,52 @@ describe('writes, removals and viewerLists', () => {
     await save(target, DUNE, { score: 100 })
     const refreshed = (await lists.next()).data.viewerLists.lists[0]
     expect(refreshed.items.find((i: any) => i.entry._id === 'trakt:viewer:movie-486228').entry.score).toBe(100)
+  })
+
+  test('the public season total distinguishes a finished season from one caught up through its last airing', async () => {
+    const episodes = (n: number) => Array.from({ length: n }, (_, i) => i + 1)
+    const { target, reads } = setup({
+      watchedShows: [{ ...watchedShowItem(455, { 37: episodes(15), 38: episodes(13) }), show: simpsons }],
+    })
+    const { items } = (await watchLists(target).next()).data.viewerLists.lists[0]
+    expect(items).toMatchObject([
+      { episodeCount: 15, entry: { status: 'COMPLETED', progress: 15, episodeCount: 15, mediaUri: 'tmdb:456-s37' } },
+      { episodeCount: 15, entry: { status: 'WATCHING', progress: 13, episodeCount: 15, mediaUri: 'tmdb:456-s38' } },
+    ])
+    await watchLists(target).next()
+    expect(reads.asked).toEqual(['https://apiz.trakt.tv/shows/455/seasons?extended=full'])
+  })
+
+  test('the list uses inline totals and keeps the drop date separate from episode progress', async () => {
+    const played = '2026-04-03T12:00:00.000Z'
+    const watchedShows = [1, 2, 3].map(id => {
+      const row = watchedShowItem(id, { 1: [1, 2, 3] }, played)
+      const seasons = row.seasons.map(season => ({ ...season, aired: 3, episode_count: id === 2 ? undefined : 8 }))
+      return { ...row, seasons }
+    })
+    const { target, reads } = setup({ watchedShows, dropped: [3] })
+    const { items } = (await watchLists(target).next()).data.viewerLists.lists[0]
+    expect(items).toMatchObject([
+      { episodeCount: 8, entry: { status: 'WATCHING', progress: 3, episodeCount: 8 } },
+      { episodeCount: null, entry: { status: 'WATCHING', progress: 3, episodeCount: null } },
+      { statusUpdatedAt: '2026-10-01T00:00:00.000Z', entry: { status: 'DROPPED', progress: 3, updatedAt: played } },
+    ])
+    expect(reads.asked).toEqual([])
+  })
+
+  test.each([
+    ['returning series', 'WATCHING', null],
+    ['ended', 'COMPLETED', 3],
+  ])('a public season with only an aired count when Trakt reports "%s"', async (status, expected, episodeCount) => {
+    const watched = watchedShowItem(42, { 2: [1, 2, 3] })
+    const show = { ...watched.show, status }
+    const { target, reads } = setup({ watchedShows: [{ ...watched, show }] })
+    reads.fetch.mockResolvedValueOnce(Response.json([{ number: 2, aired_episodes: 3 }]))
+    const { items } = (await watchLists(target).next()).data.viewerLists.lists[0]
+    expect(reads.fetch).toHaveBeenCalledOnce()
+    expect(items).toMatchObject([
+      { episodeCount, entry: { status: expected, progress: 3, episodeCount } },
+    ])
   })
 
   test('marks completed shows as COMPLETED in viewerLists using extended show counts and caches public season lookups', async () => {

@@ -69,6 +69,7 @@ export const LISTS_DOCUMENT = `
         items {
           entry { ${ENTRY} }
           scoreUpdatedAt
+          statusUpdatedAt
           poster
           studios
           episodeCount

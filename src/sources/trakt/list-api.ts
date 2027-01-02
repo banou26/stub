@@ -100,8 +100,10 @@ export type TraktLists = {
 
 export const seasonKey = (show: number, season: number) => `${show}:${season}`
 
+export type SeasonCounts = { aired?: unknown, aired_episodes?: unknown, episode_count?: unknown }
+
 type Item = {
-  show?: { title?: unknown, aired_episodes?: unknown, ids?: RawIds }
+  show?: { title?: unknown, status?: unknown, aired_episodes?: unknown, ids?: RawIds }
   movie?: { title?: unknown, ids?: RawIds }
   season?: { number?: unknown }
   rating?: unknown
@@ -111,19 +113,26 @@ type Item = {
   last_watched_at?: unknown
   reset_at?: unknown
   plays?: unknown
-  seasons?: {
+  seasons?: (SeasonCounts & {
     number?: unknown
-    aired?: unknown
-    aired_episodes?: unknown
-    episode_count?: unknown
     episodes?: { number?: unknown, plays?: unknown, last_watched_at?: unknown }[]
-  }[]
+  })[]
 }
 
 const itemsOf = (body: unknown[]): Item[] => body.filter((item): item is Item => Boolean(item) && typeof item === 'object')
 
 const wholeOf = (value: unknown) => typeof value === 'number' && Number.isInteger(value) ? value : undefined
 const strOf = (value: unknown) => typeof value === 'string' && value !== '' ? value : null
+const dateOf = (value: unknown) => typeof value === 'string' && Number.isFinite(Date.parse(value)) ? value : null
+export const showEnded = (status: unknown) => status === 'ended' || status === 'canceled'
+
+/** The number aired so far can only stand in for a season total once the show has ended. */
+export const seasonTotalOf = (season: SeasonCounts, ended = false) => {
+  const aired = wholeOf(season.aired_episodes) ?? wholeOf(season.aired) ?? 0
+  const total = wholeOf(season.episode_count) ?? (ended ? aired : 0)
+  return total > 0 && total >= aired ? total : undefined
+}
+
 const ratingOf = (item: Item) => {
   const n = wholeOf(item.rating)
   return n !== undefined && n >= 1 && n <= 10 ? n : undefined
@@ -210,17 +219,14 @@ export const buildLists = (raw: {
   const keepTimes = (key: string, item: Item) => {
     const listed = strOf(item.listed_at)
     if (listed && listed > (listedAt.get(key) ?? '')) listedAt.set(key, listed)
-    if (ratingOf(item) !== undefined) {
-      const rated = strOf(item.rated_at)
-      ratedAt.set(key, rated && Number.isFinite(Date.parse(rated)) ? rated : null)
-    }
+    if (ratingOf(item) !== undefined) ratedAt.set(key, dateOf(item.rated_at))
   }
   for (const list of [raw.ratingsSeasons, raw.watchlistShows, raw.watchlistSeasons, raw.droppedItems ?? []]) {
     for (const item of itemsOf(list)) {
       const meta = mediaMetaOf(item.show)
       if (!meta) continue
       shows.set(meta.trakt, meta)
-      const hidden = strOf(item.hidden_at)
+      const hidden = dateOf(item.hidden_at)
       if (hidden) droppedAt.set(meta.trakt, hidden)
       keepTimes(keyOf(item)!, item)
     }
@@ -390,7 +396,8 @@ export const listItemsOf = (
     if (!meta) continue
     shows.set(meta.trakt, meta)
     const resetAt = strOf(raw.reset_at)
-    const showAired = wholeOf(raw.show?.aired_episodes)
+    const ended = showEnded(raw.show?.status)
+    const showAired = ended ? wholeOf(raw.show?.aired_episodes) : undefined
     const rawSeasons = raw.seasons ?? []
     for (const season of rawSeasons) {
       const s = wholeOf(season.number)
@@ -398,13 +405,10 @@ export const listItemsOf = (
       const eps = (season.episodes ?? []).filter(ep => (wholeOf(ep.plays) ?? 0) > 0)
       if (!eps.length) continue
       const key = seasonKey(meta.trakt, s)
-      const inlineTotal = wholeOf(season.aired_episodes) ?? wholeOf(season.aired) ?? wholeOf(season.episode_count)
-      const resolvedTotal = seasonCounts?.get(key)
-        ?? inlineTotal
-        ?? (rawSeasons.length === 1 && s === 1 && showAired !== undefined && showAired > 0 && eps.length >= showAired ? showAired : undefined)
-        ?? null
+      const total = seasonCounts?.get(key) ?? seasonTotalOf(season, ended)
+        ?? (rawSeasons.length === 1 && s === 1 && eps.length === showAired ? showAired : undefined)
       const latest = eps.flatMap(ep => strOf(ep.last_watched_at) ?? []).sort().at(-1) ?? strOf(raw.last_watched_at)
-      seasonProgress.set(key, { episodes: eps.length, total: resolvedTotal, watchedAt: latest, resetAt })
+      seasonProgress.set(key, { episodes: eps.length, total: total && total >= eps.length ? total : null, watchedAt: latest, resetAt })
     }
   }
 
@@ -424,7 +428,7 @@ export const listItemsOf = (
     emittedShows.add(showId)
     const prog = seasonProgress.get(key)
     const watched = prog?.episodes ?? 0
-    const episodeCount = prog?.total ?? seasonCounts?.get(key) ?? null
+    const episodeCount = prog ? prog.total : seasonCounts?.get(key) ?? null
     const rating = lists.ratings.get(key)
     const dropped = lists.dropped.has(showId)
     const planned = lists.watchlist.has(key) || lists.watchlist.has(String(showId))
@@ -446,7 +450,7 @@ export const listItemsOf = (
         startedAt: null,
         completedAt: null,
         rewatchCount: null,
-        updatedAt: prog?.watchedAt ?? (dropped ? lists.meta.droppedAt.get(showId)
+        updatedAt: prog ? prog.watchedAt : (dropped ? lists.meta.droppedAt.get(showId)
           : lists.meta.listedAt.get(key) ?? lists.meta.listedAt.get(String(showId))) ?? null,
         url: `${TRAKT_URL}/shows/${meta.slug ?? showId}/seasons/${season}`,
         title: meta.title,
@@ -454,6 +458,8 @@ export const listItemsOf = (
         episodeCount,
       },
       scoreUpdatedAt: lists.meta.ratedAt.get(key) ?? null,
+      statusUpdatedAt: dropped ? lists.meta.droppedAt.get(showId) ?? null
+        : status === 'REWATCHING' ? dateOf(prog?.resetAt) : null,
       episodeCount,
       mediaStatus: null,
       type: 'TV',
@@ -485,6 +491,7 @@ export const listItemsOf = (
         cover: null,
         episodeCount: null,
       },
+      statusUpdatedAt: dropped ? lists.meta.droppedAt.get(showId) ?? null : null,
       episodeCount: null,
       mediaStatus: null,
       type: 'TV',
@@ -499,9 +506,10 @@ export const listItemsOf = (
         ...entry,
         mediaUri: movieMediaUri(meta),
         progress: entry.status ? entry.progress : null,
-        updatedAt: entry.updatedAt ?? lists.meta.listedAt.get(`m:${movieId}`) ?? null,
+        updatedAt: entry.status === 'PLANNING' ? lists.meta.listedAt.get(`m:${movieId}`) ?? null : entry.updatedAt,
       },
       scoreUpdatedAt: lists.meta.ratedAt.get(`m:${movieId}`) ?? null,
+      statusUpdatedAt: entry.status === 'REWATCHING' ? dateOf(lists.watchedMovies.get(movieId)?.resetAt) : null,
       episodeCount: 1,
       mediaStatus: null,
       type: 'MOVIE',

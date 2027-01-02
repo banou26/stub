@@ -138,7 +138,45 @@ describe('entries and viewerLists items', () => {
     const [rated, show] = listItemsOf('viewer', lists, [])
     expect(rated?.entry).toMatchObject({ score: 80, status: 'DROPPED', updatedAt: '2026-10-01T00:00:00.000Z' })
     expect(rated?.scoreUpdatedAt).toBeNull()
+    expect(rated?.statusUpdatedAt).toBe('2026-10-01T00:00:00.000Z')
     expect(show?.entry).toMatchObject({ status: 'DROPPED', updatedAt: '2026-10-01T00:00:00.000Z' })
+    expect(show?.statusUpdatedAt).toBe('2026-10-01T00:00:00.000Z')
+  })
+
+  test('starting a rewatch dates the status independently of the last play for seasons and movies', () => {
+    const played = '2026-01-03T00:00:00.000Z'
+    const reset = '2026-05-09T00:00:00.000Z'
+    const lists = listsWith({ watchedMovies: [watchedMovieItem(1, played, reset)] })
+    const items = listItemsOf('viewer', lists, [watchedShowItem(1, { 1: [1] }, played, reset)])
+    expect(items).toMatchObject([
+      { type: 'TV', statusUpdatedAt: reset, entry: { status: 'REWATCHING', updatedAt: played } },
+      { type: 'MOVIE', statusUpdatedAt: reset, entry: { status: 'REWATCHING', updatedAt: played } },
+    ])
+  })
+
+  test('undated plays do not borrow the date of a drop or a watchlist addition', () => {
+    const lists = listsWith({
+      dropped: [1], droppedItems: droppedPage([1]),
+      watchedMovies: [watchedMovieItem(2, '')], watchlistMovies: [movieWatchlistItem(2)],
+    })
+    const items = listItemsOf('viewer', lists, [watchedShowItem(1, { 1: [1] }, '')])
+    expect(items).toMatchObject([
+      { statusUpdatedAt: '2026-10-01T00:00:00.000Z', entry: { status: 'DROPPED', progress: 1, updatedAt: null } },
+      { entry: { status: 'COMPLETED', progress: 1, updatedAt: null } },
+    ])
+  })
+
+  test('an aired count alone cannot complete an ongoing season, even if the whole show has that many episodes so far', () => {
+    const watched = watchedShowItem(42, { 1: [1, 2, 3] })
+    const show = { ...watched.show, aired_episodes: 3 }
+    const ongoing = { ...watched, show: { ...show, status: 'returning series' } }
+    const finished = { ...watched, show: { ...show, status: 'ended' } }
+    expect(listItemsOf('viewer', listsWith(), [ongoing])[0]).toMatchObject({
+      episodeCount: null, entry: { status: 'WATCHING', progress: 3, episodeCount: null },
+    })
+    expect(listItemsOf('viewer', listsWith(), [finished])[0]).toMatchObject({
+      episodeCount: 3, entry: { status: 'COMPLETED', progress: 3, episodeCount: 3 },
+    })
   })
 
   test('counts only the run episodes, handles updatedAt and status priorities', () => {
@@ -206,7 +244,7 @@ describe('entries and viewerLists items', () => {
       last_watched_at: '2026-10-01T00:00:00.000Z',
       last_updated_at: '2026-10-01T00:00:00.000Z',
       reset_at: null,
-      show: { title: 'Done Show', year: 2024, aired_episodes: 12, ids: { trakt: 901, slug: 'done-show', tmdb: 9010, imdb: 'tt901' } },
+      show: { title: 'Done Show', year: 2024, status: 'ended', aired_episodes: 12, ids: { trakt: 901, slug: 'done-show', tmdb: 9010, imdb: 'tt901' } },
       seasons: [{ number: 1, aired: 12, episodes: Array.from({ length: 12 }, (_, idx) => ({ number: idx + 1, plays: 1 })) }],
     }])
     expect(completedItems.find(i => i.entry._id === 'trakt:viewer:s:901:1')).toMatchObject({

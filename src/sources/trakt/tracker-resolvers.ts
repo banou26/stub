@@ -23,8 +23,8 @@ import { fetchJustWatchShow, fetchTvmazeExternals, traktApi, type JustWatchShowS
 import { keyId, resolveTraktTarget, targetOfKey, traktKeysOf } from './identity'
 import {
   TRAKT_TRACKER_ID, activitiesOf, buildLists, droppedOf, listEntryOf, listEntryOfMovie, listItemsOf,
-  planMovieRemove, planMovieWrite, planShowRemove, planShowWrite, readAnswer, readList, seasonKey, traktTracker,
-  type TraktLists, type TraktRead, type TraktWritePlan, type TraktWriteStep,
+  planMovieRemove, planMovieWrite, planShowRemove, planShowWrite, readAnswer, readList, seasonKey, seasonTotalOf, showEnded, traktTracker,
+  type SeasonCounts, type TraktLists, type TraktRead, type TraktWritePlan, type TraktWriteStep,
 } from './list-api'
 
 /** What the tracker reads off its request context, beside what every provider gets. */
@@ -85,7 +85,7 @@ export const traktTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?: 
   const targets = new Map<string, Promise<TraktTargetResult>>()
   const tvmazeShows = new Map<string, Promise<TvmazeExternals | undefined>>()
   const jwShows = new Map<string, Promise<JustWatchShowSeasons | undefined>>()
-  const showSeasonCounts = new Map<number, Promise<Map<number, number>>>()
+  const showSeasonCounts = new Map<number, Promise<Map<number, SeasonCounts>>>()
 
   const session = (ctx: TraktTrackerContext) => ctx.session<TraktPageApi>(TRAKT_TRACKER_ID)
 
@@ -342,7 +342,7 @@ export const traktTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?: 
       : answer(uri, 'NOT_LISTED', { episodeCount }, found.user)
   }
 
-  const seasonCountsFor = (ctx: TraktTrackerContext, showId: number): Promise<Map<number, number>> => {
+  const seasonCountsFor = (ctx: TraktTrackerContext, showId: number) => {
     let pending = showSeasonCounts.get(showId)
     if (!pending) {
       pending = traktApi<{ number?: unknown, aired_episodes?: unknown, episode_count?: unknown }[]>(
@@ -351,18 +351,13 @@ export const traktTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?: 
       ).then(seasons => {
         if (!Array.isArray(seasons)) {
           if (showSeasonCounts.get(showId) === pending) showSeasonCounts.delete(showId)
-          return new Map<number, number>()
+          return new Map<number, SeasonCounts>()
         }
-        const counts = new Map<number, number>()
+        const counts = new Map<number, SeasonCounts>()
         for (const season of seasons) {
           const num = typeof season?.number === 'number' && Number.isInteger(season.number) ? season.number : undefined
           if (num === undefined || num <= 0) continue
-          const count = typeof season.aired_episodes === 'number' && Number.isInteger(season.aired_episodes) && season.aired_episodes > 0
-            ? season.aired_episodes
-            : typeof season.episode_count === 'number' && Number.isInteger(season.episode_count) && season.episode_count > 0
-              ? season.episode_count
-              : undefined
-          if (count !== undefined) counts.set(num, count)
+          counts.set(num, { episode_count: season.episode_count, aired_episodes: season.aired_episodes })
         }
         return counts
       })
@@ -374,12 +369,12 @@ export const traktTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?: 
 
   const resolveWatchedSeasonCounts = async (ctx: TraktTrackerContext, watchedShows: unknown[]): Promise<Map<string, number>> => {
     const combined = new Map<string, number>()
-    const missingShows = new Set<number>()
+    const missingShows = new Map<number, boolean>()
     for (const raw of watchedShows) {
       if (!raw || typeof raw !== 'object') continue
       const item = raw as {
-        show?: { aired_episodes?: unknown, ids?: { trakt?: unknown } }
-        seasons?: { number?: unknown, aired_episodes?: unknown, aired?: unknown, episode_count?: unknown, episodes?: { plays?: unknown }[] }[]
+        show?: { status?: unknown, ids?: { trakt?: unknown } }
+        seasons?: (SeasonCounts & { number?: unknown, episodes?: { plays?: unknown }[] })[]
       }
       const showId = typeof item.show?.ids?.trakt === 'number' && Number.isInteger(item.show.ids.trakt) ? item.show.ids.trakt : undefined
       if (showId === undefined) continue
@@ -391,9 +386,10 @@ export const traktTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?: 
           ? season.episodes.filter(ep => typeof ep?.plays === 'number' && ep.plays > 0).length
           : 0
         if (watched === 0) continue
-        const inlineCount = [season.aired_episodes, season.aired, season.episode_count]
-          .find(v => typeof v === 'number' && Number.isInteger(v) && v > 0) as number | undefined
-        if (inlineCount === undefined) missingShows.add(showId)
+        // Keep the existing lookup budget. An aired-only row can leave the total unknown.
+        const hasCount = [season.episode_count, season.aired_episodes, season.aired]
+          .some(v => typeof v === 'number' && Number.isInteger(v) && v > 0)
+        if (!hasCount) missingShows.set(showId, showEnded(item.show?.status))
       }
     }
     if (missingShows.size > 0) {
@@ -401,9 +397,12 @@ export const traktTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?: 
       const concurrency = Math.min(4, queue.length)
       await Promise.all(Array.from({ length: concurrency }, async () => {
         while (queue.length > 0) {
-          const showId = queue.shift()!
+          const [showId, ended] = queue.shift()!
           const counts = await seasonCountsFor(ctx, showId)
-          for (const [season, count] of counts) combined.set(seasonKey(showId, season), count)
+          for (const [season, values] of counts) {
+            const count = seasonTotalOf(values, ended)
+            if (count !== undefined) combined.set(seasonKey(showId, season), count)
+          }
         }
       }))
     }

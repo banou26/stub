@@ -258,6 +258,8 @@ type ListItem {
   entry: ListEntry!
   """When the rating was made, if the tracker dates it separately from progress."""
   scoreUpdatedAt: Date
+  """An independent status change, such as dropping a show after watching it."""
+  statusUpdatedAt: Date
   """A full-size poster when the list entry carries a smaller cover."""
   poster: String
   """The main animation studios from the list read."""

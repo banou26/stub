@@ -309,6 +309,7 @@ const SAVED: Record<string, string> = {
   'https://apiz.trakt.tv/shows/198225/seasons?extended=episodes': 'seasons-198225.json',
   'https://apiz.trakt.tv/shows/1420/seasons?extended=episodes': 'seasons-1420.json',
   'https://apiz.trakt.tv/shows/190742/seasons?extended=episodes': 'seasons-190742.json',
+  'https://apiz.trakt.tv/shows/455/seasons?extended=full': 'seasons-455-full.json',
 }
 
 const DUNE_SEARCH = [{ type: 'movie', movie: { title: 'Dune', year: 2021, ids: { trakt: 486228, slug: 'dune-2021', imdb: 'tt1160419', tmdb: 438631 } } }]
