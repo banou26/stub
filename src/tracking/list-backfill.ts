@@ -113,12 +113,19 @@ export const listBackfill = (lists: readonly TrackerList[], medium: Medium, cata
         const separate = (field: 'score' | 'status', date?: string | null) => {
           const value = row.values[field]
           const updatedAt = date == null ? undefined : Date.parse(date)
+          if (value === 'REWATCHING') row.resetAt = updatedAt
           if (value == null || updatedAt === row.updatedAt) return
-          rows.push({ ...row, values: { [field]: value }, updatedAt })
+          rows.push({ ...row, runCount: row.values.episodeCount, values: { [field]: value }, updatedAt })
           delete row.values[field]
         }
         separate('score', item.scoreUpdatedAt)
-        if (row.values.status === 'DROPPED' || row.values.status === 'REWATCHING') separate('status', item.statusUpdatedAt)
+        const status = row.values.status
+        if (status === 'REWATCHING' && item.entry.activityAt && item.statusUpdatedAt) {
+          const revision = Date.parse(item.entry.activityAt)
+          if (revision > (row.updatedAt ?? 0) && revision > Date.parse(item.statusUpdatedAt)) row.resumedAt = revision
+        }
+        if ((status === 'WATCHING' || status === 'COMPLETED') && item.statusUpdatedAt) row.resumedAt = Date.parse(item.statusUpdatedAt)
+        if (status === 'DROPPED' || status === 'REWATCHING') separate('status', item.statusUpdatedAt)
       }
       rows.push(row)
     }

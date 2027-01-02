@@ -49,7 +49,7 @@ const lastActivity = (entries: JournalEntry[]) => {
   for (const { fields, deleted } of entries) {
     for (const key of ['status', 'progress', 'progressVolumes', 'rewatchCount'] as const) {
       const stamp = fields[key]?.stamp
-      if (stamp && compareStamps(stamp, deleted) > 0) newest = Math.max(newest, stamp.at)
+      if (stamp && compareStamps(stamp, deleted) > 0) newest = Math.max(newest, stamp.activityAt ?? stamp.at)
     }
   }
   return iso(newest)

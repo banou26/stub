@@ -3,6 +3,7 @@ import { expect, test } from 'vite-plus/test'
 import type { ListEntry, ListItem, Medium, Tracker } from '../../../src/generated/schema/types.generated'
 import type { CatalogLookup } from '../../../src/tracking/identity'
 
+import { unchangedForPause } from '../../../src/tracking/auto-pause-guard'
 import { identify } from '../../../src/tracking/identity'
 import { openJournal } from '../../../src/tracking/journal'
 import { listBackfill } from '../../../src/tracking/list-backfill'
@@ -21,6 +22,9 @@ const list = (id: string, items: ListItem[], medium: Medium = 'VIDEO') =>
   ownList(tracker(id), 'LISTED', items, medium).viewerLists.lists[0]!
 const item = (mediaUri: string, entry: Partial<ListEntry> = {}, fields: Partial<ListItem> = {}): ListItem =>
   ({ entry: { _id: 'private-entry-id', tracker: mediaUri.split(':')[0]!, mediaUri, ...entry }, ...fields })
+const iso = (at: number) => new Date(at).toISOString()
+const season = (entry: Partial<ListEntry>, fields: Partial<ListItem> = {}) =>
+  listBackfill([list('trakt', [item('tmdb:3-s1', { tracker: 'trakt', ...entry }, fields)])], 'VIDEO')
 
 test('imports only the list fields and public snapshot, with the wire score and source timestamp', () => {
   const video = item('mal:2', {
@@ -218,6 +222,201 @@ test('a Trakt drop has its own date and does not re-date a play or an undated ra
   expect(fields?.progress?.stamp.at).toBe(100)
   expect(fields?.score?.stamp.at).toBe(0)
   expect(fields?.status).toMatchObject({ value: 'DROPPED', stamp: { at: 200 } })
+  expect(await copy('WATCHING')).toBe(0)
+  expect(listItemsOf(journal, 'VIDEO')[0]?.entry.status).toBe('DROPPED')
+})
+
+test.each(['DROPPED', 'REWATCHING'] as const)('a Trakt rating and %s still belong to their original run', async status => {
+  let now = 100
+  const journal = await openJournal(memoryStore(), { now: () => now, uuid: () => 'season' })
+  const identity = identify('tmdb:3-s1') as Extract<ReturnType<typeof identify>, { kind: 'keys' }>
+  await journal.save(identity, { status: 'WATCHING', progress: 5, episodeCount: 12, score: 70 })
+  now = 1000
+  const copy = (episodeCount: number) => journal.importList(journal.device, season({
+    status, progress: 6, episodeCount, updatedAt: iso(400), score: 90,
+  }, { statusUpdatedAt: iso(300), scoreUpdatedAt: iso(500) }))
+  expect(await copy(24)).toBe(0)
+  expect(listItemsOf(journal, 'VIDEO')[0]).toMatchObject({
+    episodeCount: 12, entry: { status: 'WATCHING', progress: 5, score: 70, updatedAt: iso(100) },
+  })
+  expect(await copy(12)).toBe(1)
+  expect(journal.entries()[0]?.fields).toMatchObject({
+    episodeCount: { value: 12, stamp: { at: 100 } }, status: { value: status, stamp: { at: 300 } },
+    progress: { value: 6, stamp: { at: 400 } }, score: { value: 90, stamp: { at: 500 } },
+  })
+})
+
+test('a dated Trakt reset allows the first play of the new run to replace a completion', async () => {
+  const journal = await openJournal(memoryStore(), { now: () => 1000, uuid: () => 'season' })
+  const copy = (progress: number, at: number, reset?: string | null) => journal.importList(journal.device, season({
+    status: progress === 12 ? 'COMPLETED' : 'REWATCHING', progress, episodeCount: 12, updatedAt: iso(at),
+  }, { statusUpdatedAt: reset }))
+  await copy(12, 100)
+  for (const reset of [null, 'invalid', iso(50), iso(100), iso(1200)]) {
+    await copy(1, 500, reset)
+    expect(listItemsOf(journal, 'VIDEO')[0]?.entry).toMatchObject({ progress: 12, status: 'COMPLETED' })
+  }
+  await copy(2, 600, iso(550))
+  expect(listItemsOf(journal, 'VIDEO')[0]).toMatchObject({
+    episodeCount: 12, entry: { status: 'REWATCHING', progress: 2, activityAt: iso(600) },
+  })
+  expect(journal.entries()[0]?.fields.status?.stamp.at).toBe(550)
+  expect(await copy(1, 700, iso(550))).toBe(0)
+  expect(await copy(2, 600, iso(550))).toBe(0)
+})
+
+test('a Trakt reset older than a local status cannot rewind progress', async () => {
+  let now = 575
+  const journal = await openJournal(memoryStore(), { now: () => now, uuid: () => 'season' })
+  const identity = identify('tmdb:3-s1') as Extract<ReturnType<typeof identify>, { kind: 'keys' }>
+  await journal.importList(journal.device, season({ status: 'COMPLETED', progress: 12, updatedAt: iso(100) }))
+  await journal.save(identity, { status: 'PAUSED' })
+  now = 1000
+  await journal.importList(journal.device, season({
+    status: 'REWATCHING', progress: 2, updatedAt: iso(600),
+  }, { statusUpdatedAt: iso(550) }))
+  expect(listItemsOf(journal, 'VIDEO')[0]?.entry).toMatchObject({ progress: 12, status: 'PAUSED' })
+})
+
+test('a reset superseded in the same import cannot rewind Trakt progress', async () => {
+  const journal = await openJournal(memoryStore(), { now: () => 1000, uuid: () => 'season' })
+  await journal.importList(journal.device, season({ status: 'COMPLETED', progress: 12, updatedAt: iso(100) }))
+  await journal.importList(journal.device, [
+    ...season({ status: 'REWATCHING', progress: 2, updatedAt: iso(600) }, { statusUpdatedAt: iso(550) }),
+    ...season({ status: 'DROPPED', progress: 12, updatedAt: iso(100) }, { statusUpdatedAt: iso(575) }),
+  ])
+  expect(listItemsOf(journal, 'VIDEO')[0]?.entry).toMatchObject({ progress: 12, status: 'DROPPED' })
+})
+
+test('a removed Trakt drop cannot undo a manual drop or restore a deletion', async () => {
+  let now = 100
+  const journal = await openJournal(memoryStore(), { now: () => now, uuid: () => 'season' })
+  const identity = identify('tmdb:3-s1') as Extract<ReturnType<typeof identify>, { kind: 'keys' }>
+  await journal.save(identity, { status: 'DROPPED', progress: 5 })
+  now = 500
+  const rows = season({ status: 'WATCHING', progress: 5, updatedAt: iso(50) }, { statusUpdatedAt: iso(400) })
+  expect(await journal.importList(journal.device, rows)).toBe(0)
+  expect(listItemsOf(journal, 'VIDEO')[0]?.entry.status).toBe('DROPPED')
+  await journal.remove(identity)
+  expect(await journal.importList(journal.device, rows)).toBe(0)
+  expect(listItemsOf(journal, 'VIDEO')).toEqual([])
+})
+
+test('a confirmed Trakt restoration protects a prior Watching entry against a late drop', async () => {
+  const journal = await openJournal(memoryStore(), { now: () => 1000, uuid: () => 'season' })
+  const play = { status: 'WATCHING' as const, progress: 5, updatedAt: iso(100) }
+  const write = (rows: ReturnType<typeof season>) => journal.importList(journal.device, rows)
+  await write(season(play))
+  await write(season(play, { statusUpdatedAt: iso(400) }))
+  expect(await write(season({ ...play, status: 'DROPPED' }, { statusUpdatedAt: iso(300) }))).toBe(0)
+  expect(listItemsOf(journal, 'VIDEO')[0]?.entry).toMatchObject({ status: 'WATCHING', updatedAt: iso(400), activityAt: iso(100) })
+})
+
+test.each(['WATCHING', 'COMPLETED', 'REWATCHING'] as const)('a stale or future Trakt restoration cannot reinstate %s', async status => {
+  const journal = await openJournal(memoryStore(), { now: () => 1000, uuid: () => 'season' })
+  const play = { status, progress: 5, updatedAt: iso(200) }
+  const dropped = season({ ...play, status: 'DROPPED' }, { statusUpdatedAt: iso(500) })
+  const restore = (date: number) => season({ ...play, activityAt: iso(date) },
+    { statusUpdatedAt: iso(status === 'REWATCHING' ? 100 : date) })
+  await journal.importList(journal.device, [...restore(1100), ...dropped, ...restore(400)])
+  expect(listItemsOf(journal, 'VIDEO')[0]?.entry).toMatchObject({ status: 'DROPPED', updatedAt: iso(500) })
+  expect(await journal.importList(journal.device, restore(1100))).toBe(0)
+  expect(await journal.importList(journal.device, restore(400))).toBe(0)
+})
+
+test('a Trakt restoration before a new play cannot move the rewatch date or stand in for a reset', async () => {
+  const journal = await openJournal(memoryStore(), { now: () => 1000, uuid: () => 'season' })
+  const play = { status: 'REWATCHING' as const, progress: 5, updatedAt: iso(600) }
+  await journal.importList(journal.device, season({ ...play, activityAt: iso(400) }, { statusUpdatedAt: iso(100) }))
+  expect(journal.entries()[0]?.fields.status?.stamp.at).toBe(100)
+  expect(listItemsOf(journal, 'VIDEO')[0]?.entry.activityAt).toBe(iso(600))
+  await journal.importList(journal.device, season({ ...play, status: 'DROPPED' }, { statusUpdatedAt: iso(700) }))
+  expect(await journal.importList(journal.device, season({ ...play, activityAt: iso(800) }))).toBe(0)
+  expect(listItemsOf(journal, 'VIDEO')[0]?.entry.status).toBe('DROPPED')
+})
+
+test.each(['manual edit', 'edit by another tracker', 'entry deletion'])('a Trakt undrop respects an intervening %s', async change => {
+  let now = 350
+  const journal = await openJournal(memoryStore(), { now: () => now, uuid: () => 'season' })
+  const identity = identify('tmdb:3-s1') as Extract<ReturnType<typeof identify>, { kind: 'keys' }>
+  const dropped = season({ status: 'DROPPED', progress: 5, updatedAt: iso(100) }, { statusUpdatedAt: iso(300) })
+  await journal.importList(journal.device, dropped)
+  if (change === 'entry deletion') await journal.remove(identity)
+  else if (change === 'manual edit') await journal.save(identity, { status: 'PAUSED' })
+  else await journal.importList(journal.device, [{ identity, from: 'mal', values: { status: 'PAUSED' }, updatedAt: 350 }])
+  now = 1000
+  const restored = season({ status: 'COMPLETED', progress: 5, updatedAt: iso(100) }, { statusUpdatedAt: iso(400) })
+  expect(await journal.importList(journal.device, [...dropped, ...restored])).toBe(0)
+  expect(listItemsOf(journal, 'VIDEO')[0]?.entry.status).toBe(change === 'entry deletion' ? undefined : 'PAUSED')
+})
+
+test('a newly reported total must fit the progress already saved without a total', async () => {
+  const journal = await openJournal(memoryStore(), { now: () => 1000, uuid: () => 'one' })
+  const copy = (progress: number, at: number, episodeCount?: number) => journal.importList(journal.device,
+    listBackfill([list('mal', [item('mal:2', { progress, episodeCount, updatedAt: iso(at) })])], 'VIDEO'))
+  await copy(17, 100)
+  expect(await copy(4, 200, 12)).toBe(0)
+  expect(listItemsOf(journal, 'VIDEO')[0]).toMatchObject({ episodeCount: null, entry: { progress: 17 } })
+  expect(await copy(18, 300, 24)).toBe(1)
+  expect(listItemsOf(journal, 'VIDEO')[0]).toMatchObject({ episodeCount: 24, entry: { progress: 18 } })
+})
+
+test.each(['mal', 'anilist'])('newer %s progress without a total cannot leave 17 of 12 in either order', async id => {
+  const known = list('mal', [item('mal:2', { status: 'WATCHING', progress: 4, episodeCount: 12, updatedAt: iso(100) })])
+  const advanced = list(id, [item(id === 'mal' ? 'mal:2' : 'anilist:1', { status: 'WATCHING', progress: 17, updatedAt: iso(200) })])
+  for (const batches of [[[known], [advanced]], [[advanced], [known]], [[known, advanced]], [[advanced, known]]]) {
+    const journal = await openJournal(memoryStore(), { now: () => 1000, uuid: () => 'one' })
+    const copy = (lists: typeof batches[number]) => journal.importList(journal.device, listBackfill(lists, 'VIDEO', catalog))
+    for (const batch of batches) await copy(batch)
+    expect.soft(listItemsOf(journal, 'VIDEO')).toMatchObject([{
+      episodeCount: null, entry: { progress: 17, updatedAt: iso(200) },
+    }])
+    expect.soft(await copy([known, advanced])).toBe(0)
+    const counted = list('mal', [item('mal:2', { status: 'WATCHING', progress: 17, episodeCount: 24, updatedAt: iso(200) })])
+    await copy([counted])
+    expect(listItemsOf(journal, 'VIDEO')).toMatchObject([{ episodeCount: 24, entry: { progress: 17 } }])
+    const fixed = list('mal', [item('mal:2', { status: 'WATCHING', progress: 18, episodeCount: 24, updatedAt: iso(300) })])
+    await copy([fixed])
+    expect(listItemsOf(journal, 'VIDEO')).toMatchObject([{ episodeCount: 24, entry: { progress: 18 } }])
+  }
+})
+
+test('an out-of-range import cannot displace a manual total', async () => {
+  let now = 100
+  const journal = await openJournal(memoryStore(), { now: () => now, uuid: () => 'one' })
+  const identity = identify('mal:2', catalog) as Extract<ReturnType<typeof identify>, { kind: 'catalogue' }>
+  await journal.save(identity, { progress: 4, episodeCount: 12 })
+  now = 500
+  await journal.importList(journal.device, listBackfill([list('anilist', [
+    item('anilist:1', { progress: 17, updatedAt: iso(200) }),
+  ])], 'VIDEO', catalog))
+  expect(listItemsOf(journal, 'VIDEO')).toMatchObject([{ episodeCount: 12, entry: { progress: 4 } }])
+})
+
+test.each(['mal', 'anilist'])('%s rating changes protect the last play and reject stale edits', async id => {
+  const store = memoryStore()
+  const now = Date.now()
+  const deps = { now: () => now, uuid: () => 'one' }
+  const journal = await openJournal(store, deps)
+  const copy = (at: number, score: number, progress = 5, status: ListEntry['status'] = 'WATCHING') =>
+    journal.importList(journal.device, listBackfill([list(id, [item(id + ':1', {
+      status, progress, rewatchCount: 1, score, updatedAt: iso(at),
+    })])], 'VIDEO'))
+  await copy(100, 50)
+  await copy(300, 70)
+  await copy(now - 1, 90)
+  expect(await copy(400, 60, 6, 'PAUSED')).toBe(0)
+  const reopened = await openJournal(store, deps)
+  const entry = listItemsOf(reopened, 'VIDEO')[0]!.entry
+  expect(entry).toMatchObject({ status: 'WATCHING', progress: 5, score: 90, updatedAt: iso(now - 1), activityAt: iso(100) })
+  const guard = { id: String(entry._id), updatedAt: iso(now - 1), progress: 5 }
+  expect(unchangedForPause(guard, { status: 'PAUSED' }, entry)).toBe(true)
+  expect(unchangedForPause(guard, { status: 'PAUSED' }, { ...entry, activityAt: null })).toBe(false)
+  expect(reopened.entries()[0]?.fields.status?.stamp).toMatchObject({ from: id, at: now - 1 })
+  expect(await copy(now - 1, 90)).toBe(0)
+  await copy(now, 90, 6)
+  expect(listItemsOf(journal, 'VIDEO')[0]?.entry.activityAt).toBe(iso(now))
+  expect(journal.history()).toEqual([])
 })
 
 test('a corrected season total with the same play date restores Watching and allows the next play', async () => {

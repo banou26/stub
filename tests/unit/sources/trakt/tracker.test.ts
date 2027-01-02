@@ -5,8 +5,12 @@ import { afterEach, describe, expect, test, vi } from 'vite-plus/test'
 import type { CatalogLookup } from '../../../../src/tracking/identity'
 
 import { DROPPED_MAX_PAGES, DROPPED_PAGE_LIMIT, INDEX_TTL_MS, traktTrackerResolvers } from '../../../../src/sources/trakt/tracker-resolvers'
+import { listItemsOf } from '../../../../src/sources/stub/tracker-resolvers'
 import { RETRY_MS } from '../../../../src/tracking/collect'
+import { openJournal } from '../../../../src/tracking/journal'
+import { listBackfill } from '../../../../src/tracking/list-backfill'
 import { DELETE_LIST_ENTRY_DOCUMENT, LISTS_DOCUMENT, SAVE_LIST_ENTRY_DOCUMENT, TRACKING_DOCUMENT } from '../../../../src/worker/tracking-document'
+import { memoryStore } from '../../tracking/memory-store'
 import { providerServer, subscribe, yogaClient } from '../../worker/yoga-client'
 import { inEnglish } from '../../in-english'
 import simpsons from './__fixtures__/show-the-simpsons.json'
@@ -375,6 +379,63 @@ describe('writes, removals and viewerLists', () => {
     ])
     expect(reads.asked).toEqual([])
   })
+
+  test.each([
+    ['WATCHING', 'PLANNING', 0],
+    ['COMPLETED', 'WATCHING', 1],
+    ['REWATCHING', 'COMPLETED', 12],
+  ] as const)('removing a Trakt drop restores %s in either arrival order', async (status, previous, priorProgress) => {
+    const played = '2026-07-03T12:00:00.000Z'
+    const reset = status === 'REWATCHING' ? '2026-07-01T00:00:00.000Z' : null
+    const resumed = '2026-10-02T00:00:00.000Z'
+    const progress = status === 'COMPLETED' ? 12 : 2
+    const row = watchedShowItem(3, { 1: Array.from({ length: progress }, (_, i) => i + 1) }, played, reset)
+    const seasons = row.seasons.map(season => ({ ...season, episode_count: 12 }))
+    const { target, state, advance, log } = setup({ watchedShows: [{ ...row, seasons }], dropped: [3] })
+    const read = async () => (await watchLists(target).next()).data.viewerLists.lists[0]
+    const dropped = await read()
+    expect(dropped.items[0].entry.status).toBe('DROPPED')
+    state.dropped = []
+    state.activity++
+    advance(INDEX_TTL_MS)
+    log.length = 0
+    const restored = await read()
+    expect(log).toEqual([...LISTS, '/sync/watched/shows'])
+    expect(restored.items[0].entry).toMatchObject({ status, updatedAt: played })
+    const identity = listBackfill([dropped], 'VIDEO')[0]!.identity
+    const orders = [[[dropped], [restored]], [[restored], [dropped]], [[dropped, restored]], [[restored, dropped]]]
+    for (const seeded of [false, true]) for (const batches of orders) {
+      const journal = await openJournal(memoryStore(), { now: () => Date.UTC(2026, 10), uuid: () => 'season' })
+      if (seeded) await journal.importList(journal.device, [{
+        identity, from: 'trakt', updatedAt: Date.UTC(2026, 0), values: { progress: priorProgress, episodeCount: 12, status: previous },
+      }])
+      for (const batch of batches) await journal.importList(journal.device, listBackfill(batch, 'VIDEO'))
+      expect.soft(listItemsOf(journal, 'VIDEO')[0]?.entry).toMatchObject({
+        status, progress, updatedAt: resumed, activityAt: played,
+      })
+      expect.soft(journal.entries()[0]?.fields.progress?.stamp.at).toBe(Date.parse(played))
+      expect.soft(await journal.importList(journal.device, listBackfill([dropped], 'VIDEO'))).toBe(0)
+      expect.soft(await journal.importList(journal.device, listBackfill([restored], 'VIDEO'))).toBe(0)
+      expect(journal.history()).toEqual([])
+    }
+  })
+
+  test.each(['viewer change', 'same drop revision', 'truncated list', 'missing page count'])(
+    'a %s cannot confirm a removed Trakt drop', async reason => {
+      const { target, state, advance, script } = setup({ watchedShows: [watchedShowItem(3, { 1: [1, 2] })], dropped: [3] })
+      const read = async () => (await watchLists(target).next()).data.viewerLists.lists[0].items[0]
+      expect((await read()).entry.status).toBe('DROPPED')
+      state.dropped = []
+      state.activity++
+      if (reason === 'viewer change') state.user = 'another'
+      if (reason === 'same drop revision') script.get = path => path === '/sync/last_activities'
+        ? traktAnswer({ shows: { dropped_at: '2026-10-01T00:00:00.000Z' } }) : undefined
+      if (reason === 'truncated list' || reason === 'missing page count') script.get = path => path.startsWith('/users/hidden/dropped?')
+        ? traktAnswer([], { pageCount: reason === 'truncated list' ? DROPPED_MAX_PAGES + 1 : null }) : undefined
+      advance(INDEX_TTL_MS)
+      expect(await read()).toMatchObject({ statusUpdatedAt: null, entry: { status: 'WATCHING' } })
+    },
+  )
 
   test.each([
     ['returning series', 'WATCHING', null],

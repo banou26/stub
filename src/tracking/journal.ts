@@ -26,6 +26,8 @@ export type Stamp = {
   scale?: string
   /** Orders undated copies and corrections with matching dates, without dating a play. */
   seen?: number
+  /** When an unchanged activity field last changed, before a later tracker confirmation. */
+  activityAt?: number
 }
 
 export const compareStamps = (a: Stamp | undefined, b: Stamp | undefined): number => {
@@ -388,8 +390,13 @@ export const journalOver = (
         const imported: JournalEntry['fields'] = {}
         const removed = found.reduce((last, entry) => Math.max(last, entry.deleted?.at ?? -1), -1)
         for (const field of FIELDS) {
-          const change = importedField(kept.rows, field, prior, stamps[field], removed, stamp)
+          const change = importedField(kept.rows, field, prior, stamps, removed, stamp)
           if (change) Object.assign(imported, { [field]: change })
+        }
+        // Progress past an imported estimate reopens the total until a suitable count arrives.
+        const count = imported.episodeCount?.value ?? prior.episodeCount
+        if (count != null && imported.progress?.value != null && imported.progress.value > count) {
+          imported.episodeCount = { value: null, stamp: imported.progress.stamp }
         }
         const target = found[0]
         const addedId = target && kept.ids.some(id => !target.ids.includes(id))

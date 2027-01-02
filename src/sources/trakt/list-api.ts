@@ -94,6 +94,7 @@ export type TraktLists = {
     movies: ReadonlyMap<number, ListedMedia>
     listedAt: ReadonlyMap<string, string>
     droppedAt: ReadonlyMap<number, string>
+    drops?: { revision: string, removed: ReadonlySet<number> }
     ratedAt: ReadonlyMap<string, string | null>
   }
 }
@@ -124,6 +125,7 @@ const itemsOf = (body: unknown[]): Item[] => body.filter((item): item is Item =>
 const wholeOf = (value: unknown) => typeof value === 'number' && Number.isInteger(value) ? value : undefined
 const strOf = (value: unknown) => typeof value === 'string' && value !== '' ? value : null
 const dateOf = (value: unknown) => typeof value === 'string' && Number.isFinite(Date.parse(value)) ? value : null
+export const dropRevisionOf = (body: unknown) => dateOf((body as { shows?: { dropped_at?: unknown } } | null)?.shows?.dropped_at)
 export const showEnded = (status: unknown) => status === 'ended' || status === 'canceled'
 
 /** The number aired so far can only stand in for a season total once the show has ended. */
@@ -439,6 +441,7 @@ export const listItemsOf = (
       : planned ? 'PLANNING'
       : null
     if (!status && rating === undefined) continue
+    const resumedAt = lists.meta.drops?.removed.has(showId) ? lists.meta.drops.revision : null
     items.push({
       entry: {
         _id: `${TRAKT_TRACKER_ID}:${user}:s:${showId}:${season}`,
@@ -450,6 +453,8 @@ export const listItemsOf = (
         startedAt: null,
         completedAt: null,
         rewatchCount: null,
+        // A restored rewatch has three dates: play, reset and removal from the dropped list.
+        activityAt: status === 'REWATCHING' ? resumedAt : null,
         updatedAt: prog ? prog.watchedAt : (dropped ? lists.meta.droppedAt.get(showId)
           : lists.meta.listedAt.get(key) ?? lists.meta.listedAt.get(String(showId))) ?? null,
         url: `${TRAKT_URL}/shows/${meta.slug ?? showId}/seasons/${season}`,
@@ -459,7 +464,8 @@ export const listItemsOf = (
       },
       scoreUpdatedAt: lists.meta.ratedAt.get(key) ?? null,
       statusUpdatedAt: dropped ? lists.meta.droppedAt.get(showId) ?? null
-        : status === 'REWATCHING' ? dateOf(prog?.resetAt) : null,
+        : status === 'REWATCHING' ? dateOf(prog?.resetAt)
+        : status === 'WATCHING' || status === 'COMPLETED' ? resumedAt : null,
       episodeCount,
       mediaStatus: null,
       type: 'TV',

@@ -22,7 +22,7 @@ import { createMalPacer, createSaveQueue } from '../mal/pacing'
 import { fetchJustWatchShow, fetchTvmazeExternals, traktApi, type JustWatchShowSeasons } from './api'
 import { keyId, resolveTraktTarget, targetOfKey, traktKeysOf } from './identity'
 import {
-  TRAKT_TRACKER_ID, activitiesOf, buildLists, droppedOf, listEntryOf, listEntryOfMovie, listItemsOf,
+  TRAKT_TRACKER_ID, activitiesOf, buildLists, droppedOf, dropRevisionOf, listEntryOf, listEntryOfMovie, listItemsOf,
   planMovieRemove, planMovieWrite, planShowRemove, planShowWrite, readAnswer, readList, seasonKey, seasonTotalOf, showEnded, traktTracker,
   type SeasonCounts, type TraktLists, type TraktRead, type TraktWritePlan, type TraktWriteStep,
 } from './list-api'
@@ -151,21 +151,28 @@ export const traktTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?: 
       return read.kind === 'blocked' ? { blocked: true, retryAfter: read.retryAfter } : { blocked: false, retryAfter: null }
     }))
 
-  const readDropped = async (ctx: TraktTrackerContext): Promise<TraktRead<{ ids: number[], raw: unknown[] }>> => {
+  const readDropped = async (ctx: TraktTrackerContext): Promise<TraktRead<{ ids: number[], raw: unknown[], complete: boolean }>> => {
     const ids: number[] = []
     const raw: unknown[] = []
+    let pages: number | null = null
+    let complete = true
     for (let page = 1; ; page++) {
       const answered = await call(() => session(ctx).call('get', { path: `/users/hidden/dropped?page=${page}&limit=${DROPPED_PAGE_LIMIT}` }))
       const read = readList(answered)
       if (read.kind !== 'data') return read
       ids.push(...droppedOf(read.data))
       raw.push(...read.data)
-      const pages = answered.kind === 'answer' ? answered.pageCount ?? 1 : 1
-      if (page >= Math.min(pages, DROPPED_MAX_PAGES)) return { kind: 'data', data: { ids, raw } }
+      const count = answered.kind === 'answer' ? answered.pageCount : null
+      if (page === 1) pages = count
+      if (count == null || count !== pages || !Number.isSafeInteger(count) || count < 0 || count > DROPPED_MAX_PAGES
+        || (count === 0 && raw.length) || (page < count && read.data.length !== DROPPED_PAGE_LIMIT)) complete = false
+      if (!count || page >= count || page >= DROPPED_MAX_PAGES) {
+        return { kind: 'data', data: { ids, raw, complete: complete && new Set(ids).size === raw.length } }
+      }
     }
   }
 
-  const readLists = async (ctx: TraktTrackerContext): Promise<TraktRead<TraktLists>> => {
+  const readLists = async (ctx: TraktTrackerContext, revision: string | null, previous?: TraktLists): Promise<TraktRead<TraktLists>> => {
     const ratingsSeasons = await getList(ctx, '/sync/ratings/seasons')
     if (ratingsSeasons.kind !== 'data') return ratingsSeasons
     const ratingsMovies = await getList(ctx, '/sync/ratings/movies')
@@ -180,19 +187,25 @@ export const traktTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?: 
     if (dropped.kind !== 'data') return dropped
     const watchedMovies = await getList(ctx, '/sync/watched/movies')
     if (watchedMovies.kind !== 'data') return watchedMovies
-    return {
-      kind: 'data',
-      data: buildLists({
-        ratingsSeasons: ratingsSeasons.data,
-        ratingsMovies: ratingsMovies.data,
-        watchlistShows: watchlistShows.data,
-        watchlistSeasons: watchlistSeasons.data,
-        watchlistMovies: watchlistMovies.data,
-        dropped: dropped.data.ids,
-        droppedItems: dropped.data.raw,
-        watchedMovies: watchedMovies.data,
-      }),
+    const lists = buildLists({
+      ratingsSeasons: ratingsSeasons.data,
+      ratingsMovies: ratingsMovies.data,
+      watchlistShows: watchlistShows.data,
+      watchlistSeasons: watchlistSeasons.data,
+      watchlistMovies: watchlistMovies.data,
+      dropped: dropped.data.ids,
+      droppedItems: dropped.data.raw,
+      watchedMovies: watchedMovies.data,
+    })
+    // Only two complete lists for this viewer can confirm that a drop was removed.
+    if (revision && dropped.data.complete) {
+      const removed = new Set<number>()
+      if (previous?.meta.drops && Date.parse(revision) > Date.parse(previous.meta.drops.revision)) {
+        for (const id of previous.dropped) if (!lists.dropped.has(id)) removed.add(id)
+      }
+      lists.meta.drops = { revision, removed }
     }
+    return { kind: 'data', data: lists }
   }
 
   const load = async (ctx: TraktTrackerContext, at: number, force = false): Promise<TraktRead<ListIndex>> => {
@@ -211,7 +224,7 @@ export const traktTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?: 
     let lists = canReuse ? held.lists : undefined
     const watchedShows = canReuse ? held.watchedShows : undefined
     if (!lists) {
-      const read = await readLists(ctx)
+      const read = await readLists(ctx, dropRevisionOf(changedRes.data), held?.user === user ? held.lists : undefined)
       if (read.kind !== 'data') return read
       lists = read.data
     }
