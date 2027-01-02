@@ -916,8 +916,18 @@ const SideFacts = ({ media, movie, book }: { media: DetailsMedia, movie: boolean
   )
 }
 
-/** `closeTo` is the page under the preview, which closing it returns to. */
-const MediaModal = ({ mediaNodes, closeTo = '/' }: { mediaNodes: GetReleasingMediaPageSubscription['mediaPage']['nodes'], closeTo?: string }) => {
+type PreviewProps = { mediaNodes: GetReleasingMediaPageSubscription['mediaPage']['nodes'], closeTo?: string }
+
+const MediaModal = ({ mediaNodes, closeTo = '/' }: PreviewProps) => {
+  const { offline } = useOffline()
+  // A direct link can open before either the route params or the underlying listing is ready.
+  const [open, onOpenChange] = useState(true)
+  const close = () => onOpenChange(false)
+  if (!open) return <Redirect to={closeTo} replace={offline}/>
+  return offline ? <OfflineModal close={close}/> : <OnlineModal mediaNodes={mediaNodes} close={close}/>
+}
+
+const OnlineModal = ({ mediaNodes, close }: Pick<PreviewProps, 'mediaNodes'> & { close: () => void }) => {
   const intl = useIntl()
   const headingId = useId()
   const rawParams = useParams<MediaParams>()
@@ -1002,13 +1012,6 @@ const MediaModal = ({ mediaNodes, closeTo = '/' }: { mediaNodes: GetReleasingMed
     if (!selectedTrailer) return
     setBannedTrailerUris([...bannedTrailerUris, selectedTrailer.uri])
   }, [selectedTrailer, bannedTrailerUris])
-
-  // THE ROUTE IS WHAT OPENS THIS, and nothing else gets a vote. Not `foundMedia`, since a link to a
-  // work the current season listing does not carry is still a link to a work the store answers for,
-  // and not `params.uri` either: on a browser popstate this renders a beat before wouter's `<Switch>`
-  // does, holding the previous route's empty params, so gating on the uri would redirect home on
-  // every back and forward (see `fromAggregatedUri` in utils/uri.ts).
-  const [open, onOpenChange] = useState(true)
 
   const [playerPaused, setPlayerPaused] = useState(false)
   const [playerMuted, setPlayerMuted] = useState(true)
@@ -1099,15 +1102,14 @@ const MediaModal = ({ mediaNodes, closeTo = '/' }: { mediaNodes: GetReleasingMed
   )
   const heading = title || settled ? <h2 id={title ? headingId : undefined} className="title">{title}</h2> : <Placeholder className="title-pending"/>
   const closeButton = (
-    <button type="button" className="close" aria-label={intl.formatMessage({ id: 'Close', defaultMessage: 'Close' })} onClick={() => onOpenChange(false)}>
+    <button type="button" className="close" aria-label={intl.formatMessage({ id: 'Close', defaultMessage: 'Close' })} onClick={close}>
       <X size={20} aria-hidden="true"/>
     </button>
   )
 
-  if (!open) return <Redirect to={closeTo} />
   if (notKept({ data, operation }, uri)) {
     return (
-      <ModalBackdrop css={style} focusKey={uri} label={intl.formatMessage({ id: '404 No page found', defaultMessage: '404 No page found' })} onClose={() => onOpenChange(false)}>
+      <ModalBackdrop css={style} focusKey={uri} label={intl.formatMessage({ id: '404 No page found', defaultMessage: '404 No page found' })} onClose={close}>
         {closeButton}
         <NotFound/>
       </ModalBackdrop>
@@ -1118,7 +1120,7 @@ const MediaModal = ({ mediaNodes, closeTo = '/' }: { mediaNodes: GetReleasingMed
   return (
     /* `data-party-scroll`: this overlay locks the body and scrolls inside itself, so the watch party
        has to follow THIS box rather than the frozen page (see components/party-sync.tsx). */
-    <ModalBackdrop data-party-scroll css={style} focusKey={uri} labelledBy={title ? headingId : undefined} label={fallbackLabel} onClose={() => onOpenChange(false)}>
+    <ModalBackdrop data-party-scroll css={style} focusKey={uri} labelledBy={title ? headingId : undefined} label={fallbackLabel} onClose={close}>
       {closeButton}
       {/* until the details say it is a film, the preview draws a series' */}
       <div className={movie || reader ? 'hero film' : 'hero'}>
@@ -1275,10 +1277,8 @@ const offlineStyle = css`
   button:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
 `
 
-const OfflineModal = ({ closeTo }: { closeTo: string }) => {
+const OfflineModal = ({ close }: { close: () => void }) => {
   const intl = useIntl()
-  const [, navigate] = useLocation()
-  const close = () => navigate(closeTo, { replace: true })
   return <ModalBackdrop css={offlineStyle} onClose={close} label={intl.formatMessage({ id: 'Offline', defaultMessage: 'Offline' })}>
     <button type="button" onClick={close} aria-label={intl.formatMessage({ id: 'Close', defaultMessage: 'Close' })}>
       <X aria-hidden="true" size={20}/>
@@ -1287,6 +1287,4 @@ const OfflineModal = ({ closeTo }: { closeTo: string }) => {
   </ModalBackdrop>
 }
 
-export default function Preview(props: Parameters<typeof MediaModal>[0]) {
-  return useOffline().offline ? <OfflineModal closeTo={props.closeTo ?? '/'}/> : <MediaModal {...props}/>
-}
+export default MediaModal

@@ -57,6 +57,7 @@ const VIRTUAL_MODULES: Record<string, string> = {
   '\0spec:worker': `
     const noop = async () => undefined;
     export const handleRequest = noop;
+    export const openOfflineList = async () => ({ read: async () => [], close: noop });
     export const registerRemoteSource = noop;
     export const unregisterRemoteSource = noop;
     export const configureRemoteSource = noop;
