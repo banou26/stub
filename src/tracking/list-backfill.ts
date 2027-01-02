@@ -81,7 +81,7 @@ const incoming = (item: ListItem, tracker: Tracker, medium: Medium, catalog?: Ca
     countryOfOrigin: medium === 'BOOK' && item.countryOfOrigin && /^[A-Z]{2}$/.test(item.countryOfOrigin) ? item.countryOfOrigin : undefined,
   })
   if ('error' in result || !isListed(result.patch) || entryMedium(newEntryIdentity(identity), result.patch) !== medium) return
-  return { identity, values: result.patch, updatedAt }
+  return { identity, values: result.patch, from: tracker.id, scale: tracker.scoreScale, updatedAt }
 }
 
 // Without a TMDB season key Trakt can name multiple seasons by the same show slug or IMDb id.
@@ -108,12 +108,19 @@ export const listBackfill = (lists: readonly TrackerList[], medium: Medium, cata
       if (item.entry.mediaUri && ambiguous?.has(item.entry.mediaUri)) continue
       const row = incoming(item, tracker, medium, catalog)
       if (!row) continue
-      // A new rating is not a new play. Each has its own date on Trakt.
-      const ratedAt = item.scoreUpdatedAt == null ? undefined : Date.parse(item.scoreUpdatedAt)
-      if (tracker.id === 'trakt' && row.values.score != null && ratedAt !== row.updatedAt) {
-        const { score, ...values } = row.values
-        rows.push({ ...row, values }, { identity: row.identity, values: { score }, updatedAt: ratedAt })
-      } else rows.push(row)
+      // A rating, a drop and a play can each have a different date on Trakt.
+      if (tracker.id === 'trakt') {
+        const separate = (field: 'score' | 'status', date?: string | null) => {
+          const value = row.values[field]
+          const updatedAt = date == null ? undefined : Date.parse(date)
+          if (value == null || updatedAt === row.updatedAt) return
+          rows.push({ ...row, values: { [field]: value }, updatedAt })
+          delete row.values[field]
+        }
+        separate('score', item.scoreUpdatedAt)
+        if (row.values.status === 'DROPPED' || row.values.status === 'REWATCHING') separate('status', item.statusUpdatedAt)
+      }
+      rows.push(row)
     }
   }
   return rows

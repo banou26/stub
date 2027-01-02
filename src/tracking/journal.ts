@@ -10,17 +10,23 @@ import { forPage } from '../i18n/said'
 import { BOOK_CATEGORY_OF, mediumOf } from '../worker/graph/plugins/origins'
 import { mergeHistory, readHistory, recordChange, type Activity, type History } from './history'
 import { entryMatches, newEntryIdentity, originOf, OTHER_MEDIUM, type EntryIdentity, type MediaIdentity } from './identity'
-import { comparableImports, groupListImports, type ImportedListEntry } from './import-list'
+import { acceptsField, comparableImports, groupListImports, type ImportedListEntry } from './import-list'
 
 /**
  * When a field was written, and by which device. Ordered by `at`, then by `by`, so two devices that
  * wrote in the same millisecond still agree on which write won.
  */
-export type Stamp = { at: number, by: string }
+export type Stamp = {
+  at: number, by: string
+  /** Provider of an imported value. A manual edit removes this marker. */
+  from?: string
+  /** Orders successive undated copies across devices, without dating a play. */
+  seen?: number
+}
 
 export const compareStamps = (a: Stamp | undefined, b: Stamp | undefined): number => {
   if (!a || !b) return a ? 1 : b ? -1 : 0
-  return a.at - b.at || (a.by < b.by ? -1 : a.by > b.by ? 1 : 0)
+  return a.at - b.at || (a.seen ?? 0) - (b.seen ?? 0) || (a.by < b.by ? -1 : a.by > b.by ? 1 : 0)
 }
 
 const newest = (a: Stamp | undefined, b: Stamp | undefined) => compareStamps(a, b) >= 0 ? a : b
@@ -170,7 +176,7 @@ export const combine = (entries: JournalEntry[]) => {
       updatedAt = Math.max(updatedAt ?? 0, stamped.stamp.at)
     }
   }
-  return { values: values as Partial<EntryValues>, updatedAt }
+  return { values: values as Partial<EntryValues>, updatedAt, stamps }
 }
 
 /** A write's fields: `undefined` leaves a field alone, `null` clears it. */
@@ -372,14 +378,17 @@ export const journalOver = (
       let changed = 0
       for (const group of groupListImports(records, stamp.at, entryIndex(list.entries, true))) {
         const found = newestFirst([...group.entries])
-        const prior = combine(found).values
-        const kept = comparableImports(group, prior.episodeCount)
+        const { values: prior, stamps } = combine(found)
+        const kept = comparableImports(group, prior, stamps.episodeCount)
         if (!kept?.rows.length) continue
         const imported: JournalEntry['fields'] = {}
         for (const field of FIELDS) {
           const source = kept.rows.find(row => row.values[field] != null)
-          if (!source || found.some(entry => (entry.deleted?.at ?? -1) >= source.at || (entry.fields[field]?.stamp.at ?? -1) >= source.at)) continue
-          Object.assign(imported, { [field]: { value: source.values[field], stamp: { at: source.at, by: stamp.by } } })
+          if (!source || found.some(entry => (entry.deleted?.at ?? -1) >= source.at)) continue
+          if (!acceptsField(source, field, prior, stamps[field])) continue
+          const when: Stamp = { at: source.at, by: stamp.by, from: source.from }
+          if (source.from === 'simkl' && !source.at) when.seen = stamp.at
+          Object.assign(imported, { [field]: { value: source.values[field], stamp: when } })
         }
         const target = found[0]
         const addedId = target && kept.ids.some(id => !target.ids.includes(id))

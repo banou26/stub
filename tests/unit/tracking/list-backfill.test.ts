@@ -29,6 +29,7 @@ test('imports only the list fields and public snapshot, with the wire score and 
   }, { type: 'TV', episodeCount: 26 })
   const imported = listBackfill([list('mal', [video])], 'VIDEO', catalog)
   expect(imported).toEqual([{
+    from: 'mal', scale: 'POINT_10',
     identity: { kind: 'catalogue', ids: ['anidb:4', 'anilist:1', 'kitsu:3', 'mal:2'], keys: [], medium: 'VIDEO' },
     values: {
       title: 'A show', status: 'REWATCHING', progress: 0, score: 80, rewatchCount: 2, type: 'TV', episodeCount: 26,
@@ -46,6 +47,7 @@ test('book aliases and volumes stay with the book and never pick up an anime id 
   })
   const books = list('anilist', [manga], 'BOOK')
   expect(listBackfill([books], 'BOOK', catalog)).toEqual([{
+    from: 'anilist', scale: 'POINT_10',
     identity: { kind: 'catalogue', ids: ['anilist:1', 'malmanga:2'], keys: ['malmanga:2'], medium: 'BOOK' },
     values: { status: 'WATCHING', progress: 19, episodeCount: 77, progressVolumes: 2, bookType: 'MANGA', countryOfOrigin: 'KR', volumeCount: 7 },
   }])
@@ -79,7 +81,7 @@ test('unusable lists and malformed or conflicting answers cannot create entries 
         .map(uri => item(uri, { tracker: 'anilist', progress: 3 })),
     ]),
   ]
-  expect(listBackfill([...invalid, source], 'VIDEO', catalog)).toEqual([{ identity: identify('anilist:1', catalog, 'VIDEO'), values: { progress: 3 } }])
+  expect(listBackfill([...invalid, source], 'VIDEO', catalog)).toEqual([{ from: 'anilist', scale: 'POINT_10', identity: identify('anilist:1', catalog, 'VIDEO'), values: { progress: 3 } }])
 })
 
 test('Trakt seasons and films, Simkl shows and Crunchyroll progress keep their own keys', () => {
@@ -92,11 +94,11 @@ test('Trakt seasons and films, Simkl shows and Crunchyroll progress keep their o
   const cr = list('cr', [item('cr:SERIES-S2', { status: 'PLANNING', score: 100, progress: 2 })])
   cr.tracker.statuses = ['PLANNING']
   expect(listBackfill([trakt, simkl, cr], 'VIDEO')).toEqual([
-    { identity: identify('tmdb:123-s2', undefined, 'VIDEO'), values: { type: 'TV', progress: 2, score: 90 } },
-    { identity: identify('omdb:tt9486228', undefined, 'VIDEO'), values: { type: 'MOVIE', status: 'COMPLETED', episodeCount: 1 } },
-    { identity: identify('trakt:series-slug', undefined, 'VIDEO'), values: { type: 'TV', status: 'PLANNING' } },
-    { identity: identify('simkl:321', undefined, 'VIDEO'), values: { type: 'TV', status: 'PAUSED', progress: 5, cover: 'https://simkl.in/posters/1.jpg' } },
-    { identity: identify('cr:SERIES-S2', undefined, 'VIDEO'), values: { progress: 2 } },
+    { from: 'trakt', scale: 'POINT_10', identity: identify('tmdb:123-s2', undefined, 'VIDEO'), values: { type: 'TV', progress: 2, score: 90 } },
+    { from: 'trakt', scale: 'POINT_10', identity: identify('omdb:tt9486228', undefined, 'VIDEO'), values: { type: 'MOVIE', status: 'COMPLETED', episodeCount: 1 } },
+    { from: 'trakt', scale: 'POINT_10', identity: identify('trakt:series-slug', undefined, 'VIDEO'), values: { type: 'TV', status: 'PLANNING' } },
+    { from: 'simkl', scale: 'POINT_10', identity: identify('simkl:321', undefined, 'VIDEO'), values: { type: 'TV', status: 'PAUSED', progress: 5, cover: 'https://simkl.in/posters/1.jpg' } },
+    { from: 'cr', scale: 'POINT_10', identity: identify('cr:SERIES-S2', undefined, 'VIDEO'), values: { progress: 2 } },
   ])
   expect(listBackfill([trakt, simkl, cr], 'BOOK')).toEqual([])
 })
@@ -151,4 +153,67 @@ test('the journal resolves newer edits, incompatible counts and undated gaps wit
   expect(journal.entries()[0]!.fields.title?.stamp.at).toBe(0)
   expect(await journal.importList(journal.device, rows)).toBe(0)
   expect(journal.history()).toEqual([])
+})
+
+test('a newer list edit cannot lower saved progress, resume a paused title or round a precise score', async () => {
+  const journal = await openJournal(memoryStore(), { now: () => 500, uuid: () => 'one' })
+  const identity = identify('anilist:1', catalog) as Extract<ReturnType<typeof identify>, { kind: 'catalogue' }>
+  await journal.save(identity, { status: 'PAUSED', progress: 9, rewatchCount: 2, score: 85 })
+  const copy = (id: string, mediaUri: string, entry: Partial<ListEntry>, at: number) => journal.importList(journal.device,
+    listBackfill([list(id, [item(mediaUri, { ...entry, updatedAt: new Date(at).toISOString() })])], 'VIDEO', catalog))
+  await copy('mal', 'mal:2', { status: 'WATCHING', progress: 10, score: 80 }, 501)
+  expect(journal.find(identity)).toMatchObject({ values: { progress: 10, score: 85, status: 'PAUSED' } })
+  await journal.save(identity, { status: 'WATCHING', progress: 11 })
+  await copy('mal', 'mal:2', { status: 'WATCHING', progress: 5, score: 70 }, 503)
+  expect(journal.find(identity)).toMatchObject({ values: { progress: 11, score: 70, status: 'WATCHING' } })
+  await copy('anilist', 'anilist:1', { status: 'PLANNING', progress: 0, rewatchCount: 0 }, 504)
+  expect(journal.find(identity)).toMatchObject({ values: { progress: 11, rewatchCount: 2, status: 'WATCHING' } })
+})
+
+test('the same tracker can correct a total, but another split of the series cannot replace it', async () => {
+  const journal = await openJournal(memoryStore(), { now: () => 1000, uuid: () => 'one' })
+  const copy = (id: string, mediaUri: string, progress: number, episodeCount: number, at: number) =>
+    journal.importList(journal.device, listBackfill([list(id, [item(mediaUri, {
+      status: progress === episodeCount ? 'COMPLETED' : 'WATCHING', progress, episodeCount, updatedAt: new Date(at).toISOString(),
+    })])], 'VIDEO', catalog))
+  await copy('anilist', 'anilist:1', 10, 12, 100)
+  await copy('anilist', 'anilist:1', 13, 13, 200)
+  expect(await copy('mal', 'mal:2', 21, 24, 300)).toBe(0)
+  expect(journal.find(identify('anilist:1'))).toMatchObject({ values: { progress: 13, episodeCount: 13, status: 'COMPLETED' } })
+})
+
+test('undated Simkl updates refresh only Simkl fields without inventing activity or reviving a removal', async () => {
+  const store = memoryStore()
+  const journal = await openJournal(store, { now: () => 1000, uuid: () => 'one' })
+  const remote = await openJournal(memoryStore('tablet'), { now: () => 1000, uuid: () => 'other' })
+  const identity = identify('simkl:25') as Extract<ReturnType<typeof identify>, { kind: 'keys' }>
+  const copy = (progress: number, score: number) => journal.importList(journal.device, listBackfill([list('simkl', [
+    item('simkl:25', { status: progress === 12 ? 'COMPLETED' : 'WATCHING', progress, score, episodeCount: 12 }),
+  ])], 'VIDEO'))
+  expect(await copy(3, 60)).toBe(1)
+  remote.absorb(remote.device, [JSON.parse(store.text()!)])
+  expect(await copy(6, 80)).toBe(1)
+  expect(await copy(6, 80)).toBe(0)
+  remote.absorb(remote.device, [JSON.parse(store.text()!)])
+  expect(remote.find(identity)).toMatchObject({ updatedAt: 0, values: { progress: 6, score: 80 } })
+  await journal.save(identity, { score: 85 })
+  expect(await copy(12, 90)).toBe(1)
+  expect(journal.find(identity)).toMatchObject({ values: { status: 'COMPLETED', progress: 12, score: 85 } })
+  await journal.remove(identity)
+  expect(await copy(12, 90)).toBe(0)
+  expect(journal.find(identity).state).toBe('NOT_LISTED')
+})
+
+test('a Trakt drop has its own date and does not re-date a play or an undated rating', async () => {
+  const journal = await openJournal(memoryStore(), { now: () => 1000, uuid: () => 'one' })
+  const copy = (status: 'WATCHING' | 'DROPPED', at?: number) => journal.importList(journal.device,
+    listBackfill([list('trakt', [item('tmdb:3-s1', {
+      tracker: 'trakt', status, progress: 5, updatedAt: new Date(100).toISOString(), score: 80,
+    }, { statusUpdatedAt: at ? new Date(at).toISOString() : null, scoreUpdatedAt: null })])], 'VIDEO'))
+  await copy('WATCHING')
+  await copy('DROPPED', 200)
+  const fields = journal.entries()[0]?.fields
+  expect(fields?.progress?.stamp.at).toBe(100)
+  expect(fields?.score?.stamp.at).toBe(0)
+  expect(fields?.status).toMatchObject({ value: 'DROPPED', stamp: { at: 200 } })
 })
