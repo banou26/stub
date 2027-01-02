@@ -165,7 +165,8 @@ export const traktTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?: 
       const count = answered.kind === 'answer' ? answered.pageCount : null
       if (page === 1) pages = count
       if (count == null || count !== pages || !Number.isSafeInteger(count) || count < 0 || count > DROPPED_MAX_PAGES
-        || (count === 0 && raw.length) || (page < count && read.data.length !== DROPPED_PAGE_LIMIT)) complete = false
+        || (count === 0 && raw.length) || (page > 1 && !read.data.length)
+        || (page < count && read.data.length !== DROPPED_PAGE_LIMIT)) complete = false
       if (!count || page >= count || page >= DROPPED_MAX_PAGES) {
         return { kind: 'data', data: { ids, raw, complete: complete && new Set(ids).size === raw.length } }
       }

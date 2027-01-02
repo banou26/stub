@@ -121,8 +121,9 @@ export const listBackfill = (lists: readonly TrackerList[], medium: Medium, cata
         separate('score', item.scoreUpdatedAt)
         const status = row.values.status
         if (status === 'REWATCHING' && item.entry.activityAt && item.statusUpdatedAt) {
+          // Removing the drop restores the reset even if another play has happened since.
           const revision = Date.parse(item.entry.activityAt)
-          if (revision > (row.updatedAt ?? 0) && revision > Date.parse(item.statusUpdatedAt)) row.resumedAt = revision
+          if (revision > Date.parse(item.statusUpdatedAt)) row.resumedAt = revision
         }
         if ((status === 'WATCHING' || status === 'COMPLETED') && item.statusUpdatedAt) row.resumedAt = Date.parse(item.statusUpdatedAt)
         if (status === 'DROPPED' || status === 'REWATCHING') separate('status', item.statusUpdatedAt)

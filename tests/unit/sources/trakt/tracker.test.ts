@@ -420,7 +420,7 @@ describe('writes, removals and viewerLists', () => {
     }
   })
 
-  test.each(['viewer change', 'same drop revision', 'truncated list', 'missing page count'])(
+  test.each(['viewer change', 'same drop revision', 'truncated list', 'missing page count', 'missing last page'])(
     'a %s cannot confirm a removed Trakt drop', async reason => {
       const { target, state, advance, script } = setup({ watchedShows: [watchedShowItem(3, { 1: [1, 2] })], dropped: [3] })
       const read = async () => (await watchLists(target).next()).data.viewerLists.lists[0].items[0]
@@ -432,6 +432,10 @@ describe('writes, removals and viewerLists', () => {
         ? traktAnswer({ shows: { dropped_at: '2026-10-01T00:00:00.000Z' } }) : undefined
       if (reason === 'truncated list' || reason === 'missing page count') script.get = path => path.startsWith('/users/hidden/dropped?')
         ? traktAnswer([], { pageCount: reason === 'truncated list' ? DROPPED_MAX_PAGES + 1 : null }) : undefined
+      if (reason === 'missing last page') {
+        state.dropped = [...Array.from({ length: DROPPED_PAGE_LIMIT }, (_, i) => i + 4), 3]
+        script.get = path => path.startsWith('/users/hidden/dropped?page=2&') ? traktAnswer([], { pageCount: 2 }) : undefined
+      }
       advance(INDEX_TTL_MS)
       expect(await read()).toMatchObject({ statusUpdatedAt: null, entry: { status: 'WATCHING' } })
     },

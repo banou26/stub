@@ -324,12 +324,27 @@ test.each(['WATCHING', 'COMPLETED', 'REWATCHING'] as const)('a stale or future T
   expect(await journal.importList(journal.device, restore(400))).toBe(0)
 })
 
-test('a Trakt restoration before a new play cannot move the rewatch date or stand in for a reset', async () => {
+test('a play after a Trakt undrop restores the rewatch without losing the reset date', async () => {
+  const completed = season({ status: 'COMPLETED', progress: 12, episodeCount: 12, updatedAt: iso(50) })
+  const dropped = season({ status: 'DROPPED', progress: 2, episodeCount: 12, updatedAt: iso(200) }, { statusUpdatedAt: iso(300) })
+  const current = season({
+    status: 'REWATCHING', progress: 3, episodeCount: 12, updatedAt: iso(600), activityAt: iso(400),
+  }, { statusUpdatedAt: iso(100) })
+  for (const order of [[dropped, current], [current, dropped], [[...dropped, ...current]], [[...current, ...dropped]]]) {
+    const journal = await openJournal(memoryStore(), { now: () => 1000, uuid: () => 'season' })
+    await journal.importList(journal.device, completed)
+    for (const rows of order) await journal.importList(journal.device, rows)
+    expect.soft(listItemsOf(journal, 'VIDEO')[0]?.entry).toMatchObject({
+      status: 'REWATCHING', progress: 3, updatedAt: iso(600), activityAt: iso(600),
+    })
+    expect.soft(journal.entries()[0]?.fields.status?.stamp).toMatchObject({ at: 400, activityAt: 100 })
+    expect.soft(await journal.importList(journal.device, dropped)).toBe(0)
+  }
+})
+
+test('a Trakt restoration cannot stand in for a missing rewatch reset', async () => {
   const journal = await openJournal(memoryStore(), { now: () => 1000, uuid: () => 'season' })
   const play = { status: 'REWATCHING' as const, progress: 5, updatedAt: iso(600) }
-  await journal.importList(journal.device, season({ ...play, activityAt: iso(400) }, { statusUpdatedAt: iso(100) }))
-  expect(journal.entries()[0]?.fields.status?.stamp.at).toBe(100)
-  expect(listItemsOf(journal, 'VIDEO')[0]?.entry.activityAt).toBe(iso(600))
   await journal.importList(journal.device, season({ ...play, status: 'DROPPED' }, { statusUpdatedAt: iso(700) }))
   expect(await journal.importList(journal.device, season({ ...play, activityAt: iso(800) }))).toBe(0)
   expect(listItemsOf(journal, 'VIDEO')[0]?.entry.status).toBe('DROPPED')
