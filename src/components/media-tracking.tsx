@@ -25,11 +25,13 @@ import { trackingId } from '../tracking/aggregate'
 import { unlockTracker } from '../tracking/fkn-cloud-live'
 import { isSiteConnected, trackerSignInChoices } from '../tracking/site-sessions'
 import { recordTrackerAnswers, siteStatuses } from '../tracking/site-status'
+import { automaticCompletion } from '../utils/automatic-completion'
 import { RESUME_FROM } from '../utils/watch-positions'
 import { hideOnRemoval } from '../utils/watch-cards'
 import { trackerCheck } from '../worker'
 import StubListNotice from './stub-list-notice'
 import TrackingCompact from './tracking-compact'
+import EntryEditor from './entry-editor'
 
 const DELETE_LIST_ENTRY = gql(`
   mutation DeleteListEntry($input: DeleteListEntryInput!) {
@@ -146,22 +148,34 @@ type Props = {
  * end, if it played. `started` turns true at the first playing report RESUME_FROM in (seconds, or thousandths
  * of a chapter in the reader), where the episode's point starts being kept, length or not.
  */
-const usePlayed = (link: ProgressLink | undefined, episode: number | null | undefined) => {
+const usePlayed = (link: ProgressLink | undefined, episode: number | null | undefined, book: boolean) => {
   const [played, setPlayed] = useState({ episode, played: 0, started: false })
   useEffect(() => {
-    if (!link) return
+    let count = book || automaticCompletion.read()
     let playing = false
-    return link.onReport(({ paused, time }) => {
-      playing ||= !paused
+    const unwatch = book ? undefined : automaticCompletion.watch(() => {
+      count = automaticCompletion.read()
+      if (!count) {
+        // A late tracker answer must not count a past report, even after the viewer turns the setting back on.
+        playing = false
+        setPlayed(previous => previous.played ? { ...previous, played: 0 } : previous)
+      }
+    })
+    const stop = link?.onReport(({ paused, time }) => {
+      playing ||= count && !paused
       const length = link.duration?.() ?? 0
-      const share = length > 0 ? (paused ? 0 : time / length) : link.ended?.() ? Number(playing) : 0
+      const share = !count ? 0 : length > 0 ? (paused ? 0 : time / length) : link.ended?.() ? Number(playing) : 0
       const started = !paused && time >= RESUME_FROM
       setPlayed(previous =>
         previous.episode !== episode ? { episode, played: share, started }
         : share > previous.played || (started && !previous.started) ? { episode, played: Math.max(share, previous.played), started: previous.started || started }
         : previous)
     })
-  }, [link, episode])
+    return () => {
+      unwatch?.()
+      stop?.()
+    }
+  }, [link, episode, book])
   return played
 }
 
@@ -215,7 +229,7 @@ const WorkTracking = (
   const [, addHeld] = useMutation(ADD_HELD_STUB_ENTRIES)
   const [prefs, setPrefs] = useState(prefsStore.read)
   const [begun] = useState(sameWork ? undefined : link)
-  const watched = usePlayed(link !== begun ? link : undefined, episode)
+  const watched = usePlayed(link !== begun ? link : undefined, episode, medium === 'BOOK')
 
   const signIns = useSyncExternalStore(trackerSignInChoices.watch, trackerSignInChoices.read)
   const answers = data?.tracking?.answers
@@ -251,6 +265,8 @@ const WorkTracking = (
     <>
       <TrackingCompact
         tracking={ready ? shown.current : loadingOf(shown.current)}
+        entryEditor={ready && uri ? (tracker, id) =>
+          <EntryEditor key={id} tracker={tracker} id={id} uri={uri} medium={book?.medium} type={type}/> : undefined}
         places={!shown.current && asked && prefs.expanded !== false ? placesFor(asked, book?.medium, ready) : undefined}
         episodeCount={ready ? count : undefined}
         movie={movie}

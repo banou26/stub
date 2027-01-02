@@ -7,6 +7,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi 
 import { startLanguage } from '../../../src/i18n'
 import { OFFERED } from '../../../src/i18n/languages'
 import { ACCOUNT_SETTINGS_KEY } from '../../../src/settings-store'
+import { AUTOMATIC_COMPLETION_KEY } from '../../../src/utils/automatic-completion'
 import { BLUR_EPISODE_SCORES_KEY, readBlurEpisodeScores } from '../../../src/utils/blur-episode-scores'
 import { OPEN_IN_NEW_TAB_KEY, readOpenInNewTab } from '../../../src/utils/open-in-new-tab'
 import { ALWAYS_SUBTITLES_KEY, AUDIO_LANGUAGE_KEY, keepAudioLanguage, readTrackLanguages, SUBTITLE_LANGUAGE_KEY } from '../../../src/utils/track-languages'
@@ -120,6 +121,21 @@ test('Open episodes in a new tab is off until turned on, writes nothing when off
   expect(openInNewTab().checked).toBe(true)
 })
 
+test('Mark as watched at 85% defaults to on and follows changes here and on the account', async () => {
+  const { host, flip } = render()
+  const control = [...host.querySelectorAll<HTMLInputElement>('input[role="switch"]')].find(input => input.closest('label')!.textContent === 'Mark as watched at 85%')!
+  expect(control.hasAttribute('checked')).toBe(true)
+  await flip(control, false)
+  expect(stored.get(AUTOMATIC_COMPLETION_KEY)).toBe('off')
+  await flip(control, true)
+  expect(stored.has(AUTOMATIC_COMPLETION_KEY)).toBe(false)
+  stored.set(ACCOUNT_SETTINGS_KEY, JSON.stringify({ [AUTOMATIC_COMPLETION_KEY]: 'off' }))
+  await act(() => { for (const listener of listeners) listener({ key: ACCOUNT_SETTINGS_KEY }) })
+  expect(control.checked).toBe(false)
+  await flip(control, true)
+  expect(JSON.parse(stored.get(ACCOUNT_SETTINGS_KEY)!)).toEqual({ [AUTOMATIC_COMPLETION_KEY]: null })
+})
+
 test('Blur episode ratings is on by default, writes off when disabled, removes the key when enabled, and follows account updates', async () => {
   const { blurEpisodeScores, flip } = render()
   expect(blurEpisodeScores().hasAttribute('checked')).toBe(true)
@@ -192,7 +208,7 @@ describe('in French', () => {
     const { host, options } = render()
     expect([...host.querySelectorAll('h3, label')].map(element => element.textContent)).toEqual([
       'Lecture automatique de l’épisode suivant', 'Ignorer les épisodes hors-série en lecture automatique', 'Ignorer les génériques déjà vus et les résumés',
-      'Ouvrir les épisodes dans un nouvel onglet', 'Flouter les notes des épisodes', 'Masquer les spoilers des épisodes', 'Affichage des sources de lecture', 'Langue audio', 'Langue des sous-titres', 'Toujours afficher les sous-titres',
+      'Marquer comme vu à 85 %', 'Ouvrir les épisodes dans un nouvel onglet', 'Flouter les notes des épisodes', 'Masquer les spoilers des épisodes', 'Affichage des sources de lecture', 'Langue audio', 'Langue des sous-titres', 'Toujours afficher les sous-titres',
     ])
     expect(options('watch-source-view')).toEqual([['cards', 'Cartes'], ['list', 'Liste']])
     expect(options('audio-language').slice(0, 4)).toEqual([['', 'Automatique (Français)'], ['original', 'Version originale'], ['de', 'Allemand'], ['en', 'Anglais']])

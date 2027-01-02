@@ -245,6 +245,46 @@ describe('while the media gains ids', () => {
   const SEASON = 'ag:(appletv:2-s1,jw:1-10)'
   const watching = { status: 'WATCHING', progress: 3, score: 80, episodeCount: 12 }
 
+  test('a draft survives more catalogue ids but never moves to a different entry', async () => {
+    const entry = { ...watching, tracker: 'anilist', notes: 'Before' }
+    for (const uri of [NARROW, WIDE]) answered.set(uri, trackingFor(uri, [answer('anilist', uri, 'LISTED', entry)], watching))
+    const { host, show } = render({ work: NARROW, uri: NARROW })
+    await act(async () => { host.querySelector<HTMLButtonElement>('[data-chip="anilist"] .logo-button')!.click() })
+    await act(async () => { host.querySelector<HTMLButtonElement>('.details-toggle')!.click() })
+    const notes = host.querySelector('textarea')!
+    await act(async () => {
+      notes.value = 'Not saved yet'
+      notes.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await show({ work: NARROW, uri: WIDE })
+    expect(host.querySelector('textarea')?.value).toBe('Not saved yet')
+    answered.set(WIDE, trackingFor(WIDE, [answer('anilist', WIDE, 'LISTED', { ...entry, _id: 'anilist:2' })], watching))
+    await show({ work: NARROW, uri: WIDE })
+    expect(host.querySelector('textarea')).toBeNull()
+    expect(sent).toEqual([])
+  })
+
+  test('a Stub draft is cleared if the journal switches while the same title stays open', async () => {
+    const setDevice = (stubDevice: string) => {
+      const listed = { ...answer('stub', NARROW, 'LISTED', { ...watching, tracker: 'stub', rewatchCount: 1 }), stubDevice }
+      answered.set(NARROW, trackingFor(NARROW, [listed], watching))
+    }
+    setDevice('first')
+    const { host, show } = render({ work: NARROW, uri: NARROW })
+    await act(async () => { host.querySelector<HTMLButtonElement>('[data-chip="stub"] .logo-button')!.click() })
+    await act(async () => { host.querySelector<HTMLButtonElement>('.details-toggle')!.click() })
+    const repeat = host.querySelector<HTMLInputElement>('form input[type="number"]')!
+    await act(async () => {
+      repeat.value = '4'
+      repeat.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    expect(host.querySelector<HTMLInputElement>('form input[type="number"]')?.value).toBe('4')
+    setDevice('second')
+    await show({ work: NARROW, uri: NARROW })
+    expect(host.querySelector<HTMLInputElement>('form input[type="number"]')?.value).toBe('1')
+    expect(sent).toEqual([])
+  })
+
   test('Log in on a title waits for the Calendar tracker sessions without holding Crunchyroll', async () => {
     const sites = ['anilist', 'mal', 'simkl', 'trakt']
     answered.set(WIDE, trackingFor(WIDE, [...sites, 'cr'].map(id => answer(id, WIDE, 'SIGNED_OUT'))))

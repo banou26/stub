@@ -1,7 +1,7 @@
 // The stub tracker's resolvers over a journal it is handed, so a test can serve them over a journal
 // kept in memory. ./tracker.ts hands them this device's.
 
-import type { AutoPauseGuard, ListEntry, ListItem, Medium, MediaType, Resolvers, Tracker, TrackerAnswer, Tracking, WriteOutcome } from '../../generated/schema/types.generated'
+import type { ListEntry, ListItem, Medium, Resolvers, SaveListEntryInput, Tracker, TrackerAnswer, Tracking, TrackingInput, WriteOutcome } from '../../generated/schema/types.generated'
 import type { SessionScope } from '../../tracking/account-link'
 import type { Found, Journal, JournalEntry, Patch } from '../../tracking/journal'
 
@@ -80,13 +80,15 @@ const listEntryOf = (entry: JournalEntry, values: Found & { state: 'LISTED' | 'N
 const primaryOf = (found: Found & { state: 'LISTED' | 'NOT_LISTED' }) =>
   [...found.entries].sort((a, b) => (liveValues(b).updatedAt ?? 0) - (liveValues(a).updatedAt ?? 0))[0]
 
-export const answerFor = (uri: string, found: Found, tracker: Tracker = stubTracker, medium?: Medium | null): TrackerAnswer => {
+export const answerFor = (uri: string, found: Found, tracker: Tracker = stubTracker, medium?: Medium | null, device?: string): TrackerAnswer => {
   const base = { _id: answerId(STUB_TRACKER_ID, uri, medium), tracker, entry: null, candidates: [], error: null }
   if (found.state === 'NO_ID') return { ...base, state: 'NO_ID' }
   if (found.state === 'AMBIGUOUS') return { ...base, state: 'AMBIGUOUS', candidates: found.candidates }
   const primary = primaryOf(found)
   if (found.state === 'NOT_LISTED' || !primary) return { ...base, state: 'NOT_LISTED' }
-  return { ...base, state: 'LISTED', entry: listEntryOf(primary, found) }
+  // Re-adding a title reuses its journal ID. Only a detail edit also needs to recognize that deletion.
+  const stubDevice = device && primary.deleted ? `${device}:${primary.deleted.at}` : device
+  return { ...base, state: 'LISTED', entry: listEntryOf(primary, found), ...stubDevice && { stubDevice } }
 }
 
 const trackingOf = (uri: string, answer: TrackerAnswer, medium?: Medium | null): Tracking =>
@@ -129,6 +131,7 @@ export const listItemsOf = (journal: Journal, medium: Medium): ListItem[] => {
 }
 
 const NO_ID = forPage.formatMessage({ id: 'This media names no id stub can track', defaultMessage: 'This media names no id stub can track' })
+const UNSUPPORTED = forPage.formatMessage({ id: 'Unsupported or missing parameters', defaultMessage: 'Unsupported or missing parameters' })
 
 /** Why an identity cannot take a write, or undefined when it can. */
 const refusal = (identity: MediaIdentity): Said | undefined =>
@@ -137,8 +140,7 @@ const refusal = (identity: MediaIdentity): Said | undefined =>
   : undefined
 
 /** Whether the entry a save writes onto, or the one it creates, reads as a book once written. */
-const leavesBook = (journal: Journal, identity: Writable, patch: Patch) => {
-  const found = journal.find(identity)
+const leavesBook = (found: Found, identity: Writable, patch: Patch) => {
   const target = 'entries' in found ? primaryOf(found) : undefined
   const stored = target ?? newEntryIdentity(identity)
   const ids = [...stored.ids, ...identity.kind === 'catalogue' ? identity.ids : []]
@@ -156,7 +158,7 @@ const journalReads = (journal: Journal, signal: AbortSignal) => changes(notify =
 export const stubTrackerResolvers = (open: () => Promise<Journal>, where: () => Promise<SessionScope> = async () => 'device') => ({
   Subscription: {
     tracking: {
-      subscribe: async function* (_parent: unknown, { input }: { input: { uri: string, medium?: Medium | null } }, ctx: StubTrackerContext) {
+      subscribe: async function* (_parent: unknown, { input }: { input: TrackingInput }, ctx: StubTrackerContext) {
         const { uri, medium } = input
         let journal: Journal
         let identity: MediaIdentity
@@ -169,7 +171,7 @@ export const stubTrackerResolvers = (open: () => Promise<Journal>, where: () => 
         }
         const answer = async () => {
           const tracker = stubTrackerAt(await where().catch(() => 'device' as const))
-          return answerFor(uri, journal.find(identity), tracker, medium)
+          return answerFor(uri, journal.find(identity), tracker, medium, input.details ? journal.device : undefined)
         }
         for await (const _ of journalReads(journal, ctx.request.signal)) {
           yield { tracking: trackingOf(uri, await answer(), medium) }
@@ -198,20 +200,33 @@ export const stubTrackerResolvers = (open: () => Promise<Journal>, where: () => 
   Mutation: {
     saveListEntry: async (
       _parent: unknown,
-      { input }: { input: { uri: string, autoPause?: AutoPauseGuard | null, entry: Parameters<typeof patchFrom>[0], title?: string | null, cover?: string | null, episodeCount?: number | null, type?: MediaType | null, countryOfOrigin?: string | null, volumeCount?: number | null, medium?: Medium | null } },
+      { input }: { input: SaveListEntryInput },
       ctx: StubTrackerContext
     ): Promise<WriteOutcome[]> => {
       try {
+        const { entry, editId, autoPause, stubDevice } = input
+        const editing = editId != null
+        if (editing !== (stubDevice != null) || (editing && autoPause)
+          || 'notes' in entry || 'isPrivate' in entry || 'customLists' in entry || 'favorite' in entry) return refused(UNSUPPORTED)
         const identity = identify(input.uri, await catalogFor(input.uri, ctx.catalog, input.medium), input.medium)
         const why = refusal(identity)
         if (why) return refused(why)
-        const patch = patchFrom(input.entry, input)
-        if ('error' in patch) return refused(patch.error)
+        const target = identity as Writable
+        const result = patchFrom(entry, editing ? { type: input.type } : input)
+        if ('error' in result) return refused(result.error)
+        const { patch } = result
         const journal = await open()
-        if (input.medium === 'BOOK' ? !leavesBook(journal, identity as Writable, patch.patch) : patch.patch.bookType) return refused(NO_ID)
-        const guard = input.autoPause
-        await journal.save(identity as Writable, patch.patch, guard
-          ? found => unchangedForPause(guard, input.entry, answerFor(input.uri, found, stubTracker, input.medium).entry)
+        if (input.medium === 'BOOK' ? !leavesBook(journal.find(target), target, patch) : patch.bookType) return refused(NO_ID)
+        if (editing) delete patch.type
+        await journal.save(target, patch, editing || autoPause
+          ? found => {
+            const current = answerFor(input.uri, found, stubTracker, input.medium, journal.device)
+            if (autoPause) return unchangedForPause(autoPause, entry, current.entry)
+            if (current.entry?._id !== editId || current.stubDevice !== stubDevice) return false
+            // Only an unmarked legacy book needs the page's type. Another tab may just have supplied it.
+            if (patch.bookType && leavesBook(found, target, {})) delete patch.bookType
+            return true
+          }
           : undefined)
         const found = journal.find(identity)
         return [{ tracker: STUB_TRACKER_ID, outcome: 'SAVED', entry: answerFor(input.uri, found).entry ?? null, error: null }]

@@ -1,7 +1,7 @@
 // The AniList tracker's resolvers over whatever session and clock they are handed, so a test serves
 // them over recorded answers; ./tracker.ts hands them the worker's.
 
-import type { AutoPauseGuard, ListItem, Medium, Resolvers, TrackerAnswer, TrackerState, Tracking, WriteOutcome } from '../../generated/schema/types.generated'
+import type { ListItem, Medium, Resolvers, SaveListEntryInput, TrackerAnswer, TrackerState, Tracking, TrackingInput, WriteOutcome } from '../../generated/schema/types.generated'
 import type { CatalogLookup, CatalogueTarget } from '../../tracking/identity'
 import type { CopyList, PageApi, SiteSession, SiteSessionResult } from '../../tracking/site-session'
 import type { SessionPageApi, SessionRequest, SessionResponse } from './session-page'
@@ -13,9 +13,10 @@ import { answerId, changes, errorAnswer, failedReadAnswer, rereads } from '../..
 import { catalogFor, catalogueTargetOf } from '../../tracking/identity'
 import { ownList } from '../../tracking/lists'
 import {
-  ANILIST_TRACKER_ID, DELETE_MUTATION, VIEWER_QUERY,
-  anilistTracker, countOf, entryIdQuery, listEntryOf, listItemOf, listQuery, readResponse, saveRequest, trackingQuery,
-  type AnilistViewer, type Answered, type DeleteData, type EntryIdData, type ListData, type Read, type SaveData, type TrackingData, type ViewerData,
+  ANILIST_TRACKER_ID, DELETE_MUTATION, NOT_SAVED, VIEWER_QUERY,
+  anilistTracker, countOf, editQuery, editorFields, entryIdQuery, favoriteOf, listEntryOf, listItemOf, listQuery,
+  membershipOf, readResponse, saveRequest, toggleRequest, trackingQuery,
+  type AnilistViewer, type Answered, type DeleteData, type EditData, type EntryIdData, type ListData, type Read, type SaveData, type TrackingData, type ViewerData,
 } from './list-api'
 import { anilistTypeOf, type AnilistType } from './kinds'
 import { createPacer } from './pacing'
@@ -58,6 +59,16 @@ const waitMessage = (until: number | undefined) =>
     : forPage.formatMessage({ id: 'AniList asked stub to wait a minute', defaultMessage: 'AniList asked stub to wait a minute' })
 
 const SIGN_IN = forPage.formatMessage({ id: 'Sign in to AniList to save to it', defaultMessage: 'Sign in to AniList to save to it' })
+
+const onlyAniList = (input: Pick<TrackingInput, 'trackers'>) =>
+  input.trackers?.length === 1 && input.trackers[0] === ANILIST_TRACKER_ID
+
+const editorTarget = (type: AnilistType, mediaId: number, { Viewer: owner, Media: media }: EditData) => {
+  const listed = media?.mediaListEntry
+  if (!owner || !Number.isSafeInteger(owner.id) || owner.id <= 0 || media?.type !== type || media.id !== mediaId
+    || !listed || listed.userId !== owner.id || listed.mediaId !== mediaId || !Number.isSafeInteger(listed.id) || listed.id <= 0) return
+  return { owner, media, listed }
+}
 
 /**
  * The viewer's own AniList list, through the anilist.co page the main thread keeps open with their
@@ -136,8 +147,12 @@ export const anilistTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?
   type Session = ReturnType<typeof begin>
 
   const send = async <T>(ctx: Session, request: SessionRequest, once: boolean): Promise<Answered<T>> => {
+    const attached = reattached
     const result = await pacer.run<SiteSessionResult<SessionResponse>>(
-      async () => ctx.current() ? ctx.page.call('graphql', request, once ? { once } : undefined) : { kind: 'not-connected' },
+      async () => {
+        if (!ctx.current() || (request.noRetry && (attached !== reattached || renewal || ctx.signal.aborted))) return { kind: 'not-connected' }
+        return ctx.page.call('graphql', request, once ? { once } : undefined)
+      },
       result => result.kind === 'response' ? result.response : undefined,
       once ? undefined : ctx.signal,
     )
@@ -175,6 +190,7 @@ export const anilistTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?
         if (answered.kind === 'data' || answered.kind === 'signed-out') lapsedAt = undefined
         return settle(answered)
       }
+      if (request.noRetry) return settle({ kind: 'signed-out' })
       if (reattached !== sentAt) continue
       if (renewal) {
         await renewal
@@ -225,25 +241,35 @@ export const anilistTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?
       ? forPage.formatMessage({ id: 'AniList has no manga {id}', defaultMessage: 'AniList has no manga {id}' }, { id })
       : forPage.formatMessage({ id: 'AniList has no anime {id}', defaultMessage: 'AniList has no anime {id}' }, { id })
 
-  const read = async (ctx: Session, uri: string, medium: Medium | null | undefined, mediaId: number): Promise<TrackerAnswer> => {
+  const read = async (ctx: Session, input: TrackingInput, mediaId: number): Promise<TrackerAnswer> => {
+    const { uri, medium } = input
+    const details = input.details === true && onlyAniList(input)
     const type = anilistTypeOf(medium)
     let result: Read<TrackingData>
     try {
-      result = await trackingRead(ctx, type, mediaId)
+      result = details
+        ? await ask<TrackingData>(ctx, { query: trackingQuery(type, true), variables: { mediaId } })
+        : await trackingRead(ctx, type, mediaId)
     } catch (error) {
       return failedReadAnswer(uri, anilistTracker(viewer), error, medium)
     }
     if (!ctx.current() || result.kind === 'signed-out') return answer(uri, medium, 'SIGNED_OUT')
     if (result.kind === 'rate-limited') return answer(uri, medium, 'PAUSED', { error: waitMessage(pacer.pausedUntil()) })
     if (result.kind === 'error') return errorAnswer(uri, anilistTracker(viewer), result.noMedia ? notFound(type, mediaId) : result.message, medium)
-    viewer = result.data.Viewer ?? undefined
-    if (!viewer) return answer(uri, medium, 'SIGNED_OUT')
+    const found = result.data.Viewer
+    viewer = found ? { id: found.id, name: found.name, mediaListOptions: { scoreFormat: found.mediaListOptions?.scoreFormat ?? null } } : undefined
+    if (!found) return answer(uri, medium, 'SIGNED_OUT')
     const media = result.data.Media
     if (!media) return errorAnswer(uri, anilistTracker(viewer), notFound(type, mediaId), medium)
     // AniList's count even with nothing listed, so the row can tell whether progress means the same there
     const episodeCount = countOf(media)
     if (!media.mediaListEntry) return answer(uri, medium, 'NOT_LISTED', { episodeCount })
-    return answer(uri, medium, 'LISTED', { episodeCount, entry: listEntryOf(media, media.mediaListEntry) })
+    const entry = media.mediaListEntry
+    if (details && !editorTarget(type, mediaId, result.data)) return answer(uri, medium, 'ERROR')
+    return answer(uri, medium, 'LISTED', {
+      episodeCount,
+      entry: { ...listEntryOf(media, entry), ...details && editorFields(type, found, media, entry) },
+    })
   }
 
   const readWholeList = async (ctx: Session, type: AnilistType): Promise<Read<ListItem[]>> => {
@@ -369,10 +395,78 @@ export const anilistTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?
 
   const changed = (type: AnilistType) => { for (const listener of written[type]) listener() }
 
+  const submit = async (session: Session, type: AnilistType, request: SessionRequest, expected?: { id: number, mediaId: number, userId: number }) => {
+    const result = await write<SaveData>(session, type, expected ? { ...request, noRetry: true } : request)
+    if (result.kind !== 'data') return notWritten(result)
+    const saved = result.data.SaveMediaListEntry
+    if (!saved) return outcome('FAILED', forPage.formatMessage({ id: 'AniList answered the save with no entry', defaultMessage: 'AniList answered the save with no entry' }))
+    if (expected && (saved.id !== expected.id || saved.userId !== expected.userId
+      || saved.mediaId !== expected.mediaId || saved.media?.id !== expected.mediaId)) return outcome('FAILED', NOT_SAVED)
+    changed(type)
+    return outcome('SAVED', null, saved.media ? listEntryOf(saved.media, saved) : null)
+  }
+
+  // Serializing individual requests would still allow two reads to precede two toggles.
+  const editing = new Set<string>()
+  const edit = async (session: Session, type: AnilistType, mediaId: number, input: SaveListEntryInput, account?: number) => {
+    const { editId, entry } = input
+    const key = `${generation}:${mediaId}`
+    if (!onlyAniList(input) || !editId || input.autoPause || input.stubDevice != null || editing.has(key)) return outcome('REFUSED', NOT_SAVED)
+    if (entry.favorite !== undefined && (typeof entry.favorite !== 'boolean' || Object.keys(entry).length !== 1)) return outcome('REFUSED', NOT_SAVED)
+    const check = () => ask<EditData>(session, { query: editQuery(type, entry), variables: { mediaId } })
+    const checked = (data: EditData) => {
+      const target = editorTarget(type, mediaId, data)
+      if (!target || (account != null && account !== target.owner.id) || (viewer && viewer.id !== target.owner.id)
+        || editId !== `${ANILIST_TRACKER_ID}:${target.listed.id}`) return
+      return target
+    }
+    editing.add(key)
+    try {
+      const before = await check()
+      if (before.kind !== 'data') return notWritten(before)
+      const found = checked(before.data)
+      if (!found || !session.current() || pacer.pausedUntil()) return outcome('REFUSED', NOT_SAVED)
+      const { owner, media, listed } = found
+      if (entry.favorite !== undefined) {
+        const current = favoriteOf(media)
+        if (current == null) return outcome('REFUSED', NOT_SAVED)
+        if (current !== entry.favorite) {
+          const toggled = await ask<{ ToggleFavourite: { __typename: string } | null }>(session, toggleRequest(type, mediaId), { once: true })
+          if (toggled.kind !== 'data') return notWritten(toggled)
+          if (toggled.data.ToggleFavourite?.__typename !== 'Favourites') return outcome('FAILED', NOT_SAVED)
+          const after = await check()
+          if (after.kind !== 'data') return notWritten(after)
+          const confirmed = checked(after.data)
+          if (confirmed?.owner.id !== owner.id || favoriteOf(confirmed.media) !== entry.favorite) return outcome('FAILED', NOT_SAVED)
+        }
+        changed(type)
+        return outcome('SAVED', null)
+      }
+      let fields = entry
+      if (entry.customLists || input.previousLists) {
+        const { availableLists, customLists } = membershipOf(type, owner, listed)
+        const before = input.previousLists
+        const after = entry.customLists
+        if (!customLists || !availableLists || !before || !after || new Set(after).size !== after.length
+          || ![...before, ...after].every(name => availableLists.includes(name))) return outcome('REFUSED', NOT_SAVED)
+        // Apply only checkbox changes to the fresh list, preserving other tabs' choices.
+        const selected = new Set(customLists)
+        for (const name of before) if (!after.includes(name)) selected.delete(name)
+        for (const name of after) if (!before.includes(name)) selected.add(name)
+        fields = { ...entry, customLists: [...selected] }
+      }
+      const built = saveRequest(mediaId, fields, type, listed.id)
+      if ('error' in built) return outcome('REFUSED', built.error)
+      return await submit(session, type, built.request, { id: listed.id, mediaId, userId: owner.id })
+    } finally {
+      editing.delete(key)
+    }
+  }
+
   return {
     Subscription: {
       tracking: {
-        subscribe: async function* (_parent: unknown, { input }: { input: { uri: string, medium?: Medium | null } }, ctx: AnilistTrackerContext) {
+        subscribe: async function* (_parent: unknown, { input }: { input: TrackingInput }, ctx: AnilistTrackerContext) {
           const { uri, medium } = input
           let target: CatalogueTarget
           try {
@@ -391,7 +485,7 @@ export const anilistTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?
           }
           const answers = observe(
             ctx, anilistTypeOf(medium),
-            session => read(session, uri, medium, target.id),
+            session => read(session, input, target.id),
             (state, until) => answer(uri, medium, state, state === 'PAUSED' ? { error: waitMessage(until) } : {}),
           )
           for await (const found of answers) yield trackingOf(uri, found, medium)
@@ -425,16 +519,18 @@ export const anilistTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?
     Mutation: {
       saveListEntry: async (
         _parent: unknown,
-        { input }: { input: { uri: string, autoPause?: AutoPauseGuard | null, entry: Parameters<typeof saveRequest>[1], medium?: Medium | null } },
+        { input }: { input: SaveListEntryInput },
         ctx: AnilistTrackerContext,
       ): Promise<WriteOutcome[]> => {
         try {
           const session = begin(ctx)
+          const account = viewer?.id
           const target = await targetOf(input.uri, ctx, input.medium)
           if (!session.current()) return outcome('REFUSED', SIGN_IN)
           const why = refusalOf(target)
           if (why || target.kind !== 'id') return outcome('REFUSED', why ?? null)
           const type = anilistTypeOf(input.medium)
+          if (input.editId !== undefined) return await edit(session, type, target.id, input, account)
           // The list subscription can be several minutes old. Use the live entry ID, never
           // an upsert by media ID, so even a deletion during this request cannot recreate it.
           let existing: number | undefined
@@ -457,12 +553,7 @@ export const anilistTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?
             if (holdsNone(found)) return outcome('REFUSED', notFound(type, target.id))
             if (found.kind !== 'data') return notWritten(found)
           }
-          const result = await write<SaveData>(session, type, built.request)
-          if (result.kind !== 'data') return notWritten(result)
-          const saved = result.data.SaveMediaListEntry
-          if (!saved) return outcome('FAILED', forPage.formatMessage({ id: 'AniList answered the save with no entry', defaultMessage: 'AniList answered the save with no entry' }))
-          changed(type)
-          return outcome('SAVED', null, saved.media ? listEntryOf(saved.media, saved) : null)
+          return await submit(session, type, built.request)
         } catch (error) {
           return outcome('FAILED', saidOf(error))
         }

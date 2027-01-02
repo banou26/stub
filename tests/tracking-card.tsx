@@ -1,4 +1,8 @@
+import type { Exchange } from 'urql'
+
 import { render } from 'preact'
+import { Client, Provider } from 'urql'
+import { filter, map, pipe } from 'wonka'
 import { useState } from 'preact/hooks'
 import { RawIntlProvider } from 'react-intl'
 
@@ -6,6 +10,8 @@ import type { CompactPrefs } from '../src/tracking/compact-prefs'
 import type { CompactAnswer, CompactTracking, Fields, SaveQueue } from '../src/tracking/compact'
 import type { Book } from '../src/tracking/terms'
 
+import EntryEditor from '../src/components/entry-editor'
+import { MediaType, Medium } from '../src/generated/graphql'
 import ModalBackdrop from '../src/components/modal-backdrop'
 import SaveProblems from '../src/components/save-problems'
 import StubListNotice from '../src/components/stub-list-notice'
@@ -45,6 +51,36 @@ const answers: CompactAnswer[] = [
     ? [{ state: 'LISTED', candidates: [], tracker: { ...tracker('cr', 'Crunchyroll', 'POINT_5'), statuses: ['PLANNING'], canClearScore: false }, entry: { progress: 4, score: 80 } }]
     : [],
 ]
+const edits: unknown[] = []
+const reads: unknown[] = []
+Object.assign(window, { edits, reads })
+if (query.has('details')) {
+  answers[0]!.entry!._id = 'anilist:45'
+  answers[2] = { ...answers[2]!, state: 'LISTED', entry: { _id: 'stub:37', progress: 3 } }
+}
+const editor: Exchange = () => operations => pipe(operations,
+  filter(operation => operation.kind !== 'teardown'),
+  map(operation => {
+    const input = operation.variables!.input
+    const tracker = input.trackers[0]
+    if (operation.kind === 'mutation') {
+      edits.push(input)
+      const failed = query.has('retry') && input.entry.favorite && edits.length === 2
+      return { operation, stale: false, hasNext: false, data: { saveListEntry: [{ tracker, outcome: failed ? 'FAILED' : 'SAVED' }] } }
+    }
+    reads.push(input)
+    const stub = tracker === 'stub'
+    const entry = {
+      _id: stub ? 'stub:37' : 'anilist:45', tracker, startedAt: { year: 2020 }, rewatchCount: 2,
+      ...!stub && { notes: 'draft', isPrivate: true, favorite: false, availableLists: ['Winter', 'Summer'], customLists: ['Winter'] },
+    }
+    return { operation, stale: false, hasNext: false, data: { tracking: { answers: [{
+      state: 'LISTED', tracker: { id: tracker, canWrite: true }, stubDevice: stub ? 'opaque' : null, entry,
+    }] } } }
+  }),
+)
+const editorClient = new Client({ url: 'https://tracking.test/graphql', exchanges: [editor] })
+
 const summary = { ...answers[0]!.entry, episodeCount: count }
 const tracking: CompactTracking = query.has('cr')
   ? { summary: { ...summary, progress: 4 }, disagreements: ['PROGRESS'], answers }
@@ -55,6 +91,9 @@ const Page = () => {
   return (
     <TrackingCompact
       tracking={query.has('waiting') ? undefined : tracking}
+      entryEditor={(tracker, id) => <Provider value={editorClient}>
+        <EntryEditor tracker={tracker} id={id} uri="anilist:123" {...book && { medium: Medium.Book, type: MediaType.Manga }}/>
+      </Provider>}
       episodeCount={count}
       book={book}
       onSaveFields={async (targets, fields) => {

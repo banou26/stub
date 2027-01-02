@@ -7,6 +7,7 @@ import { useIntl } from 'react-intl'
 import { switchStyle } from '../../components/switch-style'
 import { bestLanguage, contentLanguage, OFFERED } from '../../i18n/languages'
 import { settings } from '../../settings-store'
+import { automaticCompletion } from '../../utils/automatic-completion'
 import { readAutoplay, setAutoplay, watchAutoplay } from '../../utils/autoplay'
 import { readBlurEpisodeScores, setBlurEpisodeScores, watchBlurEpisodeScores } from '../../utils/blur-episode-scores'
 import { hideEpisodeSpoilers } from '../../utils/episode-spoilers'
@@ -101,6 +102,7 @@ export const PlaybackSection = () => {
   const autoplay = useSetting(readAutoplay, watchAutoplay)
   const filler = useSetting(skipFiller.read, skipFiller.watch)
   const segments = useSetting(autoSkipSegments.read, autoSkipSegments.watch)
+  const completion = useSetting(automaticCompletion.read, automaticCompletion.watch)
   const openInNewTab = useSetting(readOpenInNewTab, watchOpenInNewTab)
   const blurEpisodeScores = useSetting(readBlurEpisodeScores, watchBlurEpisodeScores)
   const hideSpoilers = useSetting(hideEpisodeSpoilers.read, hideEpisodeSpoilers.watch)
@@ -119,6 +121,9 @@ export const PlaybackSection = () => {
         </Switch>
         <Switch on={segments} set={autoSkipSegments.set}>
           {intl.formatMessage({ id: 'Skip repeated openings, endings and recaps', defaultMessage: 'Skip repeated openings, endings and recaps' })}
+        </Switch>
+        <Switch on={completion} set={automaticCompletion.set}>
+          {intl.formatMessage({ id: 'Mark as watched at 85%', defaultMessage: 'Mark as watched at 85%' })}
         </Switch>
         <Switch on={openInNewTab} set={setOpenInNewTab}>
           {intl.formatMessage({ id: 'Open episodes in a new tab', defaultMessage: 'Open episodes in a new tab' })}

@@ -19,6 +19,10 @@ type AnilistDate = { year: number | null, month: number | null, day: number | nu
 
 export type AnilistEntry = {
   id: number
+  userId?: number
+  mediaId?: number
+  notes?: string | null
+  customLists?: unknown
   status: string | null
   progress: number | null
   /** 0 to 100, whatever the viewer's format. 0 is AniList's "no score". */
@@ -35,6 +39,8 @@ export type AnilistEntry = {
 
 export type AnilistMedia = {
   id: number
+  isFavourite?: boolean
+  isFavouriteBlocked?: boolean
   episodes: number | null
   siteUrl: string | null
   title: { userPreferred: string | null } | null
@@ -47,7 +53,15 @@ export type AnilistMedia = {
   volumes?: number | null
 }
 
-export type AnilistViewer = { id: number, name: string, mediaListOptions: { scoreFormat: string | null } | null }
+type ListOptions = { customLists: (string | null)[] | null }
+type CustomLists = { animeList?: ListOptions | null, mangaList?: ListOptions | null }
+export type AnilistViewer = {
+  id: number
+  name: string
+  mediaListOptions: ({ scoreFormat: string | null } & CustomLists) | null
+}
+
+const optionsOf = (type: AnilistType) => type === 'MANGA' ? 'mangaList' : 'animeList'
 
 const ENTRY_FIELDS = `
   id
@@ -81,17 +95,44 @@ const FIELDS: Record<AnilistType, { entry: string, media: string }> = {
  * with `Media` null (measured alone on graphql.anilist.co, signed out, 2026-12-06), nulling `Viewer` too
  * (`readResponse` says what of that was measured).
  */
-export const trackingQuery = (type: AnilistType) => `
+export const trackingQuery = (type: AnilistType, details = false) => `
   query StubTracking($mediaId: Int) {
-    Viewer { id name mediaListOptions { scoreFormat } }
+    Viewer { id name mediaListOptions { scoreFormat${details ? ` ${optionsOf(type)} { customLists }` : ''} } }
     Media(id: $mediaId, type: ${type}) {
-      ${FIELDS[type].media}
-      mediaListEntry { ${FIELDS[type].entry} }
+      ${FIELDS[type].media}${details && type === 'ANIME' ? ' type' : ''}${details ? ' isFavourite isFavouriteBlocked' : ''}
+      mediaListEntry { ${FIELDS[type].entry}${details ? ' userId mediaId notes customLists' : ''} }
     }
   }
 `
 
 export type TrackingData = { Viewer: AnilistViewer | null, Media: (AnilistMedia & { mediaListEntry: AnilistEntry | null }) | null }
+
+export type EditData = {
+  Viewer: { id: number, mediaListOptions?: CustomLists | null } | null
+  Media: (Pick<AnilistMedia, 'id' | 'type' | 'isFavourite' | 'isFavouriteBlocked'> & {
+    mediaListEntry: Pick<AnilistEntry, 'id' | 'userId' | 'mediaId' | 'customLists'> | null
+  }) | null
+}
+
+/** Recheck identity and only the fields an edit depends on. Never fetch the note for a write. */
+export const editQuery = (type: AnilistType, entry: ListEntryInput) => `
+  query StubEditCheck($mediaId: Int) {
+    Viewer { id ${entry.customLists ? `mediaListOptions { ${optionsOf(type)} { customLists } }` : ''} }
+    Media(id: $mediaId, type: ${type}) {
+      id type ${entry.favorite != null ? 'isFavourite isFavouriteBlocked' : ''}
+      mediaListEntry { id userId mediaId ${entry.customLists ? 'customLists' : ''} }
+    }
+  }
+`
+
+export const toggleRequest = (type: AnilistType, mediaId: number): SessionRequest => {
+  const field = type === 'MANGA' ? 'mangaId' : 'animeId'
+  return {
+    query: `mutation StubToggleFavourite($${field}: Int) { ToggleFavourite(${field}: $${field}) { __typename } }`,
+    variables: { [field]: mediaId },
+    noRetry: true,
+  }
+}
 
 export const VIEWER_QUERY = `
   query StubViewer {
@@ -182,6 +223,32 @@ const dateInput = (date: FuzzyDateInput | null | undefined): FuzzyDateInput =>
 const NOT_A_PROGRESS = forPage.formatMessage({ id: 'Progress has to be a whole number of episodes', defaultMessage: 'Progress has to be a whole number of episodes' })
 const NOT_A_SCORE = forPage.formatMessage({ id: 'A score is a whole number from 0 to 100', defaultMessage: 'A score is a whole number from 0 to 100' })
 const NOT_A_REWATCH_COUNT = forPage.formatMessage({ id: 'The rewatch count has to be a whole number', defaultMessage: 'The rewatch count has to be a whole number' })
+export const NOT_SAVED = forPage.formatMessage({ id: 'Did not save', defaultMessage: 'Did not save' })
+
+const listNames = (names: unknown): names is string[] =>
+  Array.isArray(names) && names.every(name => typeof name === 'string' && name.trim()) && new Set(names).size === names.length
+
+export const membershipOf = (type: AnilistType, viewer: NonNullable<EditData['Viewer']>, entry: Pick<AnilistEntry, 'customLists'>) => {
+  const names = viewer.mediaListOptions?.[optionsOf(type)]?.customLists
+  const availableLists = listNames(names) ? names : null
+  const selected = entry.customLists
+  const unknown = { availableLists, customLists: null }
+  if (!availableLists || typeof selected !== 'object' || !selected) return unknown
+  if (Array.isArray(selected) && selected.length > 0) return unknown
+  const members = Object.entries(selected)
+  if (members.some(([name, on]) => typeof on !== 'boolean' || (on && !availableLists.includes(name)))) return unknown
+  return { availableLists, customLists: members.filter(([, on]) => on).map(([name]) => name) }
+}
+
+export const favoriteOf = (media: Pick<AnilistMedia, 'isFavourite' | 'isFavouriteBlocked'>) =>
+  media.isFavouriteBlocked === false && typeof media.isFavourite === 'boolean' ? media.isFavourite : null
+
+export const editorFields = (type: AnilistType, viewer: AnilistViewer, media: AnilistMedia, entry: AnilistEntry) => ({
+  notes: entry.notes === null ? '' : typeof entry.notes === 'string' ? entry.notes : null,
+  isPrivate: typeof entry.private === 'boolean' ? entry.private : null,
+  favorite: favoriteOf(media),
+  ...membershipOf(type, viewer, entry),
+})
 
 /**
  * SaveMediaListEntry carrying the fields `entry` names and no other, so everything else on the entry is
@@ -190,7 +257,7 @@ const NOT_A_REWATCH_COUNT = forPage.formatMessage({ id: 'The rewatch count has t
  * - `score` (0 to 100) goes as `scoreRaw`, which AniList stores in the viewer's own format.
  * - An explicit null clears: a score or a count to 0, a date to no date. A status has no clearing on
  *   AniList, so a null one is left as it is.
- * - `private` is never sent, so an entry the viewer keeps private stays private.
+ * - Personal fields require an existing entry and an explicit value. Privacy only changes on a boolean.
  *
  * `entryId` updates that list entry only. Otherwise the mutation uses the media ID. `type` picks the
  * fields the answer reads back, and only a MANGA save sends or checks `progressVolumes`, so an anime's save
@@ -202,6 +269,11 @@ export const saveRequest = (mediaId: number, entry: ListEntryInput, type: Anilis
   if (!isCount(entry.rewatchCount)) return { error: NOT_A_REWATCH_COUNT }
   if (entry.score != null && !(Number.isInteger(entry.score) && entry.score >= 0 && entry.score <= 100)) return { error: NOT_A_SCORE }
   const named = (field: keyof ListEntryInput) => field in entry && entry[field] !== undefined
+  if (named('favorite') || (entryId == null && (named('notes') || named('isPrivate') || named('customLists')))) return { error: NOT_SAVED }
+  if ((entryId != null && (entry.rewatchCount ?? 0) > 1000)
+    || (named('notes') && (typeof entry.notes !== 'string' || entry.notes.length > 6_000))
+    || (named('isPrivate') && typeof entry.isPrivate !== 'boolean')
+    || (named('customLists') && !listNames(entry.customLists))) return { error: NOT_SAVED }
   const args: [name: string, type: string, value: unknown][] = [entryId == null ? ['mediaId', 'Int', mediaId] : ['id', 'Int', entryId]]
   if (entry.status != null) args.push(['status', 'MediaListStatus', TO_ANILIST[entry.status]])
   if (named('progress')) args.push(['progress', 'Int', entry.progress ?? 0])
@@ -210,10 +282,14 @@ export const saveRequest = (mediaId: number, entry: ListEntryInput, type: Anilis
   if (named('rewatchCount')) args.push(['repeat', 'Int', entry.rewatchCount ?? 0])
   if (named('startedAt')) args.push(['startedAt', 'FuzzyDateInput', dateInput(entry.startedAt)])
   if (named('completedAt')) args.push(['completedAt', 'FuzzyDateInput', dateInput(entry.completedAt)])
+  if (named('notes')) args.push(['notes', 'String', entry.notes])
+  if (named('isPrivate')) args.push(['private', 'Boolean', entry.isPrivate])
+  if (named('customLists')) args.push(['customLists', '[String]', entry.customLists])
+  if (entryId != null && args.length === 1) return { error: NOT_SAVED }
   const query = `
   mutation StubSaveListEntry(${args.map(([name, type]) => `$${name}: ${type}`).join(', ')}) {
     SaveMediaListEntry(${args.map(([name]) => `${name}: $${name}`).join(', ')}) {
-      ${FIELDS[type].entry}
+      ${FIELDS[type].entry}${entryId == null ? '' : ' userId mediaId'}
       media { ${FIELDS[type].media} }
     }
   }
@@ -272,7 +348,7 @@ export const readResponse = <T>(status: number, body: AnilistBody<T> | null): An
   if (isRateLimited(status, body)) return { kind: 'rate-limited' }
   if (isGateRejection(status, body ?? undefined)) return { kind: 'session-lost' }
   if (status === 401 || errors.some(error => error.status === 401)) return { kind: 'signed-out' }
-  if (errors.length || body?.data == null) {
+  if (status < 200 || status >= 300 || errors.length || body?.data == null) {
     const message = errorMessage(status, errors)
     return status === 404 && nullsMedia(body) ? { kind: 'error', message, noMedia: true } : { kind: 'error', message }
   }

@@ -118,6 +118,15 @@ describe("the page's graphql", () => {
     expect(calls).toHaveLength(3)
   })
 
+  test('a guarded edit never runs again on a renewed session', async () => {
+    const { fetch, calls } = fakeFetch([json(GATE_403, 403), homePage(FRESH), json({ data: {} })])
+    const api = createPageApi({ fetch, pageToken: () => TOKEN, nonce: counter() })
+    const query = 'mutation { ToggleFavourite(animeId: 42) { __typename } }'
+    expect((await api.graphql({ query, noRetry: true })).status).toBe(403)
+    expect(calls.map(call => call.input)).toEqual(['/graphql'])
+    expect(bodyOf(calls[0]!)).toEqual({ query: '# stub n1\n' + query, variables: {} })
+  })
+
   test('reads the rate headers AniList sends', async () => {
     const { fetch } = fakeFetch([json({ errors: [{ message: 'Too Many Requests.', status: 429 }] }, 429, {
       'x-ratelimit-limit': '30', 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1790467711', 'retry-after': '60',

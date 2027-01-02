@@ -10,7 +10,7 @@ import { aggregateTracking } from '../../../../src/tracking/aggregate'
 import { patchFor, rowOf, rowOfEntry } from '../../../../src/tracking/compact'
 import { openJournal, type Journal } from '../../../../src/tracking/journal'
 import { stubTrackerResolvers } from '../../../../src/sources/stub/tracker-resolvers'
-import { SAVE_LIST_ENTRY_DOCUMENT, TRACKING_DOCUMENT, DELETE_LIST_ENTRY_DOCUMENT, LISTS_DOCUMENT } from '../../../../src/worker/tracking-document'
+import { SAVE_LIST_ENTRY_DOCUMENT, TRACKING_DOCUMENT, DELETE_LIST_ENTRY_DOCUMENT, ENTRY_DETAILS_DOCUMENT, LISTS_DOCUMENT } from '../../../../src/worker/tracking-document'
 import { memoryStore } from '../../tracking/memory-store'
 import * as old from '../../tracking/journal-0.0.111'
 import * as oldIdentity from '../../tracking/identity-0.0.111'
@@ -435,6 +435,100 @@ describe("the stub tracker's whole list", () => {
 
     expect(await asked('BOOK')).toEqual([['Monster', 12]])
     expect(await asked('VIDEO')).toEqual([['Monster', 3]])
+  })
+})
+
+describe('editing a Stub entry', () => {
+  const uri = 'ag:(anilist:1)'
+  const detailsOf = async (target: ReturnType<typeof stubServer>['target'], uri: string, medium?: 'BOOK', details = true) => {
+    const subscription = subscribe(target, ENTRY_DETAILS_DOCUMENT, { input: { uri, trackers: ['stub'], medium, details } })
+    live.push(subscription)
+    return answerOf(await subscription.next())
+  }
+
+  test('only an explicit detail read identifies the journal to edit', async () => {
+    const { target, open } = stubServer()
+    await save(target, uri, { progress: 3 })
+    expect((await detailsOf(target, uri, undefined, false)).stubDevice).toBeNull()
+    expect((await detailsOf(target, uri)).stubDevice).toBe((await open()).device)
+  })
+
+  test('edits only the requested book fields and keeps a newer date from another tab', async () => {
+    const { target, store } = stubServer()
+    const book = 'ag:(anilist:30001)'
+    await save(target, book, { progress: 12, progressVolumes: 2, rewatchCount: 2, startedAt: { year: 2020 } },
+      { medium: 'BOOK', type: 'MANGA', title: 'Monster', volumeCount: 18 })
+    const { entry, stubDevice } = await detailsOf(target, book, 'BOOK')
+    await save(stubServer(store).target, book, { completedAt: { year: 2026, month: 11 } }, { medium: 'BOOK' })
+    const before = JSON.parse(store.text()!).entries[0].fields
+    const saved = await save(target, book, { startedAt: null, rewatchCount: 0 }, {
+      medium: 'BOOK', editId: entry._id, stubDevice, type: 'MANGA', title: 'Stale title', volumeCount: 10,
+    })
+    expect(saved.data.saveListEntry).toMatchObject([{ outcome: 'SAVED', entry: {
+      _id: entry._id, startedAt: null, completedAt: { year: 2026, month: 11, day: null },
+      rewatchCount: 0, progress: 12, progressVolumes: 2, title: 'Monster',
+    } }])
+    expect(JSON.parse(store.text()!).entries[0].fields).toEqual({
+      ...before, startedAt: expect.objectContaining({ value: null }), rewatchCount: expect.objectContaining({ value: 0 }),
+    })
+  })
+
+  test.each([false, true])('marks a legacy book only if it still needs a type (typed in another tab: %s)', async typed => {
+    const { target, store } = stubServer()
+    const book = 'ag:(anilist:30001)'
+    const oldTab = await old.openJournal(store, deps)
+    await oldTab.save(oldIdentity.identify(book) as Parameters<typeof oldTab.save>[0], { progress: 8 })
+    const { entry, stubDevice } = await detailsOf(target, book, 'BOOK')
+    if (typed) await save(stubServer(store).target, book, { progress: 8 }, { type: 'NOVEL', medium: 'BOOK' })
+    const saved = await save(target, book, { completedAt: { year: 2025 } }, { editId: entry._id, stubDevice, type: 'MANGA', medium: 'BOOK' })
+    expect(saved.data.saveListEntry).toMatchObject([{ outcome: 'SAVED', entry: { progress: 8, completedAt: { year: 2025 } } }])
+    expect(JSON.parse(store.text()!).entries[0].fields.bookType.value).toBe(typed ? 'NOVEL' : 'MANGA')
+    expect(answerOf(await watch(target, book).next()).state).toBe('NOT_LISTED')
+  })
+
+  test.each(['deleted', 'recreated', 'other title', 'other account'])('checks the list under the journal lock after a change in another tab (%s)', async change => {
+    const { target, store } = stubServer()
+    await save(target, uri, { progress: 3 })
+    const { entry, stubDevice } = await detailsOf(target, uri)
+    const other = stubServer(store).target
+    const destination = change === 'other title' ? 'ag:(anilist:2)' : uri
+    if (change === 'other account') {
+      const copy = store.text()!
+      store.move('device-b')
+      await store.write(copy)
+    } else if (change === 'other title') {
+      await save(other, destination, { progress: 1 })
+    } else {
+      await yogaClient(other).mutation(DELETE_LIST_ENTRY_DOCUMENT, { input: { uri, trackers: ['stub'] } }).toPromise()
+      if (change === 'recreated') await save(other, uri, { progress: 1 })
+    }
+    const before = store.text()
+    const stale = await save(target, destination, { startedAt: { year: 2022 } }, { editId: entry._id, stubDevice })
+    expect(stale.data.saveListEntry).toMatchObject([{ outcome: 'FAILED', entry: null }])
+    expect(store.text()).toBe(before)
+    if (change === 'recreated') {
+      const fresh = await detailsOf(other, uri)
+      expect(fresh.entry._id).toBe(entry._id)
+      const saved = await save(other, uri, { startedAt: { year: 2022 } }, { editId: fresh.entry._id, stubDevice: fresh.stubDevice })
+      expect(saved.data.saveListEntry).toMatchObject([{ outcome: 'SAVED', entry: { progress: 1, startedAt: { year: 2022 } } }])
+    }
+  })
+
+  test('refuses a partial guard and any AniList-only field without applying the rest', async () => {
+    const { target, store, open } = stubServer()
+    const entry = (await save(target, uri, { progress: 1 })).data.saveListEntry[0].entry
+    const before = store.text()
+    const editId = entry._id
+    const stubDevice = (await open()).device
+    for (const guard of [{ editId }, { stubDevice }]) {
+      const result = await save(target, uri, { rewatchCount: 3 }, guard)
+      expect.soft(result.data.saveListEntry).toMatchObject([{ outcome: 'REFUSED' }])
+    }
+    for (const field of [{ notes: null }, { isPrivate: false }, { customLists: [] }, { favorite: false }]) {
+      const result = await save(target, uri, { rewatchCount: 3, ...field }, { editId, stubDevice })
+      expect.soft(result.data.saveListEntry).toMatchObject([{ outcome: 'REFUSED' }])
+    }
+    expect(store.text()).toBe(before)
   })
 })
 

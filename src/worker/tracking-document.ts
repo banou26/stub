@@ -41,22 +41,26 @@ const TRACKER = `
   canWriteProgress
 `
 
-export const TRACKING_DOCUMENT = `
+const trackingDocument = (details: boolean) => `
   subscription TrackerTracking($input: TrackingInput!) {
     tracking(input: $input) {
       _id
       answers {
         _id
+        ${details ? 'stubDevice' : ''}
         state
         candidates
         error
         episodeCount
         tracker { ${TRACKER} }
-        entry { ${ENTRY} }
+        entry { ${ENTRY} ${details ? 'notes isPrivate customLists availableLists favorite' : ''} }
       }
     }
   }
 `
+
+export const TRACKING_DOCUMENT = trackingDocument(false)
+export const ENTRY_DETAILS_DOCUMENT = trackingDocument(true)
 
 export const LISTS_DOCUMENT = `
   subscription TrackerLists($medium: Medium) {

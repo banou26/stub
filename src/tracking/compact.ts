@@ -7,6 +7,7 @@ import { forPage } from '../i18n/said'
 import { coarser, isScored, onScale } from './score-scale'
 
 export type CompactEntry = {
+  _id?: string | number
   status?: string | null
   progress?: number | null
   score?: number | null
@@ -392,48 +393,82 @@ export const createSaveQueue = (
     timers?: Timers
   }
 ) => {
-  // each tracker's saves, in the order they go
-  const waiting = new Map<string, Fields[]>()
-  const fromCards = new Map<string, Fields[]>()
+  // Keep the manual changes beside a merged save, in case the viewer opts out before it lands.
+  type Save = { fields: Fields, manual?: Fields }
+  const manual = (fields: Fields): Save => ({ fields, manual: fields })
+  const waiting = new Map<string, Save[]>()
+  const fromCards = new Map<string, Save[]>()
   const released = new Set<string>()
-  const flying = new Map<string, Fields>()
-  const failed = new Map<string, { saves: Fields[], error: Said, unsent?: true }>()
+  const flying = new Map<string, Save | undefined>()
+  const failed = new Map<string, { saves: Save[], error: Said, unsent?: true }>()
   const refused = new Map<string, Said>()
   let timer: unknown
 
-  const line = (tracker: string, ...changes: (Fields | undefined)[]) => changes.reduce<Fields[]>((saves, fields) => {
+  const line = (tracker: string, ...changes: (Save | undefined)[]) => changes.reduce<Save[]>((saves, change) => {
     const last = saves.at(-1)
-    if (!fields) return saves
-    return steps(tracker) && last?.progress !== undefined && fields.progress !== undefined && fields.progress > last.progress
-      ? [...saves, fields]
-      : [...saves.slice(0, -1), merge(last, fields)]
+    if (!change) return saves
+    if (!last || (steps(tracker) && last.fields.progress !== undefined && change.fields.progress !== undefined
+      && change.fields.progress > last.fields.progress)) return [...saves, change]
+    return [...saves.slice(0, -1), {
+      fields: merge(last.fields, change.fields),
+      manual: last.manual || change.manual ? merge(last.manual, change.manual) : undefined,
+    }]
   }, [])
 
   const kept = (tracker: string) => {
     const failure = failed.get(tracker)
-    return failure?.unsent ? failure.saves.map(fields => shape(tracker, fields)) : failure?.saves ?? []
+    if (!failure?.unsent) return failure?.saves ?? []
+    return failure.saves.map(({ fields, manual }) => {
+      const shaped = shape(tracker, fields)
+      return shaped && { fields: shaped, manual: manual === fields ? shaped : manual && shape(tracker, manual) }
+    })
+  }
+
+  const discardCompletions = () => {
+    const keep = (saves: Save[]) => saves.flatMap(save => save.manual ? [manual(save.manual)] : [])
+    for (const [tracker, pending] of waiting) {
+      const saves = keep(pending)
+      if (saves.length) waiting.set(tracker, saves)
+      else {
+        waiting.delete(tracker)
+        released.delete(tracker)
+      }
+    }
+    for (const [tracker, failure] of failed) {
+      failure.saves = keep(failure.saves)
+      if (!failure.saves.length) failed.delete(tracker)
+    }
+    // An in-flight write can still succeed. If it fails, only its manual fields can be retried.
+    for (const [tracker, sent] of flying) flying.set(tracker, sent?.manual && manual(sent.manual))
+    onChange()
   }
 
   const next = (tracker: string) => {
-    const [fields, ...rest] = waiting.get(tracker) ?? []
-    if (!fields || !released.has(tracker) || flying.has(tracker)) return
+    const [save, ...rest] = waiting.get(tracker) ?? []
+    if (!save || !released.has(tracker) || flying.has(tracker)) return
+    const { fields } = save
     if (rest.length) waiting.set(tracker, rest)
     else {
       waiting.delete(tracker)
       fromCards.delete(tracker)
       released.delete(tracker)
     }
-    flying.set(tracker, fields)
+    flying.set(tracker, save)
     const settle = (outcome: string, error?: Said | null) => {
+      const retryable = flying.get(tracker)
       flying.delete(tracker)
       if (outcome === 'SAVED' || outcome === 'QUEUED') failed.delete(tracker)
-      else if (outcome === 'REFUSED') refused.set(tracker, error ?? forPage.formatMessage({ id: 'Refused', defaultMessage: 'Refused' }))
+      else if (!retryable) {
+        onChange()
+        next(tracker)
+        return
+      } else if (outcome === 'REFUSED') refused.set(tracker, error ?? forPage.formatMessage({ id: 'Refused', defaultMessage: 'Refused' }))
       else {
         const behind = steps(tracker) ? waiting.get(tracker) ?? [] : []
         if (behind.length) waiting.delete(tracker)
-        failed.set(tracker, { saves: [fields, ...behind], error: error ?? forPage.formatMessage({ id: 'Did not save', defaultMessage: 'Did not save' }) })
+        failed.set(tracker, { saves: [retryable, ...behind], error: error ?? forPage.formatMessage({ id: 'Did not save', defaultMessage: 'Did not save' }) })
         const later = waiting.get(tracker)
-        if (later) waiting.set(tracker, line(tracker, fields, ...later))
+        if (later) waiting.set(tracker, line(tracker, retryable, ...later))
       }
       onChange({ tracker, outcome, fields, error })
       next(tracker)
@@ -453,13 +488,14 @@ export const createSaveQueue = (
   }
 
   return {
-    stage: (patches: Record<string, Fields>, immediate: boolean, fromCard = false) => {
+    discardCompletions,
+    stage: (patches: Record<string, Fields>, immediate: boolean, source?: 'card' | 'completion') => {
       for (const [tracker, fields] of Object.entries(patches)) {
         const carried = kept(tracker)
         failed.delete(tracker)
         refused.delete(tracker)
-        waiting.set(tracker, line(tracker, ...carried, ...waiting.get(tracker) ?? [], fields))
-        if (fromCard) fromCards.set(tracker, line(tracker, ...fromCards.get(tracker) ?? [], fields))
+        waiting.set(tracker, line(tracker, ...carried, ...waiting.get(tracker) ?? [], source === 'completion' ? { fields } : manual(fields)))
+        if (source === 'card') fromCards.set(tracker, line(tracker, ...fromCards.get(tracker) ?? [], manual(fields)))
       }
       if (immediate) flush()
       else {
@@ -471,7 +507,7 @@ export const createSaveQueue = (
     flush,
     /** Records fields that could not go at all, a paused or failing tracker, as a failed save. */
     fail: (tracker: string, fields: Fields, error: Said) => {
-      failed.set(tracker, { saves: line(tracker, ...failed.get(tracker)?.saves ?? [], fields), error, unsent: true })
+      failed.set(tracker, { saves: line(tracker, ...failed.get(tracker)?.saves ?? [], manual(fields)), error, unsent: true })
       onChange({ tracker, outcome: 'FAILED', fields, error })
     },
     retry: (tracker: string) => {
@@ -508,7 +544,7 @@ export const createSaveQueue = (
       const failure = failed.get(tracker)
       return {
         busy: flying.has(tracker) || waiting.has(tracker),
-        failed: failure && { fields: failure.saves[0]!, error: failure.error },
+        failed: failure && { fields: failure.saves[0]!.fields, error: failure.error },
         refused: refused.get(tracker),
       }
     },

@@ -113,6 +113,12 @@ type ListEntry {
   startedAt: FuzzyDate
   completedAt: FuzzyDate
   rewatchCount: Int
+  """Personal fields returned only to the selected tracker's entry editor. Null means unavailable."""
+  notes: String
+  isPrivate: Boolean
+  customLists: [String!]
+  availableLists: [String!]
+  favorite: Boolean
   updatedAt: Date
   """Latest status or progress edit, when the tracker distinguishes it from a score or display update."""
   activityAt: Date
@@ -127,6 +133,8 @@ type ListEntry {
 
 type TrackerAnswer {
   _id: ID!
+  """Local journal associated with this edit. Only Stub sets it."""
+  stubDevice: ID
   tracker: Tracker!
   state: TrackerState!
   entry: ListEntry
@@ -171,6 +179,8 @@ input TrackingInput {
   uri: ID!
   """Only these trackers. Every tracker when absent."""
   trackers: [String!]
+  """An explicit, single-provider entry edit."""
+  details: Boolean
   """Only the trackers that keep this medium are asked."""
   medium: Medium
 }
@@ -183,6 +193,10 @@ input ListEntryInput {
   startedAt: FuzzyDateInput
   completedAt: FuzzyDateInput
   rewatchCount: Int
+  notes: String
+  isPrivate: Boolean
+  customLists: [String!]
+  favorite: Boolean
   progressVolumes: Int
 }
 
@@ -195,6 +209,12 @@ input AutoPauseGuard {
 }
 
 input SaveListEntryInput {
+  """An editor updates only the existing list entry it opened."""
+  editId: ID
+  """The journal that supplied a Stub edit. Never sent to another tracker."""
+  stubDevice: ID
+  """Membership when the form opened. Only checked or unchecked lists should change."""
+  previousLists: [String!]
   """For automatic pauses only. Refuse a missing, changed or different account's entry."""
   autoPause: AutoPauseGuard
   uri: ID!

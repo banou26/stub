@@ -46,12 +46,39 @@ describe('a save as AniList takes it', () => {
     })
   })
 
-  // an entry the viewer keeps private on AniList stays private whatever stub saves on it
-  test('never sends private, notes or custom lists', () => {
+  test('a regular progress update never sends private, notes or custom lists', () => {
     const built = saveRequest(1, { status: 'COMPLETED', progress: 28, score: 90, rewatchCount: 1 })
     if ('error' in built) throw new Error(built.error)
     expect(argumentsOf(built.request.query)).not.toContain('private')
     expect(built.request.query).not.toMatch(/\$(private|notes|customLists|hiddenFromStatusLists)/)
+  })
+
+  test('an explicit edit names just the listed id and the changed fields, including empty values', () => {
+    const built = saveRequest(154587, {
+      notes: '', isPrivate: false, customLists: [], rewatchCount: null, startedAt: null, completedAt: { year: 2026 },
+    }, 'ANIME', FRIEREN_ENTRY.id)
+    if ('error' in built) throw new Error(built.error)
+    expect(built.request.variables).toEqual({
+      id: FRIEREN_ENTRY.id, notes: '', private: false, customLists: [], repeat: 0,
+      startedAt: { year: null, month: null, day: null }, completedAt: { year: 2026, month: null, day: null },
+    })
+    expect(argumentsOf(built.request.query)?.sort()).toEqual(Object.keys(built.request.variables!).sort())
+    expect(built.request.query).toContain('$private: Boolean')
+    expect(built.request.query).toContain('$customLists: [String]')
+    expect(built.request.query).toContain('$notes: String')
+  })
+
+  test.each([
+    { isPrivate: null }, { customLists: null }, { customLists: [''] }, { customLists: ['a', 'a'] },
+    { notes: 'n'.repeat(6001) }, { rewatchCount: 1001 }, { favorite: false },
+  ])('refuses an invalid entry edit %# instead of sending part of it', entry => {
+    expect(saveRequest(154587, { ...entry, progress: 1 }, 'ANIME', FRIEREN_ENTRY.id)).toHaveProperty('error')
+  })
+
+  test('a personal field cannot be included in an upsert', () => {
+    for (const entry of [{ notes: 'x' }, { isPrivate: false }, { customLists: [] }, { favorite: true }]) {
+      expect(saveRequest(154587, entry)).toHaveProperty('error')
+    }
   })
 
   test.each([
@@ -194,6 +221,17 @@ const MAIN_SAVE = `
 `
 
 describe("an anime's requests", () => {
+  test.each(['ANIME', 'MANGA'] as const)('only a title editor requests personal fields for %s', type => {
+    for (const query of [trackingQuery(type), listQuery(type)]) {
+      expect(query).not.toMatch(/\b(notes|isFavourite|customLists)\b/)
+    }
+    const query = trackingQuery(type, true)
+    expect(query).toContain(type === 'MANGA' ? 'mangaList { customLists }' : 'animeList { customLists }')
+    expect(query).not.toContain(type === 'MANGA' ? 'animeList' : 'mangaList')
+    expect(query).toContain('isFavourite')
+    expect(query).toMatch(/mediaListEntry \{[^]*\bnotes\b[^]*\bcustomLists\b/)
+  })
+
   test('only the whole list asks for larger artwork and main studios', () => {
     expect(trackingQuery('ANIME')).toBe(MAIN_TRACKING_QUERY)
     expect(listQuery('ANIME')).toBe(MAIN_LIST_QUERY.replace('coverImage { large }', 'coverImage { extraLarge large }\n  studios(isMain: true) { nodes { name } }'))

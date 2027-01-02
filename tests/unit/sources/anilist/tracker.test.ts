@@ -10,7 +10,7 @@ import type { SiteSessionResult } from '../../../../src/tracking/site-session'
 import { TIMEOUT_AFTER_429_MS } from '../../../../src/sources/anilist/pacing'
 import { LIST_MEMORY_MS, READ_MEMORY_MS, anilistTrackerResolvers } from '../../../../src/sources/anilist/tracker-resolvers'
 import { RETRY_MS } from '../../../../src/tracking/collect'
-import { DELETE_LIST_ENTRY_DOCUMENT, LISTS_DOCUMENT, SAVE_LIST_ENTRY_DOCUMENT, TRACKING_DOCUMENT } from '../../../../src/worker/tracking-document'
+import { DELETE_LIST_ENTRY_DOCUMENT, ENTRY_DETAILS_DOCUMENT, LISTS_DOCUMENT, SAVE_LIST_ENTRY_DOCUMENT, TRACKING_DOCUMENT } from '../../../../src/worker/tracking-document'
 import { providerServer, subscribe, yogaClient } from '../../worker/yoga-client'
 import {
   AIRING_LIST_ENTRY, FINISHED_LIST_ENTRY, FRIEREN, FRIEREN_ENTRY, GATE_REFUSED_BODY, LISTED_BODY, MONSTER, MONSTER_ENTRY, MONSTER_LIST_MEDIA, NOT_LISTED_BODY,
@@ -458,6 +458,220 @@ describe('what the AniList tracker writes', () => {
     const { target, operations } = setup({ StubListEntryId: () => response({ data: { Media: { id: 154587, mediaListEntry: null } } }) })
     expect((await remove(target, 'ag:(anilist:154587)')).data.deleteListEntry).toMatchObject([{ outcome: 'SAVED' }])
     expect(operations()).toEqual(['StubListEntryId'])
+  })
+})
+
+describe('one AniList entry editor', () => {
+  const Viewer = {
+    ...VIEWER, mediaListOptions: {
+      ...VIEWER.mediaListOptions, animeList: { customLists: ['Revisit', 'Weekend'] }, mangaList: { customLists: ['Books'] },
+    },
+  }
+  const entry = { ...FRIEREN_ENTRY, userId: VIEWER.id, mediaId: FRIEREN.id, private: true, notes: 'Personal', customLists: { Weekend: true, Revisit: false } }
+  const Media = { ...FRIEREN, type: 'ANIME', mediaListEntry: entry, isFavourite: false, isFavouriteBlocked: false }
+  const listed = { data: { Viewer, Media } }
+  const saved = { data: { SaveMediaListEntry: { ...entry, media: Media } } }
+  const toggled = { data: { ToggleFavourite: { __typename: 'Favourites' } } }
+  const video = { uri: 'anilist:154587', trackers: ['anilist'] }
+  const editId = 'anilist:' + entry.id
+  type Target = ReturnType<typeof setup>['target']
+  const details = async (target: Target, input: Record<string, unknown> = {}) => {
+    const opened = subscribe(target, ENTRY_DETAILS_DOCUMENT, { input: { ...video, details: true, ...input } })
+    try {
+      return answerOf(await opened.next())
+    } finally {
+      opened.close()
+    }
+  }
+  const edit = async (target: Target, change: Record<string, unknown>, input: Record<string, unknown> = {}) => {
+    const reply = await yogaClient(target).mutation(SAVE_LIST_ENTRY_DOCUMENT, {
+      input: { ...video, editId, entry: change, ...input },
+    }).toPromise()
+    expect(reply.error).toBeUndefined()
+    return reply.data.saveListEntry[0].outcome
+  }
+
+  test('only a single selected provider receives a fresh editor read, isolated from ordinary reads', async () => {
+    const { target, asked } = setup({ StubTracking: () => response(listed) })
+    const hidden = { notes: null, isPrivate: null, customLists: null, availableLists: null, favorite: null }
+    for (const input of [{ details: false }, { trackers: null }, { trackers: ['mal'] }, { trackers: ['anilist', 'mal'] }]) {
+      expect((await details(target, input)).entry).toMatchObject(hidden)
+    }
+    expect(asked).toHaveLength(1)
+    expect(asked[0]!.query).not.toMatch(/\b(notes|customLists|isFavourite)\b/)
+    expect((await details(target)).entry).toMatchObject({
+      notes: 'Personal', isPrivate: true, customLists: ['Weekend'], availableLists: ['Revisit', 'Weekend'], favorite: false,
+    })
+    expect(asked[1]!.query).toContain('animeList { customLists }')
+    expect((await details(target, { details: false })).entry).toMatchObject(hidden)
+    expect(asked).toHaveLength(2)
+  })
+
+  const book = { uri: 'anilist:30001', medium: 'BOOK', editId: 'anilist:' + MONSTER_ENTRY.id }
+  const manga = {
+    ...MONSTER, isFavourite: true, isFavouriteBlocked: false,
+    mediaListEntry: { ...MONSTER_ENTRY, mediaId: MONSTER.id, userId: VIEWER.id, notes: null, customLists: { Books: false } },
+  }
+
+  test('a book uses manga choices and distinguishes a known empty note and list from unavailable fields', async () => {
+    const { target, asked } = setup({ StubTracking: () => response({ data: { Viewer, Media: manga } }) })
+    expect((await details(target, { uri: book.uri, medium: book.medium })).entry).toMatchObject({
+      notes: '', isPrivate: false, customLists: [], availableLists: ['Books'], favorite: true, progressVolumes: 5,
+    })
+    expect(asked[0]!.query).toContain('mangaList { customLists }')
+  })
+
+  test.each([{ Revisit: 1 }, { Missing: true }, ['Revisit']])('unknown membership stays unavailable %#', async customLists => {
+    const media = { ...Media, isFavouriteBlocked: true, mediaListEntry: { ...entry, private: null, customLists } }
+    const { target } = setup({ StubTracking: () => response({ data: { Viewer, Media: media } }) })
+    expect((await details(target)).entry).toMatchObject({ customLists: null, favorite: null, isPrivate: null, notes: 'Personal' })
+  })
+
+  test('a mismatched title, medium or account never supplies editor fields', async () => {
+    for (const media of [{ ...Media, id: 7 }, { ...Media, type: 'MANGA' }, { ...Media, mediaListEntry: { ...entry, userId: 7 } }]) {
+      const { target } = setup({ StubTracking: () => response({ data: { Viewer, Media: media } }) }, { holdWaits: true })
+      expect(await details(target)).toMatchObject({ state: 'ERROR', entry: null })
+    }
+  })
+
+  test('notes and lists only use the entry id, and omit untouched fields and other personal data', async () => {
+    const { target, asked, session } = setup({
+      StubEditCheck: () => response(listed),
+      StubSaveListEntry: () => response(saved),
+    })
+    const notes = '  raw note\n  '
+    expect(await edit(target, { notes, customLists: ['Revisit'] }, { previousLists: ['Weekend'] })).toBe('SAVED')
+    expect(asked.map(a => a.variables)).toEqual([{ mediaId: FRIEREN.id }, { id: entry.id, notes, customLists: ['Revisit'] }])
+    expect(asked[0]!.query).toContain('animeList { customLists }')
+    expect(asked[0]!.query).not.toContain('notes')
+    expect(asked[1]!.query).not.toContain(notes)
+    expect(session.call).toHaveBeenLastCalledWith('graphql', expect.objectContaining({ noRetry: true }), { once: true })
+  })
+
+  test('the checkboxes change only the chosen lists when a second tab has edited membership', async () => {
+    const { target, asked } = setup({
+      StubEditCheck: () => response(listed),
+      StubSaveListEntry: () => response(saved),
+    })
+    // Weekend was selected elsewhere after the form opened without any memberships.
+    expect(await edit(target, { customLists: ['Revisit'] }, { previousLists: [] })).toBe('SAVED')
+    expect(asked[1]?.variables).toEqual({ id: entry.id, customLists: ['Weekend', 'Revisit'] })
+    // Revisit was removed elsewhere while the viewer unchecked Weekend.
+    expect(await edit(target, { customLists: ['Revisit'] }, { previousLists: ['Weekend', 'Revisit'] })).toBe('SAVED')
+    expect(asked[3]?.variables).toEqual({ id: entry.id, customLists: [] })
+    expect(await edit(target, { customLists: [] })).toBe('REFUSED')
+  })
+
+  test('never falls back to adding by title for missing, mismatched or retired list entries', async () => {
+    for (const data of [
+      { Viewer: null, Media }, { Viewer: { ...Viewer, id: 1 }, Media },
+      { Viewer, Media: { ...Media, id: 7 } }, { Viewer, Media: { ...Media, type: 'MANGA' } },
+      ...[null, { ...entry, id: 9 }, { ...entry, userId: 1 }, { ...entry, mediaId: 7 }].map(mediaListEntry =>
+        ({ Viewer, Media: { ...Media, mediaListEntry } })),
+    ]) {
+      const { target, operations } = setup({ StubEditCheck: () => response({ data }), StubSaveListEntry: () => response(saved) })
+      expect(await edit(target, { rewatchCount: 3 })).toBe('REFUSED')
+      expect(operations()).toEqual(['StubEditCheck'])
+    }
+  })
+
+  test('refuses a change to another viewer even if the entry ids agree', async () => {
+    const { target, operations } = setup({
+      StubTracking: () => response(listed),
+      StubEditCheck: () => response({ data: {
+        Viewer: { ...Viewer, id: 1234 }, Media: { ...Media, mediaListEntry: { ...entry, userId: 1234 } },
+      } }),
+    })
+    await details(target)
+    expect(await edit(target, { notes: 'edit' })).toBe('REFUSED')
+    expect(operations()).toEqual(['StubTracking', 'StubEditCheck'])
+  })
+
+  test('an unknown choice, an invalid flag or an edit not targeting one listed entry sends no mutation', async () => {
+    const { target, asked } = setup({ StubEditCheck: () => response(listed), StubSaveListEntry: () => response(saved) })
+    for (const change of [
+      { customLists: ['Books'] }, { customLists: ['Weekend', 'Weekend'] }, { customLists: null },
+      { favorite: true, notes: 'x' }, { favorite: null }, { isPrivate: null }, {},
+    ]) expect(await edit(target, change)).toBe('REFUSED')
+    for (const input of [{ editId: null }, { editId: 'mal:1' }, { trackers: ['mal', 'anilist'] }]) {
+      expect(await edit(target, { notes: 'x' }, input)).toBe('REFUSED')
+    }
+    expect(asked.every(call => call.operation === 'StubEditCheck')).toBe(true)
+  })
+
+  test('a session change while checking the entry retires an edit before it can write', async () => {
+    const lookup = Promise.withResolvers<SessionResponse>()
+    const { target, changed, operations } = setup({ StubEditCheck: () => lookup.promise, StubSaveListEntry: () => response(saved) })
+    const saving = edit(target, { isPrivate: false })
+    await vi.waitFor(() => expect(operations()).toEqual(['StubEditCheck']))
+    changed()
+    lookup.resolve(response(listed))
+    expect(await saving).toBe('REFUSED')
+    expect(operations()).toEqual(['StubEditCheck'])
+  })
+
+  test('an HTTP failure cannot authorize an edit even when accompanied by data', async () => {
+    const { target, operations } = setup({ StubEditCheck: () => response(listed, 503), StubSaveListEntry: () => response(saved) })
+    expect(await edit(target, { isPrivate: false })).toBe('FAILED')
+    expect(operations()).toEqual(['StubEditCheck'])
+  })
+
+  test('a mismatched save response or an interrupted write cannot confirm an edit', async () => {
+    for (const result of [response({ data: { SaveMediaListEntry: { ...saved.data.SaveMediaListEntry, userId: 42 } } }), response(GATE_REFUSED_BODY, 403)]) {
+      const { target, operations, reattach } = setup({ StubEditCheck: () => response(listed), StubSaveListEntry: () => result })
+      expect(await edit(target, { isPrivate: false })).not.toBe('SAVED')
+      expect(operations()).toEqual(['StubEditCheck', 'StubSaveListEntry'])
+      expect(reattach).not.toHaveBeenCalled()
+    }
+  })
+
+  test.each([false, true])('a favorite toggle uses the right medium and confirms the desired state, book=%s', async isBook => {
+    const media = isBook ? manga : Media
+    let isFavourite = media.isFavourite
+    const { target, asked, operations, session } = setup({
+      StubEditCheck: () => response({ data: { Viewer, Media: { ...media, isFavourite } } }),
+      StubToggleFavourite: () => { isFavourite = !isFavourite; return response(toggled) },
+    })
+    const change = { favorite: !isFavourite }
+    const input = isBook ? book : {}
+    expect(await edit(target, change, input)).toBe('SAVED')
+    expect(asked[1]!.variables).toEqual(isBook ? { mangaId: MONSTER.id } : { animeId: FRIEREN.id })
+    expect(session.call).toHaveBeenNthCalledWith(2, 'graphql', expect.objectContaining({ noRetry: true }), { once: true })
+    expect(await edit(target, change, input)).toBe('SAVED')
+    expect(operations()).toEqual(['StubEditCheck', 'StubToggleFavourite', 'StubEditCheck', 'StubEditCheck'])
+  })
+
+  test('a second favorite request during the first cannot flip the title back', async () => {
+    const pending = Promise.withResolvers<SessionResponse>()
+    let isFavourite = false
+    const { target, operations } = setup({
+      StubEditCheck: () => response({ data: { Viewer, Media: { ...Media, isFavourite } } }),
+      StubToggleFavourite: async () => { const reply = await pending.promise; isFavourite = !isFavourite; return reply },
+    })
+    const saving = edit(target, { favorite: true })
+    const next = edit(target, { favorite: true })
+    await vi.waitFor(() => expect(operations()).toContain('StubToggleFavourite'))
+    pending.resolve(response(toggled))
+    await Promise.all([saving, next])
+    expect(operations().filter(name => name === 'StubToggleFavourite')).toHaveLength(1)
+    expect(isFavourite).toBe(true)
+  })
+
+  test('a favorite toggle needs a fresh, readable and writable state', async () => {
+    for (const fields of [{ isFavourite: null }, { isFavouriteBlocked: true }]) {
+      const { target, operations } = setup({ StubEditCheck: () => response({ data: { Viewer, Media: { ...Media, ...fields } } }) })
+      expect(await edit(target, { favorite: true })).toBe('REFUSED')
+      expect(operations()).toEqual(['StubEditCheck'])
+    }
+  })
+
+  test('an uncertain toggle or a failed confirmation never sends a second mutation', async () => {
+    for (const reply of [response(GATE_REFUSED_BODY, 403), response({ data: { ToggleFavourite: null } }), response(toggled), response(null, 429)]) {
+      const { target, operations, reattach } = setup({ StubEditCheck: () => response(listed), StubToggleFavourite: () => reply })
+      expect(await edit(target, { favorite: true })).not.toBe('SAVED')
+      expect(operations().filter(name => name === 'StubToggleFavourite')).toHaveLength(1)
+      expect(reattach).not.toHaveBeenCalled()
+    }
   })
 })
 

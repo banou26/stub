@@ -380,6 +380,7 @@ const { WATCH_POSITIONS_KEY } = await import('../../../../src/utils/watch-positi
 const { AUDIO_LANGUAGE_KEY, SUBTITLE_LANGUAGE_KEY, keepSubtitleLanguage } = await import('../../../../src/utils/track-languages')
 const { WATCH_SOURCE_VIEW_KEY, readWatchSourceView, setWatchSourceView } = await import('../../../../src/utils/watch-source-view')
 const { ACCOUNT_SETTINGS_KEY } = await import('../../../../src/settings-store')
+const { AUTOMATIC_COMPLETION_KEY, automaticCompletion } = await import('../../../../src/utils/automatic-completion')
 const { Router } = await import('wouter')
 const page = () => mount(withIntl(<Router hook={memoryLocation().hook}><Watch/></Router>))
 
@@ -2929,6 +2930,95 @@ test('85% of the episode played on the page\'s player saves it to the media\'s t
 })
 
 const stubOnly = { summary: null, disagreements: [], answers: [{ state: 'NOT_LISTED', candidates: [], tracker: { id: 'stub', name: 'Stub', canWrite: true } }] }
+
+test('automatic completion off keeps the start, resume point and spoiler reveal for a party guest, with no progress or completion', async () => {
+  party = { status: 'active', role: 'guest' } as typeof party
+  stored.set(ACCOUNT_SETTINGS_KEY, JSON.stringify({ [AUTOMATIC_COMPLETION_KEY]: 'off', 'stub.episodes.hide-spoilers': 'on' }))
+  const entry = { status: 'PLANNING', progress: 0 }
+  tracking = { summary: entry, disagreements: [], answers: [{ ...stubOnly.answers[0], state: 'LISTED', entry }] }
+  const { host, rerender } = await atTheEnd()
+  Object.assign(media, { episodeCount: 3 })
+  await rerender()
+  await report({ paused: false, time: 29 })
+  expect(saved).toEqual([])
+  await report({ paused: false, time: 30 })
+  expect(saved).toEqual([expect.objectContaining({ entry: { status: 'WATCHING' } })])
+  expect(JSON.parse(stored.get(WATCH_POSITIONS_KEY)!)).toContainEqual(['cr:GX2', 30, 1000, expect.any(Number)])
+  await report({ paused: false, time: 850 }, { paused: false, time: 980 }, ended)
+  await settle()
+  expect(saved).toHaveLength(1)
+  expect(JSON.parse(stored.get(WATCH_POSITIONS_KEY)!)).toContainEqual(['cr:GX2', expect.any(Number)])
+  expect(episodeLinks(host).at(-1)?.[2]).toBe('Episode 3')
+  tracking = listedAt(0)
+  await toTheNext(rerender)
+  expect(episodeLinks(host)[0]?.[2]).toBe('E2 - Title 2')
+  await report({ paused: false, time: 850 })
+  expect(saved, 'the last episode').toHaveLength(1)
+})
+
+test('automatic completion can be disabled during playback without losing a pending manual edit', async () => {
+  tracking = listedAt(0)
+  const { host, rerender } = await atTheEnd()
+  await report({ paused: false, time: 840 })
+  await more(host)
+  await act(() => { automaticCompletion.set(false) })
+  await report({ paused: false, time: 850 })
+  await rerender()
+  await wait(1000)
+  expect(progresses()).toEqual([1])
+  await act(() => { automaticCompletion.set(true) })
+  await settle()
+  expect(progresses()).toEqual([1])
+  await report({ paused: false, time: 900 }, { paused: false, time: 950 })
+  expect(progresses()).toEqual([1, 2])
+})
+
+test('disabling automatic completion discards a threshold reached while the trackers were loading', async () => {
+  bridge.greets = true
+  const { rerender } = await atTheEnd()
+  await report({ paused: false, time: 910 })
+  await act(() => { automaticCompletion.set(false) })
+  tracking = stubOnly
+  await rerender()
+  await settle()
+  expect(saved).toEqual([])
+  await act(() => { automaticCompletion.set(true) })
+  await settle()
+  expect(saved).toEqual([])
+  await report({ paused: false, time: 920 })
+  expect(progresses()).toEqual([2])
+})
+
+test.each([1000, 0])('automatic completion off leaves a film of duration %i for the viewer to mark watched', async duration => {
+  vi.useFakeTimers()
+  origins = ['cr']
+  bridge.duration = duration
+  tracking = stubOnly
+  stored.set(AUTOMATIC_COMPLETION_KEY, 'off')
+  media = { ...single, type: 'MOVIE' }
+  params = { ...params, sourceUri: 'cr:GX1' }
+  const host = page()
+  hosts.push(host)
+  await settle()
+  await report({ paused: false, time: 850 }, ended)
+  await settle()
+  expect(saved).toEqual([])
+  expect(posts).toEqual([])
+  await act(() => { host.querySelector<HTMLButtonElement>('.watch-info button.watched')!.click() })
+  await settle()
+  expect(saved).toEqual([expect.objectContaining({ entry: { status: 'COMPLETED', progress: 1 } })])
+})
+
+test('automatic completion off leaves chapter progress in the reader alone', async () => {
+  stored.set(AUTOMATIC_COMPLETION_KEY, 'off')
+  tracking = stubOnly
+  const uri = 'ag:(malmanga:1)'
+  const { attachPlaybackBridge } = await import('../../../../src/party/bridge')
+  const link = attachPlaybackBridge(document.createElement('iframe'))
+  hosts.push(mount(withIntl(<MediaTracking work={uri} address={uri} uri={uri} categories={['MANGA']} chapterCount={5} link={link} episode={3}/>)))
+  await report({ paused: false, time: 850 })
+  expect(saved).toEqual([expect.objectContaining({ medium: 'BOOK', entry: { progress: 3, status: 'WATCHING' } })])
+})
 
 test('the save carries the media as the page has it, and its count makes the episode the last one', async () => {
   tracking = stubOnly

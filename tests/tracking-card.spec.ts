@@ -602,3 +602,69 @@ test.describe('in German, Japanese and the pseudo-language', () => {
     expect(new Set(englishIn(words, english())).size).toBeGreaterThan(60)
   })
 })
+
+test('entry details at phone width save only selected AniList fields and retry only the failed favorite', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 550 })
+  await page.goto(`${ORIGIN}/?top=150&details&retry`)
+  await logo(page, 'anilist').click()
+  const panel = card(page, 'anilist')
+  const state = () => page.evaluate(() => {
+    const { reads, edits } = window as unknown as { reads: unknown[], edits: unknown[] }
+    return { reads, edits }
+  })
+  await expect(panel.getByRole('button', { name: 'Edit details' })).toBeVisible()
+  expect(await state()).toEqual({ reads: [], edits: [] })
+  await panel.getByRole('button', { name: 'Edit details' }).click()
+  await expect(panel.getByLabel('Notes')).toHaveValue('draft')
+  expect((await state()).reads).toEqual([{ uri: 'anilist:123', trackers: ['anilist'], details: true }])
+  const box = (await panel.boundingBox())!
+  expect(box.y).toBeGreaterThanOrEqual(0)
+  expect(box.y + box.height).toBeLessThanOrEqual(550)
+  expect(await panel.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+  await expect(panel.getByLabel('Start date')).toHaveValue('2020')
+  await expect(panel.getByLabel('Private')).toBeChecked()
+  await panel.getByLabel('End date').fill('2027-02-29')
+  const save = panel.getByRole('button', { name: 'Save', exact: true })
+  await expect(save).toBeDisabled()
+  await panel.getByLabel('End date').fill('2028-02-29')
+  await panel.getByLabel('Notes').fill('')
+  await panel.getByLabel('Winter').uncheck()
+  await panel.getByLabel('Favorite').check()
+  await save.click()
+  await expect(panel.getByRole('alert')).toHaveText('Did not save')
+  await page.mouse.move(0, 0)
+  await expect(save).toBeFocused()
+  const base = { trackers: ['anilist'], uri: 'anilist:123', editId: 'anilist:45' }
+  const first = { ...base, previousLists: ['Winter'], entry: { completedAt: { year: 2028, month: 2, day: 29 }, customLists: [], notes: '' } }
+  const favorite = { ...base, entry: { favorite: true } }
+  expect((await state()).edits).toEqual([first, favorite])
+  await save.click()
+  await expect(panel.getByRole('status')).toHaveText('Saved')
+  expect((await state()).edits).toEqual([first, favorite, favorite])
+  expect(await writes(page)).toEqual([])
+})
+
+test('Stub details edit one book with the open journal and skip unsupported AniList controls', async ({ page }) => {
+  await page.goto(`${ORIGIN}/?top=20&details&book`)
+  await logo(page, 'stub').click()
+  const panel = card(page, 'stub')
+  await panel.getByRole('button', { name: 'Edit details' }).click()
+  await expect(panel.getByLabel('Rereads')).toHaveValue('2')
+  await expect(panel.getByRole('checkbox')).toHaveCount(0)
+  await expect(panel.getByLabel('Notes')).toHaveCount(0)
+  await panel.getByLabel('Rereads').fill('0')
+  await panel.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await panel.getByRole('button', { name: 'Edit details' }).click()
+  await expect(panel.getByLabel('Rereads')).toHaveValue('2')
+  await panel.getByLabel('Start date').fill('')
+  await panel.getByLabel('Rereads').fill('0')
+  await panel.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(panel.getByRole('status')).toHaveText('Saved')
+  expect(await page.evaluate(() => (window as unknown as { edits: unknown[] }).edits)).toEqual([{
+    uri: 'anilist:123', trackers: ['stub'], medium: 'BOOK', type: 'MANGA', editId: 'stub:37', stubDevice: 'opaque',
+    entry: { rewatchCount: 0, startedAt: null },
+  }])
+  await page.keyboard.press('Escape')
+  await expect(panel).toBeHidden()
+  await expect(logo(page, 'stub')).toBeFocused()
+})

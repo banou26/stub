@@ -18,6 +18,8 @@ import { forPage } from '../i18n/said'
 import {
   LIST_STATUSES, activityOf, canRemove, countDiffers, createSaveQueue, holds, patchFor, pickerScale, rowOf, rowOfEntry, shownOf, singleToggle, stepsProgress, syncPatches, targetOf, unsettled, whyNot, writable,
 } from '../tracking/compact'
+import { supportsEntryDetails } from '../tracking/entry-details'
+import { automaticCompletion } from '../utils/automatic-completion'
 import { isScored, nativeScore } from '../tracking/score-scale'
 import { changeOf, countingOf } from '../tracking/terms'
 import { WATCHED_AT, startedPatches, watchedPatches } from '../tracking/watched'
@@ -218,6 +220,11 @@ const style = css`
     background: #17171a;
     box-shadow: 0 1.2rem 3rem rgba(0, 0, 0, 0.6);
     cursor: default;
+    &:has([data-entry-edit]) {
+      max-height: calc(100dvh - 1.6rem);
+      overflow-y: auto;
+      overscroll-behavior: contain;
+    }
     .head { display: flex; align-items: center; gap: 0.8rem; font-weight: 600; }
     .account { font-weight: normal; color: rgba(255, 255, 255, 0.55); }
     .why { max-width: 34rem; font-size: 1.2rem; color: rgba(255, 255, 255, 0.6); }
@@ -539,7 +546,7 @@ const Chip = (
     open,
     onOpenChange: (next, _event, reason) => {
       const focused = refs.floating.current?.contains(document.activeElement) ?? false
-      if (!next && focused && (reason === 'hover' || reason === 'safe-polygon')) return
+      if (!next && (reason === 'hover' || reason === 'safe-polygon') && (focused || refs.floating.current?.querySelector('[data-entry-edit]'))) return
       // nor does the pointer passing over this chip take the screen from a card focus is in
       if (next && reason === 'hover' && document.activeElement?.closest('[data-card]')) return
       // Escape inside the card hands focus back to the logo. That focus asks to reopen the card, so it
@@ -550,7 +557,7 @@ const Chip = (
     placement: 'bottom-end',
     strategy: 'fixed',
     whileElementsMounted: autoUpdate,
-    middleware: [offset(8), flip({ padding: 8 }), shift({ padding: 8 })],
+    middleware: [offset(8), flip({ padding: 8 }), shift({ padding: 8, crossAxis: true })],
   })
   const { getReferenceProps: getPressProps } = useInteractions([useClick(context)])
   const { getReferenceProps, getFloatingProps } = useInteractions([
@@ -604,7 +611,7 @@ const Chip = (
  * hears the strongest change since the last one it heard (`activityOf`): a burst of + presses is one.
  */
 const TrackingCompact = (
-  { tracking, places = ['stub'], episodeCount, movie = false, book, watched, counted: kept, onSaveFields, onRemove, onActivity, signIns = {}, prefs, onPrefs }:
+  { tracking, places = ['stub'], episodeCount, movie = false, book, watched, counted: kept, onSaveFields, onRemove, onActivity, entryEditor, signIns = {}, prefs, onPrefs }:
   {
     tracking: CompactTracking | null | undefined
     /** Space for the trackers this address names, until the worker answers. */
@@ -621,6 +628,7 @@ const TrackingCompact = (
     onSaveFields: (targets: string[], entry: Fields) => Promise<TrackerOutcome[]>
     onRemove: (targets: string[]) => Promise<TrackerOutcome[]>
     onActivity?: (activity: Activity) => void
+    entryEditor?: (tracker: string, id: string) => ComponentChild
     signIns?: SignIns
     prefs: CompactPrefs
     onPrefs: (prefs: CompactPrefs) => void
@@ -722,30 +730,37 @@ const TrackingCompact = (
     }
   }, [pendingTraktLower, canConfirmTraktLower])
 
-  const stageNow = (patches: Record<string, Fields>, immediate: boolean, fromCard?: boolean) => {
+  useEffect(() => {
+    if (book || !watched) return
+    return automaticCompletion.watch(() => {
+      if (!automaticCompletion.read()) queue.discardCompletions()
+    })
+  }, [queue, Boolean(book), Boolean(watched)])
+
+  const stageNow = (patches: Record<string, Fields>, immediate: boolean, source?: 'card' | 'completion') => {
     for (const [id, { progress }] of Object.entries(patches)) if (progress !== undefined) staged.current.set(id, progress)
-    queue.stage(patches, immediate, fromCard)
+    queue.stage(patches, immediate, source)
   }
 
-  const stage = (patches: Record<string, Fields>, immediate: boolean, fromCard?: boolean) => {
+  const stage = (patches: Record<string, Fields>, immediate: boolean, source?: 'card' | 'completion') => {
     const traktPatch = patches.trakt
     if (traktPatch && !traktPatch.remove && traktPatch.progress !== undefined && traktPatch.progress !== null) {
       if (traktPatch.progress < traktSavedProgress) {
         const { trakt: _held, ...rest } = patches
-        if (Object.keys(rest).length) stageNow(rest, immediate, fromCard)
-        setPendingTraktLower({ patch: traktPatch, targetProgress: traktPatch.progress, fromCard })
+        if (Object.keys(rest).length) stageNow(rest, immediate, source)
+        setPendingTraktLower({ patch: traktPatch, targetProgress: traktPatch.progress, fromCard: source === 'card' })
         return
       }
       setPendingTraktLower(undefined)
     }
-    stageNow(patches, immediate, fromCard)
+    stageNow(patches, immediate, source)
   }
 
   const confirmTraktLower = () => {
     if (!pendingTraktLower) return
     const held = pendingTraktLower
     setPendingTraktLower(undefined)
-    stageNow({ trakt: held.patch }, true, held.fromCard)
+    stageNow({ trakt: held.patch }, true, held.fromCard ? 'card' : undefined)
   }
 
   const cancelTraktLower = () => {
@@ -814,7 +829,7 @@ const TrackingCompact = (
     }
     if (ready.length) {
       tell({ ...shown, ...auto[ready[0]!.tracker.id] })
-      stage(Object.fromEntries(ready.map(({ tracker: { id } }) => [id, auto[id]!])), true)
+      stage(Object.fromEntries(ready.map(({ tracker: { id } }) => [id, auto[id]!])), true, 'completion')
     }
   }, [watched, tracking, prefs])
 
@@ -874,7 +889,7 @@ const TrackingCompact = (
     const values = shownOf(rowOfEntry(answer, row.total, row.volumeTotal), overrides[id])
     remember(id, fields)
     const patch = patchFor(answer, fields, { ...values, ...fields })
-    if (patch) stage({ [id]: patch }, immediate, true)
+    if (patch) stage({ [id]: patch }, immediate, 'card')
   }
 
   const stateOf = (answer: CompactAnswer) => {
@@ -1022,6 +1037,8 @@ const TrackingCompact = (
           removable={canWrite && canRemove(answer)}
           onChange={(fields, immediate) => changeOne(answer, fields, immediate)}
         />
+        {canWrite && answer.state === 'LISTED' && answer.entry?._id && supportsEntryDetails(id)
+          ? entryEditor?.(id, String(answer.entry._id)) : undefined}
         {canWrite ? undefined : <span className="why">{wordsOf(whyNot(answer))}</span>}
         {isReconnectableError(answer) && signIns[id] ? reconnectButton(answer) : undefined}
       </>

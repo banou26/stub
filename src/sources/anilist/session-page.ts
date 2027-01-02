@@ -22,7 +22,12 @@ import { viewerStateOf } from './session'
  */
 export type SessionRateLimit = { limit: number | null, remaining: number | null, reset: number | null, retryAfter: number | null }
 
-export type SessionRequest = { query: string, variables?: Record<string, unknown> }
+export type SessionRequest = {
+  query: string
+  variables?: Record<string, unknown>
+  /** Guarded writes belong only to the session that answered the preceding check. */
+  noRetry?: boolean
+}
 
 /** A GraphQL answer as the page received it: AniList reports errors in the body, often beside a 200. */
 export type SessionResponse = { status: number, body: AnilistBody | null, rateLimit: SessionRateLimit }
@@ -83,7 +88,7 @@ export const createPageApi = (
     return token
   }
 
-  const graphql = async ({ query, variables }: SessionRequest): Promise<SessionResponse> => {
+  const graphql = async ({ query, variables, noRetry }: SessionRequest): Promise<SessionResponse> => {
     for (let attempt = 0; ; attempt++) {
       const current = await csrf(attempt > 0)
       if (!current) throw saidError(forPage.formatMessage({ id: 'anilist.co served no CSRF token to this page', defaultMessage: 'anilist.co served no CSRF token to this page' }))
@@ -99,7 +104,7 @@ export const createPageApi = (
         body: JSON.stringify({ query: `# stub ${nonce()}\n${query}`, variables: variables ?? {} }),
       })
       const body = parse(await response.text())
-      if (attempt === 0 && isGateRejection(response.status, body ?? undefined)) continue
+      if (!noRetry && attempt === 0 && isGateRejection(response.status, body ?? undefined)) continue
       return { status: response.status, body, rateLimit: rateLimitOf(response.headers) }
     }
   }

@@ -11,6 +11,7 @@ import { DISABLED_SOURCES_KEY as OFF, readDisabledSources, watchDisabledSources 
 import { HIDDEN_ICONS_KEY as ICONS, readHiddenIcons } from '../../src/sources/hidden-icons'
 import { MERGE_ORDER_KEY as MERGE } from '../../src/sources/merge-order'
 import { PLAY_ORDER_KEY as PLAY, readPlayOrder } from '../../src/sources/play-order'
+import { AUTOMATIC_COMPLETION_KEY } from '../../src/utils/automatic-completion'
 import { AUTOPLAY_KEY as AUTOPLAY, readAutoplay, watchAutoplay } from '../../src/utils/autoplay'
 import { BLUR_EPISODE_SCORES_KEY as BLUR_EPISODE_SCORES, readBlurEpisodeScores, watchBlurEpisodeScores } from '../../src/utils/blur-episode-scores'
 import { TITLE_LANGUAGE_KEY } from '../../src/utils/title-preference'
@@ -77,17 +78,20 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 50))
 describe('settings on the FKN account', () => {
   test.each(['locked', 'offline'])('switching accounts while %s immediately drops the previous viewer’s preferences', async reason => {
     const world = fknWorld()
-    holds(world, 'alice', { [TITLE_LANGUAGE_KEY]: 'jp', [GAMEPAD_KEY]: 'on', [HISTORY_BUTTONS_KEY]: 'on' })
+    holds(world, 'alice', { [TITLE_LANGUAGE_KEY]: 'jp', [GAMEPAD_KEY]: 'on', [HISTORY_BUTTONS_KEY]: 'on', [AUTOMATIC_COMPLETION_KEY]: 'off' })
     holds(world, 'bob', { [TITLE_LANGUAGE_KEY]: 'jp-en' })
     const browser = world.browser({ account: 'alice', locked: reason === 'locked' ? ['bob'] : [] })
     const viewer = site(browser)
     await viewer.sync.check()
     expect(viewer.settings.getItem(TITLE_LANGUAGE_KEY)).toBe('jp')
+    expect(viewer.settings.getItem(AUTOMATIC_COMPLETION_KEY)).toBe('off')
     viewer.heard.length = 0
     if (reason === 'offline') browser.state.reachable = false
     browser.account.signIn('bob')
     expect(viewer.settings.getItem(TITLE_LANGUAGE_KEY)).toBeNull()
     expect(viewer.settings.getItem(GAMEPAD_KEY)).toBeNull()
+    expect(viewer.settings.getItem(AUTOMATIC_COMPLETION_KEY)).toBeNull()
+    expect(viewer.heard).toContain(AUTOMATIC_COMPLETION_KEY)
     expect(viewer.heard).toContain(GAMEPAD_KEY)
     await viewer.sync.check()
     expect(viewer.settings.getItem(HISTORY_BUTTONS_KEY)).toBeNull()
@@ -99,7 +103,7 @@ describe('settings on the FKN account', () => {
     expect(browser.state.writes).toHaveLength(0)
   })
 
-  test('title, spoiler and navigation choices follow the active account, including a return to defaults', async () => {
+  test('title, playback, spoiler and navigation choices follow the active account, including a return to defaults', async () => {
     const world = fknWorld()
     const from = site(world.browser({ account: 'alice' }))
     const to = site(world.browser({ account: 'alice' }))
@@ -107,7 +111,7 @@ describe('settings on the FKN account', () => {
     await from.sync.check()
     const preferences = {
       [TITLE_LANGUAGE_KEY]: 'jp', [HIDE_EPISODE_SPOILERS_KEY]: 'on', [HISTORY_BUTTONS_KEY]: 'on', [GAMEPAD_KEY]: 'on',
-      [AUTO_SKIP_KEY]: 'on', [SKIP_FILLER_KEY]: 'on', [MISSED_SEQUELS_KEY]: 'on',
+      [AUTO_SKIP_KEY]: 'on', [SKIP_FILLER_KEY]: 'on', [MISSED_SEQUELS_KEY]: 'on', [AUTOMATIC_COMPLETION_KEY]: 'off',
     }
     for (const [key, value] of Object.entries(preferences)) await from.set(key, value)
     await to.sync.check()

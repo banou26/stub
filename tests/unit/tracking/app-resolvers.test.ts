@@ -158,6 +158,52 @@ const settled = (count: number) => (result: any) =>
 const live: { close: () => void }[] = []
 afterEach(() => { while (live.length) live.pop()!.close() })
 
+test('entry details require one supported provider and never replace the common tracking row', async () => {
+  const reads: unknown[] = []
+  const anilist = providerServer('anilist', {
+    Subscription: {
+      tracking: {
+        subscribe: async function* (_: unknown, { input }: { input: unknown }) {
+          reads.push(input)
+          const entry = { _id: 'anilist:42', tracker: 'anilist', notes: 'Only in the editor', isPrivate: true, favorite: false }
+          yield { tracking: {
+            _id: 'tracking', answers: [{ _id: 'answer', tracker: { ...OTHER, id: 'anilist' }, state: 'LISTED', entry, candidates: [] }],
+          } }
+        },
+      },
+    },
+  })
+  const server = providerServer('app', trackingResolvers([...providers, entry('anilist', anilist)], trackerOf))
+  const read = (details: boolean, trackers?: string[]) => {
+    const request = subscribe(server, TRACKING.replace('_id progress score', '_id notes isPrivate favorite'), { input: { uri: URI, details, trackers } })
+    live.push(request)
+    return request
+  }
+  const regular = (await read(false).until(settled(3))).data.tracking
+  expect(regular.answers[2].entry).toEqual({ _id: 'anilist:42', notes: null, isPrivate: null, favorite: null })
+  const edit = (await read(true, ['anilist']).until(settled(1))).data.tracking
+  expect(edit._id).not.toBe(regular._id)
+  expect(edit.answers[0].entry).toEqual({ _id: 'anilist:42', notes: 'Only in the editor', isPrivate: true, favorite: false })
+  for (const targets of [undefined, ['other'], ['anilist', 'stub']]) {
+    expect((await read(true, targets).next()).data.tracking).toBeNull()
+  }
+  expect(reads).toEqual([{ uri: URI }, { uri: URI, details: true, trackers: ['anilist'] }])
+})
+
+test('an editor cannot forward personal fields or an edit guard to another tracker', async () => {
+  otherWrites.length = 0
+  for (const extra of [
+    { trackers: ['other'], entry: { notes: 'For one account' } },
+    { trackers: ['other'], entry: { favorite: false } },
+    { trackers: ['stub', 'other'], editId: 'stub:1', stubDevice: 'device', entry: { rewatchCount: 2 } },
+    { trackers: ['other'], editId: 'anilist:42', entry: { isPrivate: false, customLists: [] } },
+  ]) {
+    const result = await yogaClient(app).mutation(SAVE, { input: { uri: URI, ...extra } }).toPromise()
+    expect(result.data.saveListEntry).toEqual(extra.trackers.map(tracker => expect.objectContaining({ tracker, outcome: 'REFUSED' })))
+  }
+  expect(otherWrites).toEqual([])
+})
+
 test('every provider answers alone and the page gets each answer beside the summary', async () => {
   const tracking = subscribe(app, TRACKING, { input: { uri: URI } })
   live.push(tracking)

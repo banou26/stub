@@ -11,6 +11,7 @@ import type { PlaybackSource } from '../../../src/party/plugin-link'
 import type { PlaybackState } from '../../../src/party/protocol'
 
 import { pluginPlaybackLink } from '../../../src/party/plugin-link'
+import { automaticCompletion } from '../../../src/utils/automatic-completion'
 
 const answer = (id: string, name: string, state: string, entry?: object) =>
   ({ _id: `answer:${id}`, state, candidates: [], error: null, episodeCount: 12, tracker: { id, name, canWrite: true }, entry: entry ?? null })
@@ -299,6 +300,24 @@ test('a save that does not land shows as the tracking row shows it, and Retry se
   await settle()
   expect(sent.map(({ entry }) => entry)).toEqual([{ progress: 5 }, { progress: 5 }])
   expect(host.querySelector('[data-note="anilist"]')).toBeNull()
+})
+
+test('turning completion off retires an unsuccessful automatic mark before a manual score edit', async () => {
+  const data = new Map<string, string>()
+  vi.stubGlobal('localStorage', { getItem: (key: string) => data.get(key) ?? null, setItem: (key: string, value: string) => data.set(key, value) })
+  tracking = { summary: null, disagreements: [], answers: [listedAt(4)] }
+  outcome = { outcome: 'FAILED', error: 'AniList answered 502' }
+  const { host, link } = page({ episode: 12 })
+  await link.report(playing(900))
+  expect(sent[0]?.entry).toEqual({ progress: 12, status: 'COMPLETED' })
+  await act(async () => { automaticCompletion.set(false) })
+  expect(notes(host)).toEqual([])
+  outcome = { outcome: 'SAVED' }
+  await act(async () => { host.querySelector<HTMLButtonElement>('.star')!.click() })
+  const scores = host.querySelectorAll<HTMLButtonElement>('[aria-label="Score"] button')
+  await act(async () => { scores[4]!.click() })
+  await settle()
+  expect(sent[1]?.entry).toEqual({ score: expect.any(Number) })
 })
 
 // a save there marks the one episode it names, so the next episode's save alone would leave 5 unmarked

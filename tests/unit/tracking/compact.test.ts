@@ -341,6 +341,33 @@ describe('the save queue', () => {
     return { send, queue, pending, settle }
   }
 
+  test.each([true, false])('discarding a failed completion preserves earlier manual changes, failure arrived first: %s', async settled => {
+    const { queue, settle, pending } = setup()
+    queue.stage({ a: { progress: 4, score: 60 } }, false)
+    queue.stage({ a: { progress: 12, status: 'COMPLETED' } }, true, 'completion')
+    expect(pending[0]?.fields).toEqual({ progress: 12, status: 'COMPLETED', score: 60 })
+    if (settled) await settle(0, { outcome: 'FAILED' })
+    queue.discardCompletions()
+    if (!settled) await settle(0, { outcome: 'FAILED' })
+    queue.stage({ a: { score: 40 } }, true)
+    expect(pending[1]?.fields).toEqual({ progress: 4, score: 40 })
+  })
+
+  test('opting out retires queued episode marks without dropping a manual edit behind a slow save', async () => {
+    const { queue, settle, pending } = setup(() => true)
+    queue.stage({ a: { progress: 4 } }, true, 'completion')
+    queue.stage({ a: { progress: 5 } }, true, 'completion')
+    queue.stage({ a: { progress: 6 } }, true, 'completion')
+    queue.stage({ a: { score: 55 } }, true, 'card')
+    queue.discardCompletions()
+    expect(queue.state('a').busy).toBe(true)
+    await settle(0, { outcome: 'FAILED' })
+    expect(pending.map(save => save.fields)).toEqual([{ progress: 4 }, { score: 55 }])
+    await settle(1, { outcome: 'SAVED' })
+    expect(queue.state('a').failed).toBeUndefined()
+    expect(queue.idle()).toBe(true)
+  })
+
   test('three + clicks within a second give one send per tracker with the last value', async () => {
     const { send, queue } = setup()
     for (const progress of [14, 15, 16]) {
@@ -474,8 +501,8 @@ describe('the save queue', () => {
 
   test("dropping a tracker keeps what its card staged, even behind a send in flight, and drops the row's", async () => {
     const { send, queue, settle } = setup()
-    queue.stage({ a: { progress: 5 } }, true, true)
-    queue.stage({ a: { remove: true } }, true, true)
+    queue.stage({ a: { progress: 5 } }, true, 'card')
+    queue.stage({ a: { remove: true } }, true, 'card')
     queue.stage({ a: { status: 'PAUSED' } }, false)
     queue.drop('a')
     await settle(0, { outcome: 'SAVED' })

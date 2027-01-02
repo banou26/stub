@@ -132,7 +132,7 @@ test('#playback shows Playback, autoplay on until turned off, and the audio and 
   const host = await open('#playback')
   expect(shown(host)).toEqual({ panels: ['playback'], heading: 'Playback', current: ['Playback'], accountRows: 0 })
   const autoplay = () => host.querySelector<HTMLInputElement>('input[role="switch"]')!
-  expect([...host.querySelectorAll('input[role="switch"]')].map(input => input.closest('label')?.textContent)).toEqual(['Autoplay next episode', 'Skip filler during autoplay', 'Skip repeated openings, endings and recaps', 'Open episodes in a new tab', 'Blur episode ratings', 'Hide episode spoilers', 'Always show subtitles'])
+  expect([...host.querySelectorAll('input[role="switch"]')].map(input => input.closest('label')?.textContent)).toEqual(['Autoplay next episode', 'Skip filler during autoplay', 'Skip repeated openings, endings and recaps', 'Mark as watched at 85%', 'Open episodes in a new tab', 'Blur episode ratings', 'Hide episode spoilers', 'Always show subtitles'])
   const selects = [...host.querySelectorAll('[data-section] select')]
   expect(selects.map(select => document.getElementById(select.getAttribute('aria-labelledby')!)?.textContent)).toEqual(['Watch sources view', 'Audio language', 'Subtitle language'])
   expect(host.querySelector('[data-section] p'), 'labels only').toBeNull()
