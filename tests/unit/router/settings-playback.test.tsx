@@ -191,7 +191,7 @@ describe('in French', () => {
   test('the rows read in French, each language named as a menu row writes it, with a capital', () => {
     const { host, options } = render()
     expect([...host.querySelectorAll('h3, label')].map(element => element.textContent)).toEqual([
-      'Lecture automatique de l’épisode suivant', 'Ouvrir les épisodes dans un nouvel onglet', 'Flouter les notes des épisodes', 'Affichage des sources de lecture', 'Langue audio', 'Langue des sous-titres', 'Toujours afficher les sous-titres',
+      'Lecture automatique de l’épisode suivant', 'Ouvrir les épisodes dans un nouvel onglet', 'Flouter les notes des épisodes', 'Masquer les spoilers des épisodes', 'Affichage des sources de lecture', 'Langue audio', 'Langue des sous-titres', 'Toujours afficher les sous-titres',
     ])
     expect(options('watch-source-view')).toEqual([['cards', 'Cartes'], ['list', 'Liste']])
     expect(options('audio-language').slice(0, 4)).toEqual([['', 'Automatique (Français)'], ['original', 'Version originale'], ['de', 'Allemand'], ['en', 'Anglais']])

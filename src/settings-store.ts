@@ -100,3 +100,15 @@ export type Settings = ReturnType<typeof createSettings>
 
 /** This browser's settings, one store for every reader on the page. */
 export const settings = createSettings()
+
+/** A switch that follows the account. Its default is off and keeps no device key. */
+export const toggleSetting = (key: string) => ({
+  read: () => settings.getItem(key) === 'on',
+  watch: (listener: () => void) => settings.watch(key, listener),
+  set: (on: boolean) => {
+    try {
+      if (on) settings.setItem(key, 'on')
+      else settings.removeItem(key)
+    } catch {}
+  },
+})

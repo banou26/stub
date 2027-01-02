@@ -421,13 +421,15 @@ test('every Settings select draws its own inset chevron and all six categories f
   }
 })
 
-test('Playback has four switches, autoplay and blur episode ratings on by default, open episodes in a new tab off by default, and changes stay across a reload', async ({ page }) => {
+test('Playback preferences and the separate spoiler controls survive a reload', async ({ page }) => {
   await page.goto(`${origin}/settings#playback`)
   await expect(panel(page)).toHaveAttribute('data-section', 'playback')
   const autoplay = page.getByRole('switch', { name: 'Autoplay next episode', exact: true })
   const openInNewTab = page.getByRole('switch', { name: 'Open episodes in a new tab', exact: true })
   const blurEpisodeScores = page.getByRole('switch', { name: 'Blur episode ratings', exact: true })
-  await expect(page.getByRole('switch'), 'autoplay, Open episodes in a new tab, Blur episode ratings and Always show subtitles').toHaveCount(4)
+  const spoilers = page.getByRole('switch', { name: 'Hide episode spoilers' })
+  await expect(spoilers).not.toBeChecked()
+  await expect(page.getByRole('switch')).toHaveCount(5)
   await expect(autoplay).toBeChecked()
   await expect(openInNewTab).not.toBeChecked()
   await expect(blurEpisodeScores).toBeChecked()
@@ -446,6 +448,13 @@ test('Playback has four switches, autoplay and blur episode ratings on by defaul
   await expect(autoplay, 'kept in this browser').not.toBeChecked()
   await expect(openInNewTab, 'kept in this browser').toBeChecked()
   await expect(blurEpisodeScores, 'kept in this browser').not.toBeChecked()
+  await spoilers.click()
+  await expect(blurEpisodeScores).toBeDisabled()
+  await page.reload()
+  await expect(spoilers).toBeChecked()
+  await spoilers.click()
+  await expect(blurEpisodeScores).toBeEnabled()
+  await expect(blurEpisodeScores).not.toBeChecked()
 
   await autoplay.click()
   await openInNewTab.click()

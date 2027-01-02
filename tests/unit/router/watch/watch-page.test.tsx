@@ -354,7 +354,7 @@ vi.mock('../../../../src/embed-subtitles', () => ({
 }))
 // lucide-react is CommonJS and requires react under node; no behaviour here
 vi.mock('lucide-react', () => Object.fromEntries(
-  ['ArrowLeft', 'Captions', 'Check', 'ChevronDown', 'ChevronLeft', 'ChevronRight', 'ChevronsLeft', 'ChevronsRight', 'ChevronsLeftRight', 'ChevronsRightLeft', 'Copy', 'Download', 'ExternalLink', 'Frown', 'Info', 'LayoutGrid', 'List', 'LoaderCircle', 'Meh', 'Minus', 'Music', 'Play', 'Plus', 'Search', 'Share2', 'SlidersHorizontal', 'Smile', 'Sparkles', 'Star', 'X'].map(name => [name, () => null])))
+  ['ArrowLeft', 'Captions', 'Check', 'ChevronDown', 'ChevronLeft', 'ChevronRight', 'ChevronsLeft', 'ChevronsRight', 'ChevronsLeftRight', 'ChevronsRightLeft', 'Copy', 'Download', 'ExternalLink', 'Eye', 'EyeOff', 'Frown', 'Info', 'LayoutGrid', 'List', 'LoaderCircle', 'Meh', 'Minus', 'Music', 'Play', 'Plus', 'Search', 'Share2', 'SlidersHorizontal', 'Smile', 'Sparkles', 'Star', 'X'].map(name => [name, () => null])))
 vi.stubGlobal('__STUB_EMBED_PAGE__', '/embed.html')
 // the page's own address, which live activity links to
 vi.stubGlobal('location', { origin: 'https://stub.fkn.app', hostname: 'stub.fkn.app' })
@@ -1656,6 +1656,23 @@ test('at the end, the next episode opens on the same site once the countdown is 
   await report(ended)
   await wait(UP_NEXT_MS * 2)
   expect(navigate).toHaveBeenCalledTimes(1)
+})
+
+test('spoiler protection keeps the current title, hides unwatched neighbours and keeps the next source', async () => {
+  stored.set('stub.episodes.hide-spoilers', 'on')
+  stored.set('stub.player.positions', JSON.stringify([['cr:GX1', 100]]))
+  const { host } = await atTheEnd()
+  expect(host.querySelector('.episode-title')?.textContent).toBe('E2 - Title 2')
+  expect(episodeLinks(host)).toEqual([
+    ['Previous episode', watchPath(1, 'cr:GX1'), 'E1 - Title 1'],
+    ['Next episode', watchPath(3, 'cr:GX3'), 'Episode 3'],
+  ])
+  expect(host.querySelector('.episode-step.next .step-target')?.textContent).toBe('Episode 3')
+  await report(played, ended)
+  expect(host.querySelector('.up-next.counting')?.getAttribute('title')).toBe('Episode 3')
+  expect(host.innerHTML).not.toContain('Title 3')
+  await wait(UP_NEXT_MS)
+  expect(navigate).toHaveBeenCalledExactlyOnceWith(watchPath(3, 'cr:GX3'))
 })
 
 test('a scrub to the end while paused, once the episode played, counts down too', async () => {

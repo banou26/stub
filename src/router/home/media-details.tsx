@@ -7,7 +7,7 @@ import type { WatchSource } from '../../components/source-selector'
 import type { SourceAccess } from '../../plugin-api'
 
 import { css } from '@emotion/react'
-import { LucidePlay } from 'lucide-react'
+import { Eye, EyeOff, LucidePlay } from 'lucide-react'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { defineMessages, useIntl } from 'react-intl'
 import { useSubscription } from 'urql'
@@ -26,6 +26,7 @@ import { FilmProgress, WatchProgress } from '../../components/watch-progress'
 import { isMovieMedia } from './movie'
 import { MEDIA_TRACKING } from '../../components/media-tracking-query'
 import { trackingId } from '../../tracking/aggregate'
+import { WATCHED_AT } from '../../tracking/watched'
 import { AggregatedUri, fromAggregatedUri, matchAggregatedUris } from '../../utils/uri'
 import { releasedAtOf, scheduledAt, timedAt, unreleasedEpisodes, unreleasedOf } from './episodes'
 import { nextThumbnail } from '../../utils/thumbnails'
@@ -33,6 +34,7 @@ import { getRoutePath, Route } from '../path'
 import { releaseDateAttribute, releaseDateDisplay } from '../../utils/release-date'
 import { formatCountdown } from '../../utils/countdown'
 import { readBlurEpisodeScores, watchBlurEpisodeScores } from '../../utils/blur-episode-scores'
+import { hideEpisodeSpoilers } from '../../utils/episode-spoilers'
 import { readOpenInNewTab, watchOpenInNewTab } from '../../utils/open-in-new-tab'
 import { safeHttpUrl, sourceWebsite } from '../../utils/url'
 import { useNow } from '../../utils/use-now'
@@ -49,7 +51,7 @@ import { NON_WATCH_ORIGINS } from '../../sources/built-in'
 import { episodeOriginIds } from './episode-origins'
 import { namesSameWork, pageMedium } from './modal-media'
 import { currentEpisode, playTarget, watchedEpisode, type Tracked } from '../title/facts'
-import { newestKept, playedShare, usePositions } from '../../utils/watch-positions'
+import { newestKept, playedShare, usePositions, type KeptPosition } from '../../utils/watch-positions'
 
 export const GET_MEDIA_DETAILS = gql(`
   subscription GetMediaDetails($input: MediaInput!, $descriptionInput: MediaDescriptionInput!, $details: Boolean! = false) {
@@ -633,7 +635,7 @@ const episodesStyle = css`
       box-shadow: inset calc(0.3rem * var(--inline-sign, 1)) 0 0 #fff;
     }
 
-    &.unreleased {
+    &.unreleased:not(:has(.episode-details)) {
       opacity: 0.45;
     }
 
@@ -664,6 +666,35 @@ const episodesStyle = css`
         width: 100%;
         height: 100%;
         object-fit: cover;
+      }
+
+      &[data-hidden] > img {
+        filter: blur(1.2rem) brightness(.6);
+        transform: scale(1.3);
+      }
+
+      .episode-details {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        padding: .4rem;
+        border: none;
+        border-radius: inherit;
+        background: transparent;
+        color: white;
+        cursor: pointer;
+        pointer-events: auto;
+
+        &[aria-expanded=true] { place-items: start end; }
+        &:focus-visible { outline: 2px solid white; outline-offset: -2px; }
+        svg {
+          box-sizing: content-box;
+          padding: .6rem;
+          background: rgba(0, 0, 0, .65);
+          border-radius: 50%;
+        }
+        &:hover svg { background: #000; }
       }
     }
 
@@ -865,33 +896,34 @@ const episodesStyle = css`
 `
 
 const Episode = (
-  { episode, index, mediaUri, sourceUri, current, origins, loading, unreleased, airingAt, scheduled, now, watched, progress, openInNewTab = false, blurRatings = true }:
+  { episode, index, mediaUri, sourceUri, current, origins, loading, unreleased, airingAt, scheduled, now, watched, progress, openInNewTab, blurRatings, protect }:
   {
     episode: ListEpisode, index: number, mediaUri: string, sourceUri?: string, current: boolean, origins: readonly Origin[], loading: boolean
-    unreleased: boolean, airingAt?: string, scheduled?: string, now: number, watched: boolean, progress?: number, openInNewTab?: boolean, blurRatings?: boolean
+    unreleased: boolean, airingAt?: string, scheduled?: string, now: number, watched: boolean, progress?: number, openInNewTab: boolean, blurRatings: boolean, protect: boolean
   }
 ) => {
   const intl = useIntl()
   // one thumbnail per source, score first; a host that refuses this viewer must not blank the row
   const [failedThumbnails, setFailedThumbnails] = useState<ReadonlySet<string>>(() => new Set())
-  const [ratingRevealed, setRatingRevealed] = useState(false)
-  const prevUriRef = useRef(episode.uri)
-  useEffect(() => {
-    if (episode.uri !== prevUriRef.current) {
-      if (!matchAggregatedUris(prevUriRef.current as AggregatedUri, episode.uri as AggregatedUri)) {
-        setRatingRevealed(false)
-      }
-      prevUriRef.current = episode.uri
-    }
-  }, [episode.uri])
+  // A row can be reused for another season's episode before an effect could hide its details.
+  const [shown, setShown] = useState<{ media: string, episode: string }>()
+  const revealed = !!shown && namesSameWork(shown.media, mediaUri) && namesSameWork(shown.episode, episode.uri)
+  const toggle = () => setShown(revealed ? undefined : { media: mediaUri, episode: episode.uri })
   const thumbnail = nextThumbnail(episode.thumbnails, failedThumbnails)
   const releasedAt = airingAt ?? scheduled ?? releasedAtOf(episode)
   const airsIn = unreleased && airingAt ? formatCountdown(Date.parse(airingAt) - now) : undefined
   const released = airsIn ? intl.formatMessage({ id: 'in {countdown}', defaultMessage: 'in {countdown}' }, { countdown: airsIn }) : releaseDateDisplay(releasedAt, { upcoming: unreleased, locale: intl.locale })
   const sources = unreleased ? [] : watchSources(episode, mediaUri, origins)
   const bar = unreleased ? undefined : progress ?? (watched ? 1 : undefined)
-  const namedTitle = episode.titles?.at(0)?.title
-  const episodeTitle = namedTitle ?? (unreleased ? intl.formatMessage({ id: 'Unreleased episode', defaultMessage: 'Unreleased episode' }) : intl.formatMessage({ id: 'Episode {number}', defaultMessage: 'Episode {number}' }, { number: index + 1 }))
+  const hidden = protect && !revealed
+  const number = episode.episodeNumber ?? index + 1
+  const detailsAction = protect && (thumbnail || episode.titles?.[0]?.title || episode.shortDescriptions?.[0]?.shortDescription || (!unreleased && episode.averageScore != null))
+    ? hidden
+      ? intl.formatMessage({ id: 'Show episode {number} details', defaultMessage: 'Show episode {number} details' }, { number })
+      : intl.formatMessage({ id: 'Hide episode {number} details', defaultMessage: 'Hide episode {number} details' }, { number })
+    : undefined
+  const namedTitle = hidden ? undefined : episode.titles?.at(0)?.title
+  const episodeTitle = namedTitle ?? (unreleased ? intl.formatMessage({ id: 'Unreleased episode', defaultMessage: 'Unreleased episode' }) : intl.formatMessage({ id: 'Episode {number}', defaultMessage: 'Episode {number}' }, { number }))
   const episodeLabel = namedTitle
     ? (episode.episodeNumber != null ? `${episode.episodeNumber} ${namedTitle}` : namedTitle)
     : episodeTitle
@@ -912,8 +944,14 @@ const Episode = (
           : undefined
       }
       <div className="number">{episode.episodeNumber}</div>
-      <div className="thumbnail">
-        {thumbnail ? <img src={thumbnail} onError={() => setFailedThumbnails(prev => new Set(prev).add(thumbnail))}/> : undefined}
+      <div className="thumbnail" data-hidden={hidden || undefined}>
+        {thumbnail ? <img src={thumbnail} alt="" onError={() => setFailedThumbnails(prev => new Set(prev).add(thumbnail))}/> : undefined}
+        {detailsAction && (
+          <button type="button" className="episode-details" aria-expanded={revealed}
+            aria-label={detailsAction} title={detailsAction} onClick={toggle}>
+            {hidden ? <Eye size={19} aria-hidden="true"/> : <EyeOff size={16} aria-hidden="true"/>}
+          </button>
+        )}
         <WatchProgress share={bar}/>
       </div>
       <div className="content">
@@ -925,7 +963,7 @@ const Episode = (
           </span>
         </div>
         {
-          episode.shortDescriptions?.at(0)
+          !hidden && episode.shortDescriptions?.at(0)
             ? (
               <div className="description" dir="auto">
                 <TextEllipsis className="ellipsis">
@@ -943,28 +981,28 @@ const Episode = (
             : undefined
         }
         {
-          !unreleased && episode.averageScore != null
+          !hidden && !unreleased && episode.averageScore != null
             ? blurRatings
               ? (
                 <button
                   type="button"
-                  className={ratingRevealed ? 'episode-rating revealed' : 'episode-rating'}
+                  className={revealed ? 'episode-rating revealed' : 'episode-rating'}
                   data-episode-rating
-                  data-revealed={String(ratingRevealed)}
-                  aria-pressed={ratingRevealed}
-                  aria-label={ratingRevealed
+                  data-revealed={String(revealed)}
+                  aria-pressed={revealed}
+                  aria-label={revealed
                     ? undefined
                     : intl.formatMessage({ id: 'Show episode rating', defaultMessage: 'Show episode rating' })}
-                  title={ratingRevealed
+                  title={revealed
                     ? intl.formatMessage({ id: 'Hide episode rating', defaultMessage: 'Hide episode rating' })
                     : intl.formatMessage({ id: 'Show episode rating', defaultMessage: 'Show episode rating' })}
                   onClick={event => {
                     event.preventDefault()
                     event.stopPropagation()
-                    setRatingRevealed(revealed => !revealed)
+                    toggle()
                   }}
                 >
-                  <span className="value" aria-hidden={!ratingRevealed}>
+                  <span className="value" aria-hidden={!revealed}>
                     <StarScore percent={episode.averageScore}/>
                   </span>
                 </button>
@@ -990,9 +1028,12 @@ const Episode = (
 // a cour
 const EPISODES_PAGE = 12
 
-// SAME_AS only, the sources that play this episode, as in `watchSources`
-const playableUris = (episode: ListEpisode) =>
-  (episode.handles ?? []).filter(handle => handle.relation === 'SAME_AS').map(handle => handle.node.uri)
+/** The episode list and player navigation must agree on which episode titles can be shown. */
+export const episodeProgress = (episode: ListEpisode, tracked: Tracked, count?: number | null, positions?: KeptPosition[]) => {
+  const uris = (episode.handles ?? []).filter(handle => handle.relation === 'SAME_AS').map(handle => handle.node.uri)
+  const progress = playedShare(newestKept(uris, positions), episode.runtime)
+  return { progress, watched: watchedEpisode(episode.episodeNumber, tracked, count) || (progress ?? 0) >= WATCHED_AT }
+}
 
 /** `count` rows' placeholders, for a list whose rows have not arrived. */
 export const EpisodesPlaceholder = ({ count = 3 }: { count?: number }) => (
@@ -1085,6 +1126,7 @@ export const Episodes = ({ media, tracked, current, mediaUri = media.uri, source
   const positions = usePositions()
   const openInNewTab = useSetting(readOpenInNewTab, watchOpenInNewTab)
   const blurEpisodeScores = useSetting(readBlurEpisodeScores, watchBlurEpisodeScores)
+  const hideSpoilers = useSetting(hideEpisodeSpoilers.read, hideEpisodeSpoilers.watch)
   if (!media.episodes.length) {
     return media.settled
       ? <div className="episodes" css={episodesStyle}><div className="empty">{intl.formatMessage({ id: 'No episodes found', defaultMessage: 'No episodes found' })}</div></div>
@@ -1123,11 +1165,12 @@ export const Episodes = ({ media, tracked, current, mediaUri = media.uri, source
           <div className={settled === undefined ? 'episodes' : 'episodes marks'} css={episodesStyle} ref={rows}>
             {page.map((episode, at) => {
               const index = offset + at
-              const saved = newestKept(playableUris(episode), positions)
+              const { watched, progress } = episodeProgress(episode, tracked, media.episodeCount, positions)
+              const protect = hideSpoilers && (unreleased[index] || !watched)
               const scheduled = unreleased[index] ? schedule.get(episode.episodeNumber) : undefined
               return (
                 <Episode
-                  key={episode.episodeNumber ?? episode.uri ?? index}
+                  key={`${protect ? 'hidden' : 'normal'}:${episode.episodeNumber ?? episode.uri ?? index}`}
                   episode={episode}
                   index={index}
                   mediaUri={mediaUri}
@@ -1139,10 +1182,11 @@ export const Episodes = ({ media, tracked, current, mediaUri = media.uri, source
                   airingAt={scheduledAt(episode, media.nextAiringEpisode) ?? (index === next ? scheduled ?? timedAt(episode) : undefined)}
                   scheduled={scheduled}
                   now={now}
-                  watched={watchedEpisode(episode.episodeNumber, tracked, media.episodeCount)}
-                  progress={playedShare(saved, episode.runtime)}
+                  watched={watched}
+                  progress={progress}
+                  protect={protect}
                   openInNewTab={openInNewTab}
-                  blurRatings={blurEpisodeScores}
+                  blurRatings={!hideSpoilers && blurEpisodeScores}
                 />
               )
             })}

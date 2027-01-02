@@ -52,12 +52,13 @@ import { hearUnplayable } from '../../embed-unplayable'
 import { serveEmbedTitle } from '../../embed-title'
 import { embedTracks, type TracksLink } from '../../embed-tracks'
 import { entryLabel, entryLabelParts, isSingleFilm } from '../../utils/episode-label'
+import { hideEpisodeSpoilers } from '../../utils/episode-spoilers'
 import { useNow } from '../../utils/use-now'
 import { useDocumentTitle } from '../../utils/use-document-title'
 import { useDisplayTitle } from '../../utils/use-title-preference'
 import { declaredAccess, usePluginStatuses } from '../../utils/use-plugin-statuses'
 import { AggregatedUri, asAggregatedUri, extractAggregatedUriOrigin, fromAggregatedUri, fromUri, matchAggregatedUris, decodeRouteUri, routeMediaUri } from '../../utils/uri'
-import { Episodes, EpisodesPlaceholder, useTrackingSummary } from '../home/media-details'
+import { Episodes, EpisodesPlaceholder, episodeProgress, useTrackingSummary } from '../home/media-details'
 import { unreleasedOf } from '../home/episodes'
 import { currentMedia, notKept } from '../home/modal-media'
 import { isMovieMedia } from '../home/movie'
@@ -1275,6 +1276,14 @@ const Watch = () => {
   // only a run's first or last episode has a neighbour in another run, so only there is it asked for
   const before = useRun(media && index === 0 ? adjacentRun(media, -1) : undefined)
   const after = useRun(media && index >= 0 && index === episodes.length - 1 ? adjacentRun(media, 1) : undefined)
+  // The episode list can show another season while the original episode keeps playing.
+  const [season, setSeason] = useState<{ uri: string, on: string }>()
+  const picked = season?.on === params.episodeUri ? playing?.seasons?.find(each => each.uri === season.uri && !playingUris.includes(each.uri)) : undefined
+  const pickedUri = picked && asAggregatedUri(picked.uri)
+  const pickedRun = useRun(pickedUri)
+  const listed = picked ? pickedRun : playing
+  const tracked = useTrackingSummary(listed?.uri, listed?.categories)
+  const hideSpoilers = useSetting(hideEpisodeSpoilers.read, hideEpisodeSpoilers.watch)
   // the address's own spelling of this run, so a link inside it keeps the page's subscription
   const { previous, next } = neighbours([before, media ? { ...media, uri: params.mediaUri } : undefined, after], index, new Date(now))
   const playingOrigin = selectedSourceUri ? fromUri(selectedSourceUri as `${string}:${string}`).origin : undefined
@@ -1283,14 +1292,17 @@ const Watch = () => {
   const linkTo = (target: typeof next): EpisodeLink | undefined => {
     if (!target?.episode.uri) return undefined
     const run = [before, media, after].find(each => each?.episodes.includes(target.episode))
+    const hidden = hideSpoilers && !isSingleFilm(run)
+      && !episodeProgress(target.episode, run?.uri === listed?.uri ? tracked : undefined, run?.episodeCount).watched
+    const label = hidden ? { episodeNumber: target.episode.episodeNumber } : target.episode
     return {
       href: getRoutePath(Route.WATCH, {
         mediaUri: target.mediaUri,
         episodeUri: target.episode.uri,
         sourceUri: sourceOf(playableHandlesOf(target.episode.handles)),
       }),
-      title: entryLabel(run, target.episode),
-      parts: entryLabelParts(run, target.episode),
+      title: entryLabel(run, label),
+      parts: entryLabelParts(run, label),
     }
   }
   const previousLink = linkTo(previous)
@@ -1440,13 +1452,6 @@ const Watch = () => {
     })
   }, [viaPlugin, readyEmbedUrl, externalSubtitles.canBrowse, externalSubtitles.bundle, externalSubtitles.selectRequest])
 
-  // the episode list shows the run playing, or another season of the show the viewer picked while this episode plays
-  const [season, setSeason] = useState<{ uri: string, on: string }>()
-  const picked = season?.on === params.episodeUri ? playing?.seasons?.find(each => each.uri === season.uri && !playingUris.includes(each.uri)) : undefined
-  const pickedUri = picked && asAggregatedUri(picked.uri)
-  const pickedRun = useRun(pickedUri)
-  const listed = picked ? pickedRun : playing
-  const tracked = useTrackingSummary(listed?.uri, listed?.categories)
   // A different season may be listed while the original episode keeps playing. Its discussion always follows playback.
   const comments = useWatchComments({ uri: playing?.uri ?? '', film, episode: playingEpisode?.episodeNumber }, disabledSources)
 

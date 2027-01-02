@@ -5459,3 +5459,28 @@ test('the relation graph is fetched only on demand and can close while its code 
   await expect(page.locator('[data-franchise] .react-flow__renderer')).toHaveCSS('position', 'absolute')
   expect(asked).toHaveLength(1)
 })
+
+test('a hidden episode can be revealed without opening playback on both the title and its preview', async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.addInitScript(() => localStorage.setItem('stub.episodes.hide-spoilers', 'on'))
+  for (const [route, width] of [['title', 1440], ['media', 390]] as const) {
+    await page.setViewportSize({ width, height: 860 })
+    await page.goto(origin + '/' + route + '/tmdb:93405-s1')
+    const episodes = (route === 'title' ? page.locator('[data-episodes]') : modal(page)).locator('.episode:not(.placeholder)')
+    const first = episodes.first()
+    const reveal = first.getByRole('button', { name: 'Show episode 1 details', exact: true })
+    await expect(reveal).toBeVisible({ timeout: 30000 })
+    await expect(first.locator('.description')).toHaveCount(0)
+    await expect(first.locator('.episode-link')).toHaveAccessibleName('Episode 1')
+    const url = page.url()
+    if (route === 'title') await reveal.press('Enter')
+    else await reveal.click()
+    await expect(first.locator('.description')).toHaveText(/\S/, { timeout: 15000 })
+    await expect(first.locator('.episode-details')).toHaveAttribute('aria-expanded', 'true')
+    await expect(first.locator('.episode-link')).toHaveAccessibleName('1 Red Light, Green Light')
+    await first.getByRole('button', { name: 'Hide episode 1 details', exact: true }).click()
+    await expect(first.locator('.description')).toHaveCount(0)
+    await expect(reveal).toBeVisible()
+    expect(page.url()).toBe(url)
+  }
+})

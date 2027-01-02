@@ -9,6 +9,7 @@ import { bestLanguage, contentLanguage, OFFERED } from '../../i18n/languages'
 import { settings } from '../../settings-store'
 import { readAutoplay, setAutoplay, watchAutoplay } from '../../utils/autoplay'
 import { readBlurEpisodeScores, setBlurEpisodeScores, watchBlurEpisodeScores } from '../../utils/blur-episode-scores'
+import { hideEpisodeSpoilers } from '../../utils/episode-spoilers'
 import { readOpenInNewTab, setOpenInNewTab, watchOpenInNewTab } from '../../utils/open-in-new-tab'
 import { useSetting } from '../../utils/use-setting'
 import { readWatchSourceView, setWatchSourceView, watchWatchSourceView, type WatchSourceView } from '../../utils/watch-source-view'
@@ -99,6 +100,7 @@ export const PlaybackSection = () => {
   const autoplay = useSetting(readAutoplay, watchAutoplay)
   const openInNewTab = useSetting(readOpenInNewTab, watchOpenInNewTab)
   const blurEpisodeScores = useSetting(readBlurEpisodeScores, watchBlurEpisodeScores)
+  const hideSpoilers = useSetting(hideEpisodeSpoilers.read, hideEpisodeSpoilers.watch)
   const sourceView = useSetting(readWatchSourceView, watchWatchSourceView)
   const audio = useSetting(() => settings.getItem(AUDIO_LANGUAGE_KEY), watchTrackLanguages)
   const subtitles = useSetting(() => settings.getItem(SUBTITLE_LANGUAGE_KEY), watchTrackLanguages)
@@ -112,8 +114,11 @@ export const PlaybackSection = () => {
         <Switch on={openInNewTab} set={setOpenInNewTab}>
           {intl.formatMessage({ id: 'Open episodes in a new tab', defaultMessage: 'Open episodes in a new tab' })}
         </Switch>
-        <Switch on={blurEpisodeScores} set={setBlurEpisodeScores}>
+        <Switch on={blurEpisodeScores} set={setBlurEpisodeScores} disabled={hideSpoilers}>
           {intl.formatMessage({ id: 'Blur episode ratings', defaultMessage: 'Blur episode ratings' })}
+        </Switch>
+        <Switch on={hideSpoilers} set={hideEpisodeSpoilers.set}>
+          {intl.formatMessage({ id: 'Hide episode spoilers', defaultMessage: 'Hide episode spoilers' })}
         </Switch>
         <SourceViewRow value={sourceView} pick={setWatchSourceView} />
       </div>
