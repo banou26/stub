@@ -40,7 +40,7 @@ test('package.json claims the signed Stub app and names its address, sites, plug
     signed: true,
     url: 'https://stub.fkn.app/',
     sources: ['npm:@banou/stub', 'https:stub.fkn.app', 'https:anime.fkn.app'],
-    allow: ['display-capture'],
+    allow: ['display-capture', 'microphone', 'speaker-selection'],
     backgroundRun: { page: '/episode-alerts', everyHours: 1 },
     notifications: [{ id: 'new-episodes', title: 'New episodes' }],
     network: expect.any(Array),
@@ -58,8 +58,8 @@ test('package.json claims the signed Stub app and names its address, sites, plug
   })
 })
 
-test('the release validator accepts only tab capture for song recognition', () => {
-  expect(allowOf(pkg.fkn)).toEqual({ features: ['display-capture'], problems: [] })
+test('the release validator accepts tab capture and the sound output picker', () => {
+  expect(allowOf(pkg.fkn)).toEqual({ features: ['display-capture', 'microphone', 'speaker-selection'], problems: [] })
   expect(notificationsOf(pkg.fkn)).toEqual({ categories: [{ id: 'new-episodes', title: 'New episodes' }], problems: [] })
   expect(backgroundRunOf(pkg.fkn)).toEqual({ page: '/episode-alerts', everyHours: 1, problems: [] })
 })

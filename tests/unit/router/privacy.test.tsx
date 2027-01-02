@@ -48,6 +48,16 @@ test('names everything stub keeps, from the list the completeness test pins', ()
   for (const item of STORED) expect(page, item.id).toContain(item.title)
 })
 
+test('distinguishes the sound output picker from music recognition', () => {
+  const { text: page } = text()
+  expect(page).toContain('When you choose Sound output')
+  expect(page).toContain('microphone access to show device names')
+  expect(page).toContain('stops all microphone tracks as soon as it finishes checking')
+  expect(page).toContain('Your output choice lasts only for the current page.')
+  expect(page).toContain('Music recognition never uses your microphone.')
+  expect(page).toContain('up to eight seconds of player audio to Magni')
+})
+
 test('the Social shelf keeps the selection without a separate copy of the artwork or a dedicated search provider', () => {
   const { text: page } = text()
   expect(page).toContain('Social saves your chosen titles with your page. The widget keeps no separate copy of your picks in browser storage.')

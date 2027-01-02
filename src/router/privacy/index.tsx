@@ -317,9 +317,14 @@ const Privacy = () => (
       Only the country is sent, never the time zone.
     </p>
     <p>
+      When you choose Sound output, you can select speakers or headphones. If the browser hides their names,
+      it may ask for microphone access to show device names. The player stops all microphone tracks as soon as it
+      finishes checking. Your output choice lasts only for the current page.
+    </p>
+    <p>
       When you choose to identify music, Stub passes up to eight seconds of player audio to Magni.
       If you choose to share tab audio, the sample includes other sounds playing in that tab.
-      Stub never opens your microphone. Magni sends an audio fingerprint to Shazam and keeps successful matches
+      Music recognition never uses your microphone. Magni sends an audio fingerprint to Shazam and keeps successful matches
       in <a href="https://magni.fkn.app/#history" target="_blank" rel="noopener noreferrer">Magni history</a>,
       which can sync to your FKN account. Stub keeps the result only for the current playback.
     </p>
