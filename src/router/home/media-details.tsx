@@ -136,6 +136,8 @@ export const GET_MEDIA_DETAILS = gql(`
       episodes {
         ...EpisodeFragment
         episodeNumber
+        filler
+        recap
         releaseDate
         runtime
         averageScore
@@ -284,7 +286,7 @@ export type DetailsMedia = NonNullable<GetMediaDetailsSubscription['media']>
 export type DetailsEpisode = DetailsMedia['episodes'][number]
 type DetailsHandle = DetailsEpisode['handles'][number]
 /** What an episode row reads, which the watch page's query asks for too. */
-type ListEpisode = Pick<DetailsEpisode, 'uri' | 'episodeNumber' | 'releaseDate' | 'runtime' | 'averageScore' | 'titles' | 'shortDescriptions' | 'thumbnails'>
+type ListEpisode = Pick<DetailsEpisode, 'uri' | 'episodeNumber' | 'filler' | 'recap' | 'releaseDate' | 'runtime' | 'averageScore' | 'titles' | 'shortDescriptions' | 'thumbnails'>
   & { handles: { relation: string, node: Pick<DetailsHandle['node'], 'uri' | 'origin' | 'url' | 'releaseDate' | 'titles'> }[] }
 type ListMedia = Pick<DetailsMedia, 'uri' | 'status' | 'settled' | 'episodeCount' | 'nextAiringEpisode' | 'airingSchedule'>
   & { episodes: readonly ListEpisode[] }
@@ -346,7 +348,7 @@ const useAdded = () => {
   const players: ReadonlySet<string> = new Set(plugins.flatMap(plugin => plugin.state === 'connected'
     ? plugin.sources?.filter(source => source.hasPlayer && !disabled.includes(source.origin)).map(source => source.origin) ?? []
     : []))
-  return { plugins, players }
+  return { plugins, players, disabled }
 }
 
 const useOrigins = (ids: string[] | undefined, { plugins, players }: ReturnType<typeof useAdded>) => {
@@ -716,6 +718,17 @@ const episodesStyle = css`
           font-size: 2rem;
           font-weight: bold;
         }
+        .episode-kind {
+          display: inline-block;
+          margin-inline-end: 0.65rem;
+          padding: 0.15em 0.45em;
+          border: 1px solid currentColor;
+          border-radius: 0.4rem;
+          color: rgba(255, 255, 255, 0.8);
+          font-size: 1.2rem;
+          font-weight: 600;
+          vertical-align: 0.12em;
+        }
         & > .origins {
           position: relative;
           z-index: 1;
@@ -897,10 +910,10 @@ const episodesStyle = css`
 `
 
 const Episode = (
-  { episode, index, mediaUri, sourceUri, current, origins, loading, unreleased, airingAt, scheduled, now, watched, progress, openInNewTab, blurRatings, protect }:
+  { episode, index, mediaUri, sourceUri, current, origins, loading, unreleased, airingAt, scheduled, now, watched, progress, openInNewTab, blurRatings, protect, showGuide }:
   {
     episode: ListEpisode, index: number, mediaUri: string, sourceUri?: string, current: boolean, origins: readonly Origin[], loading: boolean
-    unreleased: boolean, airingAt?: string, scheduled?: string, now: number, watched: boolean, progress?: number, openInNewTab: boolean, blurRatings: boolean, protect: boolean
+    unreleased: boolean, airingAt?: string, scheduled?: string, now: number, watched: boolean, progress?: number, openInNewTab: boolean, blurRatings: boolean, protect: boolean, showGuide: boolean
   }
 ) => {
   const intl = useIntl()
@@ -923,6 +936,9 @@ const Episode = (
       ? intl.formatMessage({ id: 'Show episode {number} details', defaultMessage: 'Show episode {number} details' }, { number })
       : intl.formatMessage({ id: 'Hide episode {number} details', defaultMessage: 'Hide episode {number} details' }, { number })
     : undefined
+  const kind = !showGuide ? undefined : episode.filler && !episode.recap
+    ? intl.formatMessage({ id: 'Filler', defaultMessage: 'Filler' })
+    : episode.recap && !episode.filler ? intl.formatMessage({ id: 'Recap', defaultMessage: 'Recap' }) : undefined
   const namedTitle = hidden ? undefined : episode.titles?.at(0)?.title
   const episodeTitle = namedTitle ?? (unreleased ? intl.formatMessage({ id: 'Unreleased episode', defaultMessage: 'Unreleased episode' }) : intl.formatMessage({ id: 'Episode {number}', defaultMessage: 'Episode {number}' }, { number }))
   const episodeLabel = namedTitle
@@ -939,7 +955,7 @@ const Episode = (
               href={getRoutePath(Route.WATCH, { mediaUri, episodeUri: episode.uri, sourceUri })}
               newTab={openInNewTab}
               aria-current={current ? 'page' : undefined}
-              aria-label={episodeLabel}
+              aria-label={kind ? intl.formatList([episodeLabel, kind], { type: 'unit' }) : episodeLabel}
             />
           )
           : undefined
@@ -957,7 +973,10 @@ const Episode = (
       </div>
       <div className="content">
         <div className="header">
-          <div className="title" title={episodeTitle}>{episodeTitle}</div>
+          <div className="title" title={episodeTitle}>
+            {kind && <span className="episode-kind">{kind}</span>}
+            {episodeTitle}
+          </div>
           <span className="origins">
             <SourceSelector compact openInNewTab={openInNewTab} sources={sources} />
             {loading ? <Loading/> : undefined}
@@ -1186,6 +1205,7 @@ export const Episodes = ({ media, tracked, current, mediaUri = media.uri, source
                   watched={watched}
                   progress={progress}
                   protect={protect}
+                  showGuide={!added.disabled.includes('mal')}
                   openInNewTab={openInNewTab}
                   blurRatings={!hideSpoilers && blurEpisodeScores}
                 />

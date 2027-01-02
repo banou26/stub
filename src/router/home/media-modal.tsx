@@ -924,15 +924,14 @@ const MediaModal = ({ mediaNodes, closeTo = '/' }: { mediaNodes: GetReleasingMed
   // different works, and the modal opened over a blank box (open problem 22).
   const foundMedia = listedMediaFor(params.uri, mediaNodes)
 
-  // A listed card's format is in the store already, so the name could tell no source more, and with no name its preview
-  // asks what the banner asks of the same title, starting from that answer (src/urql-replay.ts).
+  // A listed card's format is in the store already. Only an opened card needs an episode guide.
   const asked = useAskedAddress(params.uri, foundMedia ? undefined : params.slug)
   const { uri } = asked
 
   const [{ data, operation }] = useSubscription({
     query: GET_MEDIA_DETAILS,
     variables: {
-      input: asked,
+      input: { ...asked, episodeGuide: true },
       descriptionInput: {
         type: MediaDescriptionContentType.Html
       }

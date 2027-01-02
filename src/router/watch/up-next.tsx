@@ -100,7 +100,7 @@ const offeredOn = (link: PlaybackLink, chapters: MediaChapter[], duration: numbe
 /**
  * Next episode over the player, from the moment `ownOfferAt` reads off the player's own chapters when they mark an
  * ending, else `nextOfferAt` off `chapters`, and once the player has ended. With autoplay on, the end counts down with
- * Cancel beside it and opens `next` when `UP_NEXT_MS` is out, and autoplay turned off meanwhile, in the player too, leaves
+ * Cancel beside it and opens `automatic` when `UP_NEXT_MS` is out, and autoplay turned off meanwhile, in the player too, leaves
  * the button without the countdown. Nothing without a `next`, and a player that left its
  * Skip Ending out for one gets it back. A seek back or a pause before the moment withdraws the button, and a report
  * that the player is no longer at its end (a seek back, a play) withdraws the countdown. It stands above the player's
@@ -111,28 +111,36 @@ const offeredOn = (link: PlaybackLink, chapters: MediaChapter[], duration: numbe
  */
 const releaseKey = (release: { uri: string, url?: string }) => `${release.uri}\0${release.url ?? ''}`
 
-const UpNext = ({ link, next, chapters, stage, episode, release, onAdvance }: {
+type Destination = { href: string, title?: string }
+
+const UpNext = ({ link, next, automatic, number, chapters, stage, episode, release, onAdvance }: {
   link: PlaybackLink | undefined
-  next: { href: string, title?: string } | undefined
+  next: Destination | undefined
+  automatic: Destination | undefined
+  /** Name the destination when autoplay advances past the adjacent episode. */
+  number?: number | null
   chapters: MediaChapter[]
   stage: RefObject<HTMLElement | null>
   episode?: string
   release?: { uri: string, url?: string }
   /** Called right as Next opens the following episode, manually or at countdown end. */
-  onAdvance?: () => void
+  onAdvance?: (href: string) => void
 }) => {
   const intl = useIntl()
   const [, navigate] = useLocation()
   const [shown, setShown] = useState<'counting' | 'offered'>()
   const [aboveSkip, setAboveSkip] = useState(false)
-  const href = next?.href
+  const available = Boolean(next || automatic)
+  const autoHref = automatic?.href
+  const canCount = useRef(false)
+  canCount.current = Boolean(autoHref)
   // a player fullscreened inside its frame hides anything the page draws, and takes the stage under it out of
   // fullscreen when its frame goes, unless it has left first
   const leaveFrameFullscreen = () => document.fullscreenElement && document.fullscreenElement !== stage.current
     ? document.exitFullscreen().catch(() => {})
     : undefined
   const open = (to: string) => {
-    onAdvance?.()
+    onAdvance?.(to)
     const leaving = leaveFrameFullscreen()
     if (leaving) void leaving.then(() => navigate(to))
     else navigate(to)
@@ -152,8 +160,8 @@ const UpNext = ({ link, next, chapters, stage, episode, release, onAdvance }: {
 
   useEffect(() => {
     setShown(undefined)
-    if (!href) link?.offerEnding?.(true)
-    if (!link || !href) return
+    if (!available) link?.offerEnding?.(true)
+    if (!link || !available) return
     // Only an end after a play counts, and once: a link tells every new ear where the player is,
     // and that repeat must not bring back a countdown the viewer cancelled.
     let played = false
@@ -188,7 +196,7 @@ const UpNext = ({ link, next, chapters, stage, episode, release, onAdvance }: {
         }
         played = false
         void leaveFrameFullscreen()
-        setShown(!stop && readAutoplay() ? 'counting' : 'offered')
+        setShown(!stop && readAutoplay() && canCount.current ? 'counting' : 'offered')
         return
       }
       played ||= !paused
@@ -229,7 +237,7 @@ const UpNext = ({ link, next, chapters, stage, episode, release, onAdvance }: {
       skipOffer.stop()
     }
     // whether there is a next, not its address: that grows as sources join the episode, mid-countdown too
-  }, [link, Boolean(href), episode])
+  }, [link, available, episode])
 
   useEffect(() => {
     recheck.current('chapters')
@@ -240,20 +248,29 @@ const UpNext = ({ link, next, chapters, stage, episode, release, onAdvance }: {
   }, [release?.uri, release?.url])
 
   useEffect(() => {
-    if (shown !== 'counting' || !href) return
+    if (shown !== 'counting') return
+    if (!autoHref || !readAutoplay()) {
+      setShown('offered')
+      return
+    }
     // The link keeps its flags current even when a seek suppresses playback reports.
     const timer = setTimeout(() => {
       if (link?.stopAtEnd?.()) setShown('offered')
-      else open(href)
+      else open(autoHref)
     }, UP_NEXT_MS)
     const stop = watchAutoplay(() => { if (!readAutoplay()) setShown('offered') })
     return () => { clearTimeout(timer); stop() }
-  }, [shown, href, link])
+  }, [shown, autoHref, link])
 
-  if (!shown || !href) return null
+  const destination = shown === 'counting' ? automatic : next
+  if (!shown || !destination) return null
   return (
     <div css={style} className={aboveSkip ? 'above-skip' : undefined}>
-      <button type="button" className={`up-next ${shown}`} title={next?.title} onClick={() => open(href)}>{intl.formatMessage({ id: 'Next episode', defaultMessage: 'Next episode' })}</button>
+      <button type="button" className={`up-next ${shown}`} title={destination.title} onClick={() => open(destination.href)}>
+        {shown === 'counting' && number != null
+          ? intl.formatMessage({ id: 'Episode {number}', defaultMessage: 'Episode {number}' }, { number })
+          : intl.formatMessage({ id: 'Next episode', defaultMessage: 'Next episode' })}
+      </button>
       {shown === 'counting' ? <button type="button" className="up-next-cancel" onClick={cancel}>{intl.formatMessage({ id: 'Cancel', defaultMessage: 'Cancel' })}</button> : undefined}
     </div>
   )

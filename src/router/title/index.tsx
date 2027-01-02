@@ -733,7 +733,7 @@ const TitlePage = () => {
 
   const [{ data, operation }] = useSubscription({
     query: GET_MEDIA_DETAILS,
-    variables: { input: { ...asked, details: true }, descriptionInput: { type: MediaDescriptionContentType.Html }, details: true },
+    variables: { input: { ...asked, details: true, episodeGuide: true }, descriptionInput: { type: MediaDescriptionContentType.Html }, details: true },
     pause: !uri
   })
   const media = data?.media

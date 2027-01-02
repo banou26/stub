@@ -8,9 +8,12 @@ import { isVideoFormat } from '../../utils/franchise-layout'
 import { asAggregatedUri } from '../../utils/uri'
 
 type Dated = Parameters<typeof unreleasedEpisodes>[0]
+type Episode = Dated['episodes'][number] & { filler?: boolean | null, recap?: boolean | null }
+
+export const isFiller = (episode: Episode) => episode.filler === true && !episode.recap
 
 /** One run of episodes, a season or a film, with what says which of them are out. */
-type Run<T extends Dated['episodes'][number]> = Omit<Dated, 'episodes'> & { uri: string, episodes: readonly T[] }
+type Run<T extends Dated['episodes'][number]> = Omit<Dated, 'episodes'> & { uri: string, episodes: readonly T[], episodeCount?: number | null }
 
 /**
  * The run after this one (`1`) or before it (`-1`) as a cluster, since a bare address is answered by
@@ -49,7 +52,7 @@ export const adjacentRun = (
  * over, and past either end of `run` the neighbour is the last episode of `before` or the first of
  * `after`.
  */
-export const neighbours = <T extends Dated['episodes'][number]>(
+export const neighbours = <T extends Episode>(
   [before, run, after]: readonly [Run<T> | undefined, Run<T> | undefined, Run<T> | undefined],
   index: number,
   now = new Date(),
@@ -58,9 +61,26 @@ export const neighbours = <T extends Dated['episodes'][number]>(
   const rows = runs.flatMap(({ uri, episodes }) => episodes.map(episode => ({ episode, mediaUri: uri })))
   const unreleased = runs.flatMap(each => unreleasedEpisodes(each, now))
   const at = index < 0 ? -1 : index + (before?.episodes.length ?? 0)
+  const next = at >= 0 && !unreleased[at + 1] ? rows[at + 1] : undefined
+  const afterFiller = () => {
+    if (!next || !isFiller(next.episode)) return next
+    // The catalogue can arrive out of order. Every skipped step must be contiguous,
+    // including a known season end followed by episode one of the next run.
+    for (let i = at + 1; i < rows.length && !unreleased[i]; i++) {
+      const previous = rows[i - 1]!
+      const row = rows[i]!
+      const number = previous.episode.episodeNumber
+      if (number == null || !Number.isInteger(number)) return
+      if (row.mediaUri === previous.mediaUri) {
+        if (row.episode.episodeNumber !== number + 1) return
+      } else if (number !== run?.episodeCount || row.episode.episodeNumber !== 1) return
+      if (!isFiller(row.episode)) return row
+    }
+  }
   return {
     previous: at > 0 ? rows[at - 1] : undefined,
-    next: at >= 0 && !unreleased[at + 1] ? rows[at + 1] : undefined,
+    next,
+    afterFiller: afterFiller(),
   }
 }
 

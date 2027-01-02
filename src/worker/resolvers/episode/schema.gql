@@ -28,6 +28,10 @@ type Episode {
   seasonNumber: Int
   episodeNumber: Int
   absoluteEpisodeNumber: Int
+  """True when the episode guide explicitly labels this episode as filler."""
+  filler: Boolean
+  """True when the episode guide explicitly labels this episode as a recap."""
+  recap: Boolean
   """Runtime in minutes"""
   runtime: Int
   averageScore: Int

@@ -406,6 +406,7 @@ const nodeOf = (member: MemberRow): Record<string, unknown> => ({
   // drawn inside a handle carries none either: the badge reader needs the address and the url
   handles: [],
   episodes: [],
+  episodeGuide: undefined,
   credits: undefined,
   themes: undefined,
   recommendations: undefined,
@@ -788,6 +789,7 @@ export const aggregateEpisodeFields = (options: {
   slot: { id: string, number: number | null, unit?: SlotUnit }
   clusterUri: string
   rows: readonly EpisodeMemberRow[]
+  guide?: MemberRow
 }): AggregatedEpisode => {
   const rows = byScoreThenUri(options.rows)
   const provenance: FieldProvenance[] = []
@@ -815,6 +817,15 @@ export const aggregateEpisodeFields = (options: {
     episode[field] = supplier ? supplier.raw[field] : null
     if (supplier) {
       provenance.push({ field, uri: supplier.uri, answerSeq: supplier.fieldSeq[field] ?? null, rule: 'first-non-null' })
+    }
+  }
+
+  const { guide, slot } = options
+  if (guide && slot.number !== null && isRecord(guide.raw.episodeGuide)) {
+    const label = guide.raw.episodeGuide[slot.number]
+    if (label === 'filler' || label === 'recap') {
+      episode[label] = true
+      provenance.push({ field: label, uri: guide.uri, answerSeq: guide.fieldSeq.episodeGuide ?? null, rule: 'first-supplier' })
     }
   }
 

@@ -12,6 +12,7 @@ import { Router } from 'wouter'
 import { memoryLocation } from 'wouter/memory-location'
 
 import { settings } from '../../../src/settings-store'
+import { setSourceEnabled } from '../../../src/sources/disabled-sources'
 import { BLUR_EPISODE_SCORES_KEY } from '../../../src/utils/blur-episode-scores'
 import { savePosition } from '../../../src/utils/watch-positions'
 
@@ -68,6 +69,24 @@ const open = (tracked?: Tracked) => {
 }
 const row = (index: number) => host.querySelectorAll<HTMLElement>('.episode')[index]!
 const reveal = (index: number) => row(index).querySelector<HTMLButtonElement>('button.episode-details')!
+
+test('the episode guide labels filler and recaps without revealing titles or guessing conflicting labels', () => {
+  store.set(preference, 'on')
+  const { update } = open()
+  const flags = [{ filler: true }, { recap: true }, { filler: true, recap: true }]
+  update(undefined, { ...series, episodes: series.episodes.map((episode, i) => ({ ...episode, ...flags[i] })) })
+  expect(row(0).querySelector('.episode-kind')?.textContent).toBe('Filler')
+  expect(row(1).querySelector('.episode-kind')?.textContent).toBe('Recap')
+  expect(row(2).querySelector('.episode-kind')).toBeNull()
+  expect(host.textContent).not.toContain('Surprise')
+  expect(row(0).querySelector('.episode-link')?.getAttribute('aria-label')).toContain('Filler')
+  act(() => setSourceEnabled('mal', false))
+  expect(host.querySelector('.episode-kind')).toBeNull()
+  act(() => setSourceEnabled('mal', true))
+  expect(row(0).querySelector('.episode-kind')?.textContent).toBe('Filler')
+  update(undefined)
+  expect(host.querySelector('.episode-kind')).toBeNull()
+})
 
 test('only the selected row reveals its title, thumbnail, synopsis and rating, without starting playback', () => {
   store.set(preference, 'on')

@@ -132,17 +132,20 @@ test('#playback shows Playback, autoplay on until turned off, and the audio and 
   const host = await open('#playback')
   expect(shown(host)).toEqual({ panels: ['playback'], heading: 'Playback', current: ['Playback'], accountRows: 0 })
   const autoplay = () => host.querySelector<HTMLInputElement>('input[role="switch"]')!
-  expect([...host.querySelectorAll('input[role="switch"]')].map(input => input.closest('label')?.textContent)).toEqual(['Autoplay next episode', 'Open episodes in a new tab', 'Blur episode ratings', 'Hide episode spoilers', 'Always show subtitles'])
+  expect([...host.querySelectorAll('input[role="switch"]')].map(input => input.closest('label')?.textContent)).toEqual(['Autoplay next episode', 'Skip filler during autoplay', 'Open episodes in a new tab', 'Blur episode ratings', 'Hide episode spoilers', 'Always show subtitles'])
   const selects = [...host.querySelectorAll('[data-section] select')]
   expect(selects.map(select => document.getElementById(select.getAttribute('aria-labelledby')!)?.textContent)).toEqual(['Watch sources view', 'Audio language', 'Subtitle language'])
   expect(host.querySelector('[data-section] p'), 'labels only').toBeNull()
   expect(host.querySelector('ol'), 'the play order is on the source cards').toBeNull()
+  const [, filler] = host.querySelectorAll<HTMLInputElement>('input[role="switch"]')
+  expect(isOn(filler!)).toBe(false)
   expect(isOn(autoplay())).toBe(true)
   await act(() => {
     Object.assign(autoplay(), { checked: false })
     autoplay().dispatchEvent(new Event('change', { bubbles: true }))
   })
   expect(isOn(autoplay())).toBe(false)
+  expect(filler!.disabled).toBe(true)
   expect(stored.get('stub.player.autoplay')).toBe('off')
   unmount(hosts.pop()!)
   expect(isOn((await open('#playback')).querySelector<HTMLInputElement>('input[role="switch"]')!), 'kept').toBe(false)

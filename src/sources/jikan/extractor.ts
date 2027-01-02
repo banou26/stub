@@ -6,6 +6,7 @@ import { desc, makeMedia, sameAs } from '../utils'
 import { MAL_TYPE, isContinuing, parseMalSeason, type MalSeasonEntry } from './season-scrape'
 import { airedDates, parseMalAnime, type MalAnime } from './anime-page'
 import { parseMalCredits } from './credits-page'
+import { malEpisodeGuide, type EpisodeGuide } from './episode-guide'
 import { malLargeImage } from '../mal-image'
 import { animeSeasonOf, lowerSeason, upperSeason, type AnimeSeason } from '../season'
 import { malRatings, percentScore } from '../average-score'
@@ -294,18 +295,34 @@ export const resolvers: Resolvers = {
        * kitsu, offline, simkl and livechart all claim `mal:` with one, which `readClaimedUrls` reads),
        * but only this resolver gives the row data of its own.
        */
-      subscribe: async function*(_, { input: { uri: asked, details } }, ctx: ExtractorServerContext) {
+      subscribe: async function*(_, { input: { uri: asked, details, episodeGuide } }, ctx: ExtractorServerContext) {
         if (!asked || !(isUri(asked) || isAggregatedUri(asked))) return yield { media: null }
         const uri = extractAggregatedUriOrigin(asked, origin)
         if (!uri) return yield { media: null }
         const id = Number(uri.id)
-        const credits = details ? fetchCredits(id, ctx) : undefined
+        let people = details ? fetchCredits(id, ctx).then(credits => ({ credits })) : undefined
         const media = await fetchMedia({ id }, ctx)
-        // the row first, and again with its credits, whose page takes seconds longer
         yield { media }
-        const found = await credits
-        // a later answer replaces these credits, so a page that parses to none (an error page) adds none
-        if (media && (found?.characters.length || found?.staff.length)) yield { media: { ...media, credits: found } }
+        if (!media) return
+
+        // The title answers first. A long episode guide and a large cast can each take seconds, independently.
+        const pages = episodeGuide && media.type !== MediaType.Movie && media.status !== MediaStatus.NotYetReleased
+          && media.episodeCount !== 1 ? malEpisodeGuide(id, media.episodeCount, ctx) : undefined
+        let page = pages?.next()
+        const extra: { credits?: Awaited<ReturnType<typeof fetchCredits>>, episodeGuide?: EpisodeGuide } = {}
+        while (people || page) {
+          const result = await (people && page ? Promise.race([people, page]) : people ?? page!)
+          if ('credits' in result) {
+            people = undefined
+            if (!result.credits?.characters.length && !result.credits?.staff.length) continue
+            extra.credits = result.credits
+          } else {
+            page = result.done ? undefined : pages?.next()
+            if (result.done) continue
+            extra.episodeGuide = result.value
+          }
+          yield { media: { ...media, ...extra } }
+        }
       }
     },
     mediaPage: {

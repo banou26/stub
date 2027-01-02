@@ -19,6 +19,32 @@ test('previous is the row before, next the row after only once it is out', () =>
   expect(names(neighbours([undefined, run('s1', undefined, undefined, undefined), undefined], 2)), 'the last row').toEqual({ previous: ['s1', 's1 E2'], next: undefined })
 })
 
+test('the autoplay route steps over explicit filler only, never an unreleased, conflicting or missing row', () => {
+  const episodes = [
+    { episodeNumber: 1 }, { episodeNumber: 2, filler: true }, { episodeNumber: 3, filler: true },
+    { episodeNumber: 4, recap: true }, { episodeNumber: 5 },
+  ]
+  const route = () => neighbours([undefined, { uri: 'a', episodes }, undefined], 0)
+  expect(route().next?.episode).toBe(episodes[1])
+  expect(route().afterFiller?.episode).toBe(episodes[3])
+  Object.assign(episodes[2]!, { recap: true })
+  expect(route().afterFiller?.episode).toBe(episodes[2])
+  Object.assign(episodes[2]!, { recap: false, releaseDate: AHEAD })
+  expect(route().afterFiller).toBeUndefined()
+  const first = { uri: 'a', episodes: episodes.slice(0, 2), episodeCount: 2 }
+  const second = { uri: 'b', episodes: [{ episodeNumber: 1 }] }
+  expect(neighbours([undefined, first, second], 0).afterFiller).toEqual({ mediaUri: 'b', episode: second.episodes[0] })
+  expect(neighbours([undefined, first, second], -1).afterFiller).toBeUndefined()
+  for (const episodeCount of [undefined, 5]) {
+    const partial = { ...first, episodeCount }
+    expect(neighbours([undefined, partial, second], 0).afterFiller).toBeUndefined()
+  }
+  const sparse = { uri: 'a', episodes: [...first.episodes, { episodeNumber: 4 }] }
+  expect(neighbours([undefined, sparse, undefined], 0).afterFiller).toBeUndefined()
+  const later = { uri: 'b', episodes: [{ episodeNumber: 2 }] }
+  expect(neighbours([undefined, first, later], 0).afterFiller).toBeUndefined()
+})
+
 test('next is out by the time it is given, not the time it is read', () => {
   const airing = { ...run('s1', undefined, undefined, undefined), nextAiringEpisode: { episodeNumber: 3, airingAt: '2099-01-01T14:00:00Z' } }
   expect(names(neighbours([undefined, airing, undefined], 1, new Date('2099-01-01T13:59:30Z'))).next).toBeUndefined()

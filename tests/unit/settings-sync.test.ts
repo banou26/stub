@@ -15,6 +15,7 @@ import { AUTOPLAY_KEY as AUTOPLAY, readAutoplay, watchAutoplay } from '../../src
 import { BLUR_EPISODE_SCORES_KEY as BLUR_EPISODE_SCORES, readBlurEpisodeScores, watchBlurEpisodeScores } from '../../src/utils/blur-episode-scores'
 import { TITLE_LANGUAGE_KEY } from '../../src/utils/title-preference'
 import { GAMEPAD_KEY, HISTORY_BUTTONS_KEY } from '../../src/utils/navigation-preferences'
+import { SKIP_FILLER_KEY } from '../../src/utils/episode-skips'
 import { HIDE_EPISODE_SPOILERS_KEY } from '../../src/utils/episode-spoilers'
 import { OPEN_IN_NEW_TAB_KEY as OPEN_NEW_TAB, readOpenInNewTab, watchOpenInNewTab } from '../../src/utils/open-in-new-tab'
 import { readWatchSourceView, WATCH_SOURCE_VIEW_KEY as WATCH_SOURCE_VIEW, watchWatchSourceView } from '../../src/utils/watch-source-view'
@@ -103,7 +104,10 @@ describe('settings on the FKN account', () => {
     const to = site(world.browser({ account: 'alice' }))
     const other = site(world.browser({ account: 'bob' }))
     await from.sync.check()
-    const preferences = { [TITLE_LANGUAGE_KEY]: 'jp', [HIDE_EPISODE_SPOILERS_KEY]: 'on', [HISTORY_BUTTONS_KEY]: 'on', [GAMEPAD_KEY]: 'on' }
+    const preferences = {
+      [TITLE_LANGUAGE_KEY]: 'jp', [HIDE_EPISODE_SPOILERS_KEY]: 'on', [HISTORY_BUTTONS_KEY]: 'on', [GAMEPAD_KEY]: 'on',
+      [SKIP_FILLER_KEY]: 'on',
+    }
     for (const [key, value] of Object.entries(preferences)) await from.set(key, value)
     await to.sync.check()
     await other.sync.check()

@@ -34,6 +34,7 @@ let media: object = single
 // the other runs the page may ask for, by the uri it asks with, and every uri it asked for besides its own
 let runs: Record<string, object> = {}
 let asked: string[] = []
+const guideRequests = new Set<string>()
 let watchQuery = ''
 let origins: string[] | undefined
 let party = { status: 'idle' }
@@ -54,7 +55,7 @@ const stored = new Map<string, string>()
 vi.mock('urql', async () => {
   const { useRef } = await import('preact/hooks')
   return {
-    useSubscription: ({ query, variables, pause }: { query: Parameters<typeof print>[0], variables?: { input: { uri?: string, ids?: string[] } }, pause?: boolean }) => {
+    useSubscription: ({ query, variables, pause }: { query: Parameters<typeof print>[0], variables?: { input: { uri?: string, ids?: string[], episodeGuide?: boolean } }, pause?: boolean }) => {
       // as urql does, the last answer stays while paused, or while a new uri has none yet
       const last = useRef<object>({})
       const printed = print(query)
@@ -63,6 +64,7 @@ vi.mock('urql', async () => {
       if (printed.includes('subscription StubTrackerStorage')) return [{ data: !pause && storage ? { stubTrackerStorage: storage } : undefined }]
       const { uri, ids } = variables!.input
       if (uri === undefined) return [{ data: origins && { originPage: { nodes: origins.filter(id => ids?.includes(id)).map(id => ({ id, name: id })) } } }]
+      if (!pause && variables?.input.episodeGuide) guideRequests.add(uri)
       if (uri === params.mediaUri) watchQuery = printed
       else if (!pause && !asked.includes(uri)) asked.push(uri)
       const answer = uri === params.mediaUri ? media : runs[uri]
@@ -136,7 +138,7 @@ vi.mock('../../../../src/plugins', () => ({
     return () => { plugins.listeners.delete(listener) }
   },
 }))
-vi.mock('../../../../src/party/use-party', () => ({ useParty: () => party, usePartyMessages: () => {} }))
+vi.mock('../../../../src/party/use-party', () => ({ useParty: () => party, usePartyPresence: () => 0, usePartyMessages: () => {} }))
 // every save the tracking row hands Post to Social's poster, and every live activity set (../../social/fake-live),
 // Social allowing it
 const posts = vi.hoisted(() => [] as object[])
@@ -357,7 +359,7 @@ vi.mock('lucide-react', () => Object.fromEntries(
   ['ArrowLeft', 'Captions', 'Check', 'ChevronDown', 'ChevronLeft', 'ChevronRight', 'ChevronsLeft', 'ChevronsRight', 'ChevronsLeftRight', 'ChevronsRightLeft', 'Copy', 'Download', 'ExternalLink', 'Eye', 'EyeOff', 'Frown', 'Info', 'LayoutGrid', 'List', 'LoaderCircle', 'Meh', 'Minus', 'Music', 'Play', 'Plus', 'Search', 'Share2', 'SlidersHorizontal', 'Smile', 'Sparkles', 'Star', 'X'].map(name => [name, () => null])))
 vi.stubGlobal('__STUB_EMBED_PAGE__', '/embed.html')
 // the page's own address, which live activity links to
-vi.stubGlobal('location', { origin: 'https://stub.fkn.app', hostname: 'stub.fkn.app' })
+vi.stubGlobal('location', { origin: 'https://stub.fkn.app', hostname: 'stub.fkn.app', pathname: '/watch', search: '' })
 vi.stubGlobal('localStorage', {
   getItem: (key: string) => stored.get(key) ?? null,
   setItem: (key: string, value: string) => { stored.set(key, value) },
@@ -405,6 +407,7 @@ afterEach(() => {
   media = single
   runs = {}
   asked = []
+  guideRequests.clear()
   stored.clear()
   relays.remembered = {}
   relays.heard = []
@@ -1656,6 +1659,58 @@ test('at the end, the next episode opens on the same site once the countdown is 
   await report(ended)
   await wait(UP_NEXT_MS * 2)
   expect(navigate).toHaveBeenCalledTimes(1)
+})
+
+test('skip filler prepares and plays the next story episode but keeps the adjacent episode accessible', async () => {
+  stored.set('stub.player.skip-filler', 'on')
+  const { host, rerender } = await atTheEnd({ filler: true }, 'extsrc:a')
+  const episodes = (media as { episodes: object[] }).episodes
+  Object.assign(media, { episodes: [...episodes, { ...row(4, release('c')), filler: true }, row(5, release('d'))] })
+  await rerender()
+  await settle()
+  expect(episodeLinks(host)[1]?.[1]).toBe(watchPath(3, 'extsrc:b'))
+  expect(pluginPlayers.episodeNav?.next).toBe('E3 - Title 3')
+  await report({ paused: false, time: 900 })
+  expect(pluginPlayers.prepared).toEqual([{ uri: 'extsrc:d', url: 'plugin-stream://d' }])
+  await report(ended)
+  expect(host.querySelector('.up-next.counting')?.textContent).toBe('Episode 5')
+  await wait(UP_NEXT_MS)
+  expect(navigate).toHaveBeenCalledExactlyOnceWith(watchPath(5, 'extsrc:d'))
+  params = { ...params, episodeUri: 'ag:(anilist:1-5)', sourceUri: 'extsrc:d' }
+  await rerender()
+  await settle()
+  await report({ paused: true })
+  expect(bridge.links.at(-1)?.play).toHaveBeenCalledTimes(1)
+})
+
+test('no playable story episode leaves filler available manually without a countdown', async () => {
+  stored.set('stub.player.skip-filler', 'on')
+  const { host } = await atTheEnd({ filler: true })
+  await report(played, ended)
+  expect(host.querySelector('.up-next.counting')).toBeNull()
+  await wait(UP_NEXT_MS)
+  expect(navigate).not.toHaveBeenCalled()
+  act(() => host.querySelector<HTMLButtonElement>('.up-next.offered')!.click())
+  expect(navigate).toHaveBeenCalledExactlyOnceWith(watchPath(3, 'cr:GX3'))
+})
+
+test('a shared viewing session ignores the filler preference', async () => {
+  stored.set('stub.player.skip-filler', 'on')
+  party = { status: 'active', role: 'host', members: 2 } as typeof party
+  await atTheEnd({ filler: true }, 'extsrc:a')
+  await report({ paused: false, time: 10 }, ended)
+  await wait(UP_NEXT_MS)
+  expect(bridge.links.at(-1)?.seek).not.toHaveBeenCalled()
+  expect(navigate).toHaveBeenCalledExactlyOnceWith(watchPath(3, 'extsrc:b'))
+})
+
+test('a disabled MyAnimeList source cannot skip a cached filler badge', async () => {
+  stored.set('stub.player.skip-filler', 'on')
+  stored.set('stub.sources.disabled', '["mal"]')
+  await atTheEnd({ filler: true })
+  await report(played, ended)
+  await wait(UP_NEXT_MS)
+  expect(navigate).toHaveBeenCalledExactlyOnceWith(watchPath(3, 'cr:GX3'))
 })
 
 test('spoiler protection keeps the current title, hides unwatched neighbours and keeps the next source', async () => {
@@ -3561,6 +3616,23 @@ const open = async () => {
   return host
 }
 
+test('autoplay can cross a fully labelled season tail but never fetches a sequel for an incomplete run', async () => {
+  stored.set('stub.player.skip-filler', 'on')
+  for (const count of [5, 3]) {
+    series({ filler: true }, 'extsrc:a')
+    media = { ...media, episodeCount: count, relations: [SEQUEL] }
+    nextRun('ag:(anilist:2)')
+    const host = await open()
+    expect(episodeLinks(host).at(-1)?.[1]).toBe(watchPath(3, 'extsrc:b'))
+    expect(guideRequests.has('ag:(anilist:2)')).toBe(count === 3)
+    await report(played, ended)
+    await wait(UP_NEXT_MS)
+    if (count === 3) expect(navigate).toHaveBeenCalledExactlyOnceWith(NEXT_SEASON + '/extsrc:d')
+    else expect(navigate).not.toHaveBeenCalled()
+    unmount(hosts.pop()!)
+  }
+})
+
 test('the last episode of an anime links the first of its sequel, on the release playing now', async () => {
   lastOf({ relations: [SEQUEL] }, 'extsrc:b')
   nextRun('ag:(anilist:2)')
@@ -3570,6 +3642,7 @@ test('the last episode of an anime links the first of its sequel, on the release
     ['Next episode', `${NEXT_SEASON}/extsrc:d`, 'E1 - Second season'],
   ])
   expect(asked).toEqual(['ag:(anilist:2)'])
+  expect([...guideRequests]).toEqual([params.mediaUri])
 })
 
 test('the last episode of an anime whose sequel is a film names the film by its title alone', async () => {
@@ -3610,6 +3683,7 @@ test('the first episode links the last of the season before', async () => {
   params = { ...params, episodeUri: 'ag:(anilist:1-1)', sourceUri: 'cr:GX1' }
   runs['ag:(anilist:0)'] = { uri: 'ag:(anilist:0)', episodes: [{ uri: 'ag:(anilist:0-12)', episodeNumber: 12, titles: [{ title: 'Finale' }], handles: [handle('cr:GW12', 'cr', 'https://www.crunchyroll.com/watch/GW12')] }] }
   const host = await open()
+  expect([...guideRequests]).toEqual([params.mediaUri])
   expect(episodeLinks(host)).toEqual([
     ['Previous episode', '/watch/ag:(anilist:0)/ag:(anilist:0-12)/cr:GW12', 'E12 - Finale'],
     ['Next episode', watchPath(2, 'cr:GX2'), 'E2 - Title 2'],

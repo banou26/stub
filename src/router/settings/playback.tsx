@@ -10,6 +10,7 @@ import { settings } from '../../settings-store'
 import { readAutoplay, setAutoplay, watchAutoplay } from '../../utils/autoplay'
 import { readBlurEpisodeScores, setBlurEpisodeScores, watchBlurEpisodeScores } from '../../utils/blur-episode-scores'
 import { hideEpisodeSpoilers } from '../../utils/episode-spoilers'
+import { skipFiller } from '../../utils/episode-skips'
 import { readOpenInNewTab, setOpenInNewTab, watchOpenInNewTab } from '../../utils/open-in-new-tab'
 import { useSetting } from '../../utils/use-setting'
 import { readWatchSourceView, setWatchSourceView, watchWatchSourceView, type WatchSourceView } from '../../utils/watch-source-view'
@@ -98,6 +99,7 @@ const SourceViewRow = ({ value, pick }: {
 export const PlaybackSection = () => {
   const intl = useIntl()
   const autoplay = useSetting(readAutoplay, watchAutoplay)
+  const filler = useSetting(skipFiller.read, skipFiller.watch)
   const openInNewTab = useSetting(readOpenInNewTab, watchOpenInNewTab)
   const blurEpisodeScores = useSetting(readBlurEpisodeScores, watchBlurEpisodeScores)
   const hideSpoilers = useSetting(hideEpisodeSpoilers.read, hideEpisodeSpoilers.watch)
@@ -110,6 +112,9 @@ export const PlaybackSection = () => {
       <div className="rows">
         <Switch on={autoplay} set={setAutoplay}>
           {intl.formatMessage({ id: 'Autoplay next episode', defaultMessage: 'Autoplay next episode' })}
+        </Switch>
+        <Switch on={filler} set={skipFiller.set} disabled={!autoplay}>
+          {intl.formatMessage({ id: 'Skip filler during autoplay', defaultMessage: 'Skip filler during autoplay' })}
         </Switch>
         <Switch on={openInNewTab} set={setOpenInNewTab}>
           {intl.formatMessage({ id: 'Open episodes in a new tab', defaultMessage: 'Open episodes in a new tab' })}

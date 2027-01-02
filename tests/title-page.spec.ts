@@ -5504,3 +5504,23 @@ test('a hidden episode can be revealed without opening playback on both the titl
     expect(page.url()).toBe(url)
   }
 })
+
+test('a guide adds filler and recap badges to real episode rows in the page and preview', async ({ page }) => {
+  test.setTimeout(100_000)
+  await page.addInitScript(() => localStorage.setItem('stub.episodes.hide-spoilers', 'on'))
+  for (const [route, width] of [['title', 1440], ['media', 390]] as const) {
+    await page.setViewportSize({ width, height: 860 })
+    await page.goto(origin + '/' + route + '/ag:(anilist:1,mal:1)')
+    const episodes = (route === 'title' ? page.locator('[data-episodes]') : modal(page)).locator('.episode:not(.placeholder)')
+    await expect(episodes.nth(1).locator('.episode-kind')).toHaveText('Filler', { timeout: 30_000 })
+    await expect(episodes.nth(2).locator('.episode-kind')).toHaveText('Recap')
+    await expect(episodes.first().locator('.episode-kind')).toHaveCount(0)
+    await expect(episodes.nth(1).locator('.episode-link')).toHaveAccessibleName('Episode 2, Filler')
+    await expect(episodes.nth(1).locator('.episode-kind')).toBeVisible()
+    await expect(episodes.nth(1)).not.toContainText('Misunderstandings')
+    await episodes.nth(1).getByRole('button', { name: 'Show episode 2 details' }).click()
+    await expect(episodes.nth(1)).toContainText('Misunderstandings')
+    await expect(episodes.nth(1).locator('.episode-kind')).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0)
+  }
+})

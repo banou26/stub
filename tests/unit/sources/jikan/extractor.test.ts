@@ -31,11 +31,11 @@ const html = (body: string, ok = true) => ({ ok, status: ok ? 200 : 404, text: a
 const json = (body: unknown) => ({ ok: true, status: 200, json: async () => body })
 
 // every answer the subscription yields, and the last one's media
-const mediaFor = async (asked: string, route: (url: string) => unknown, details?: boolean, language?: string) => {
+const mediaFor = async (asked: string, route: (url: string) => unknown, details?: boolean, language?: string, episodeGuide?: boolean) => {
   const { ctx, urls } = routed(route, language)
   const subscribe = (resolvers.Subscription as any).media.subscribe
   const answers: any[] = []
-  for await (const { media } of subscribe(undefined, { input: { uri: asked, details } }, ctx)) answers.push(media)
+  for await (const { media } of subscribe(undefined, { input: { uri: asked, details, episodeGuide } }, ctx)) answers.push(media)
   return { media: answers.at(-1), answers, urls }
 }
 
@@ -141,6 +141,96 @@ test('a page that is not a title answers no media, not a half-built one', async 
 })
 
 const CREDITS = readFileSync(new URL('../../../fixtures/credits/mal-bebop.html', import.meta.url), 'utf8')
+
+const guideRow = (number: number, badge = '', id = 20, linked = number) => `
+  <tr class="episode-list-data">
+    <td class="episode-number nowrap" data-raw="${number}">${number}</td>
+    <td class="episode-title fs12">${badge && `<span class="fl-r di-ib pr4 icon-episode-type-bg">${badge}</span>`}
+      <a href="https://myanimelist.net/anime/${id}/Naruto/episode/${linked}" class="fl-l fw-b ">Filler and Recap</a>
+    </td></tr>`
+const runPage = '<h1 class="title-name h1_bold_none"><strong>Naruto</strong></h1>'
+  + '<div class="spaceit_pad"><span class="dark_text">Episodes:</span> 220 </div>'
+const nextPage = '<a class="link" href="https://myanimelist.net/anime/20/Naruto/episode?offset=100">101 - 200</a>'
+const guideFor = (route: (url: string) => unknown, details = false) =>
+  mediaFor('ag:(anilist:20,mal:20)', route, details, undefined, true)
+
+test('a requested episode guide reads only explicit badges for the right title, number and page', async () => {
+  const first = guideRow(1) + guideRow(26, 'Recap') + guideRow(97, 'Filler') + guideRow(3, 'Special')
+    + guideRow(4, 'Filler', 21) + guideRow(5, 'Filler', 20, 6) + guideRow(0, 'Filler') + nextPage
+  const second = guideRow(101, 'Filler') + guideRow(1, 'Filler') + nextPage
+  const { media, answers, urls } = await guideFor(url =>
+    html(url.endsWith('offset=100') ? second : url.endsWith('/episode') ? first : runPage))
+  expect(urls).toEqual([
+    'https://myanimelist.net/anime/20',
+    'https://myanimelist.net/anime/20/_/episode',
+    'https://myanimelist.net/anime/20/_/episode?offset=100',
+  ])
+  expect(answers[0]).not.toHaveProperty('episodeGuide')
+  expect(answers[1].episodeGuide).toEqual({ 26: 'recap', 97: 'filler' })
+  expect(media.episodeGuide).toEqual({ 26: 'recap', 97: 'filler', 101: 'filler' })
+  expect(media.episodes).toEqual([])
+})
+
+test('mixed badges and conflicting duplicates never mark an episode, regardless of row order', async () => {
+  const mixed = (number: number, first: string, second: string) => guideRow(number, first)
+    .replace('</span>', `</span><span class="icon-episode-type-bg">${second}</span>`)
+  const rows = [
+    mixed(1, 'Filler', 'Recap'), mixed(2, 'Recap', 'Filler'), mixed(3, 'Filler', 'Special'),
+    guideRow(4, 'Filler'), guideRow(4, 'Recap'), guideRow(4, 'Filler'),
+    guideRow(5, 'Filler'), guideRow(5), guideRow(6), guideRow(6, 'Recap'),
+    guideRow(7, 'Recap'), guideRow(7, 'Recap'), guideRow(8, 'Filler'),
+  ]
+  for (const page of [rows, rows.toReversed()]) {
+    const { media } = await guideFor(url => html(url.endsWith('/episode') ? page.join('') : runPage))
+    expect(media.episodeGuide).toEqual({ 7: 'recap', 8: 'filler' })
+  }
+})
+
+test('a valid page can clear a previous label but an unreadable or unrelated page cannot', async () => {
+  const read = async (page: string) => (await guideFor(url => html(url.endsWith('/episode') ? page : runPage))).media
+  const marked = await read(guideRow(26, 'Filler'))
+  expect(marked.episodeGuide).toEqual({ 26: 'filler' })
+  for (const invalid of ['<html>Unavailable</html>', guideRow(26, '', 21), guideRow(26, '', 20, 27)]) {
+    expect(await read(invalid)).not.toHaveProperty('episodeGuide')
+  }
+  const refreshed = await read(guideRow(26))
+  expect({ ...marked, ...refreshed }.episodeGuide).toEqual({})
+})
+
+test('a guide failure keeps the title, earlier labels and credits', async () => {
+  const { media } = await guideFor(url => {
+    if (url.endsWith('/characters')) return html(CREDITS)
+    if (url.endsWith('offset=100')) return new Error('offline')
+    return html(url.endsWith('/episode') ? guideRow(26, 'Recap') + nextPage : runPage)
+  }, true)
+  expect(media.credits.characters).toHaveLength(6)
+  expect(media.episodeGuide).toEqual({ 26: 'recap' })
+  const blank = await guideFor(url => url.endsWith('/episode') ? html(guideRow(26, 'Recap'), false) : html(runPage))
+  expect(blank.media.uri).toBe('mal:20')
+  expect(blank.media).not.toHaveProperty('episodeGuide')
+})
+
+test('a film, single episode or upcoming title needs no guide', async () => {
+  expect((await guideFor(() => html(runPage.replace('220', '1')))).urls).toEqual(['https://myanimelist.net/anime/20'])
+  for (const id of ['199', '63816']) {
+    const result = await mediaFor(`mal:${id}`, () => html(fixture(`mal-anime-${id}.html`)), false, undefined, true)
+    expect(result.urls).toEqual([`https://myanimelist.net/anime/${id}`])
+  }
+})
+
+test('a slow cast page cannot hold a guide back, and a later cast carries the guide forward', async () => {
+  const cast = Promise.withResolvers<ReturnType<typeof html>>()
+  const { ctx } = routed(url => url.endsWith('/characters') ? cast.promise : html(url.endsWith('/episode') ? guideRow(26, 'Recap') : runPage))
+  const input = { uri: 'mal:20', details: true, episodeGuide: true }
+  const answers = (resolvers.Subscription as any).media.subscribe(undefined, { input }, ctx)
+  expect((await answers.next()).value.media.uri).toBe('mal:20')
+  const label = await Promise.race([answers.next(), new Promise(resolve => setTimeout(() => resolve('held'), 200))])
+  cast.resolve(html(CREDITS))
+  expect(label).toMatchObject({ value: { media: { episodeGuide: { 26: 'recap' } } } })
+  const { value } = await answers.next()
+  expect(value.media.credits.characters).toHaveLength(6)
+  expect(value.media.episodeGuide).toEqual({ 26: 'recap' })
+})
 
 // Mutation: ask the credits page without `details` and the modal's answer reads it too; drop the `_`
 // slug and the site answers the title page, which names nobody.

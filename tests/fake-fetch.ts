@@ -485,6 +485,14 @@ export const answer = async (input: RequestInfo | URL, init?: FetchInit): Promis
   }
   if (input === 'https://myanimelist.net/anime/1') return new Response(BEBOP_MAL)
   if (input === 'https://myanimelist.net/anime/61968') return new Response(MONOGATARI_MAL)
+  if (input === 'https://myanimelist.net/anime/1/_/episode') {
+    return new Response(['Filler', 'Recap'].map((kind, i) => `
+      <tr class="episode-list-data">
+        <td class="episode-number nowrap" data-raw="${i + 2}">${i + 2}</td>
+        <td class="episode-title fs12"><span class="fl-r di-ib pr4 icon-episode-type-bg">${kind}</span>
+          <a href="https://myanimelist.net/anime/1/Spec/episode/${i + 2}">Session ${i + 2}</a></td>
+      </tr>`).join(''))
+  }
   if (input === 'https://myanimelist.net/anime/1/_/characters') return new Response(BEBOP_MAL_CREDITS)
   if (input === `https://myanimelist.net/anime/${YEAR_FILM.idMal}`) return new Response(YEAR_FILM_MAL)
   if (input === `https://myanimelist.net/anime/${MERGE.idMal}`) return new Response(MERGE_MAL)

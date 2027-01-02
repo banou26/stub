@@ -1437,24 +1437,23 @@ describe('the name the details are asked by', () => {
   test('the title page asks by its uri and its name, with the details, the name decoded', () => {
     titlePage(`${TED_LASSO}/ted-lasso`)
     titlePage('ag:(anilist:1)/%E8%91%AC%E9%80%81%E3%81%AE%E3%83%95%E3%83%AA%E3%83%BC%E3%83%AC%E3%83%B3')
-    expect(asked()).toEqual([{ uri: TED_LASSO, slug: 'ted-lasso', details: true }, { uri: 'ag:(anilist:1)', slug: '葬送のフリーレン', details: true }])
+    expect(asked()).toEqual([{ uri: TED_LASSO, slug: 'ted-lasso', details: true, episodeGuide: true }, { uri: 'ag:(anilist:1)', slug: '葬送のフリーレン', details: true, episodeGuide: true }])
   })
 
   // Mutation: ask by the uri alone once the listing comes.
   test('a preview opened cold asks by its name, and keeps asking so once the page lists its card', () => {
     let listing: unknown[] = []
     const { answer } = open(`/media/${TED_LASSO}/ted-lasso`, () => <MediaModal mediaNodes={listing as never}/>)
-    expect(asked()).toEqual([{ uri: TED_LASSO, slug: 'ted-lasso' }])
+    expect(asked()).toEqual([{ uri: TED_LASSO, slug: 'ted-lasso', episodeGuide: true }])
     listing = [card]
     answer(card)
-    expect(asked()).toEqual([{ uri: TED_LASSO, slug: 'ted-lasso' }])
+    expect(asked()).toEqual([{ uri: TED_LASSO, slug: 'ted-lasso', episodeGuide: true }])
   })
 
-  // the home banner asks its title's details by the uri alone, and the preview of its card shares that subscription.
   // Mutation: send the name whatever the listing holds.
-  test('a preview of a card the page lists asks by its uri alone, as the banner over it does', () => {
+  test('a preview of a card the page lists requests an episode guide by its uri alone', () => {
     open(`/media/${TED_LASSO}/ted-lasso`, () => <MediaModal mediaNodes={[card] as never}/>)
-    expect(asked()).toEqual([{ uri: TED_LASSO }])
+    expect(asked()).toEqual([{ uri: TED_LASSO, episodeGuide: true }])
   })
 })
 

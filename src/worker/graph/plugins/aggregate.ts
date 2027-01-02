@@ -57,7 +57,7 @@ import { READING_ORIGINS } from './origins'
 import { ownShift } from './range'
 
 /** The version of 5.1: bumped when a rule below changes, which retracts and recomputes every row. */
-export const AGGREGATE_VERSION = 19
+export const AGGREGATE_VERSION = 20
 
 /** The id every minted cluster carries, so an id is readable as one at a glance in a trace. */
 const ID_PREFIX = 'cl:'
@@ -1075,6 +1075,10 @@ export const aggregatePlugin: Plugin = {
         })
       }
 
+      // A guide describes this run's numbering. It never mints slots, adds a playback source or follows a container.
+      const off = disabledOrigins()
+      const guide = !off.has('mal') ? members.find(member => member.owned && member.origin === 'mal'
+        && member.scope === 'RUN' && (!run || member.countStated === null || member.countStated === run.length)) : undefined
       const episodeJson: unknown[] = []
       for (const slot of slots) {
         const rows: EpisodeMemberRow[] = slot.rows.map(filled => ({
@@ -1086,7 +1090,7 @@ export const aggregatePlugin: Plugin = {
           fieldSeq: filled.row.fieldSeq,
           via: filled.via,
         }))
-        const episode = aggregateEpisodeFields({ slot, clusterUri: aggUri, rows })
+        const episode = aggregateEpisodeFields({ slot, clusterUri: aggUri, rows, guide })
         episodeJson.push(episode)
         slotRows.push({ id: slot.id, clusterId: id, number: slot.number, episode })
         slotOfRows.push({ from: slot.id, to: id })
@@ -1143,7 +1147,7 @@ export const aggregatePlugin: Plugin = {
         relations: relations.filter(edge => inside.has(edge.fromUri)),
         locationOrigin,
         order: heldMergeOrder(),
-        off: disabledOrigins(),
+        off,
         show: (showsOf.get(id) ?? []).flatMap(show => clusterFacts.get(show)!.members.map(uri => byUri.get(uri)!)),
       })
       const owns = members.some(member => member.owned)

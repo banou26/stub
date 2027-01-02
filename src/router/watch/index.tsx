@@ -53,6 +53,8 @@ import { serveEmbedTitle } from '../../embed-title'
 import { embedTracks, type TracksLink } from '../../embed-tracks'
 import { entryLabel, entryLabelParts, isSingleFilm } from '../../utils/episode-label'
 import { hideEpisodeSpoilers } from '../../utils/episode-spoilers'
+import { skipFiller } from '../../utils/episode-skips'
+import { readAutoplay, watchAutoplay } from '../../utils/autoplay'
 import { useNow } from '../../utils/use-now'
 import { useDocumentTitle } from '../../utils/use-document-title'
 import { useDisplayTitle } from '../../utils/use-title-preference'
@@ -71,7 +73,7 @@ import { bestSource, playPick, useAutoPick, type Ways } from './auto-pick'
 import { EpisodeTabs, FilmComments, useWatchComments } from './comments'
 import { useExternalSubtitles } from './external-subtitles'
 import { useFallbackEnding } from './fallback-ending'
-import { adjacentRun, neighbours, sourceFor } from './neighbours'
+import { adjacentRun, isFiller, neighbours, sourceFor } from './neighbours'
 import { hasEnding } from '../../utils/next-offer'
 import NoSource from './no-source'
 import SourceChecks from './source-checks'
@@ -142,6 +144,8 @@ const GET_WATCH_MEDIA = gql(`
       episodes {
         ...EpisodeFragment
         episodeNumber
+        filler
+        recap
         releaseDate
         runtime
         averageScore
@@ -222,8 +226,8 @@ const GET_WATCH_ORIGINS = gql(`
 `)
 
 /** The run of episodes beside the one playing, while `uri` names it. */
-const useRun = (uri: string | undefined) => {
-  const [state] = useSubscription({ query: GET_WATCH_MEDIA, variables: { input: { uri: uri ?? '' } }, pause: !uri })
+const useRun = (uri: string | undefined, episodeGuide = false) => {
+  const [state] = useSubscription({ query: GET_WATCH_MEDIA, variables: { input: { uri: uri ?? '', episodeGuide } }, pause: !uri })
   return currentMedia(state, uri)
 }
 
@@ -646,7 +650,7 @@ const Watch = () => {
 
   const [watchMedia] = useSubscription({
     query: GET_WATCH_MEDIA,
-    variables: { input: { uri: params.mediaUri } },
+    variables: { input: { uri: params.mediaUri, episodeGuide: true } },
     pause: !params.mediaUri
   })
 
@@ -1273,19 +1277,24 @@ const Watch = () => {
     return () => { stopped = true; stop?.() }
   }, [playbackLink, params.episodeUri, selectedSourceUri, guest])
 
-  // only a run's first or last episode has a neighbour in another run, so only there is it asked for
+  const solo = !guest && (party.status !== 'active' || party.members === 1)
+  const autoplay = useSetting(readAutoplay, watchAutoplay)
+  const omitFiller = useSetting(skipFiller.read, skipFiller.watch) && solo && autoplay && !disabledSources.includes('mal')
+  // A run may finish with several filler episodes. Only ask for its sequel when it could be next.
+  const atEnd = index === episodes.length - 1 || (omitFiller && media?.episodeCount != null
+    && media.episodeCount === episodes.at(-1)?.episodeNumber && episodes.slice(index + 1).every(isFiller))
   const before = useRun(media && index === 0 ? adjacentRun(media, -1) : undefined)
-  const after = useRun(media && index >= 0 && index === episodes.length - 1 ? adjacentRun(media, 1) : undefined)
+  const after = useRun(media && index >= 0 && atEnd ? adjacentRun(media, 1) : undefined, omitFiller)
   // The episode list can show another season while the original episode keeps playing.
   const [season, setSeason] = useState<{ uri: string, on: string }>()
   const picked = season?.on === params.episodeUri ? playing?.seasons?.find(each => each.uri === season.uri && !playingUris.includes(each.uri)) : undefined
   const pickedUri = picked && asAggregatedUri(picked.uri)
-  const pickedRun = useRun(pickedUri)
+  const pickedRun = useRun(pickedUri, true)
   const listed = picked ? pickedRun : playing
   const tracked = useTrackingSummary(listed?.uri, listed?.categories)
   const hideSpoilers = useSetting(hideEpisodeSpoilers.read, hideEpisodeSpoilers.watch)
   // the address's own spelling of this run, so a link inside it keeps the page's subscription
-  const { previous, next } = neighbours([before, media ? { ...media, uri: params.mediaUri } : undefined, after], index, new Date(now))
+  const { previous, next, afterFiller } = neighbours([before, media ? { ...media, uri: params.mediaUri } : undefined, after], index, new Date(now))
   const playingOrigin = selectedSourceUri ? fromUri(selectedSourceUri as `${string}:${string}`).origin : undefined
   const playingUrl = episodeHandles.find(handle => handle.uri === selectedSourceUri)?.url ?? undefined
   const sourceOf = (handles: Parameters<typeof sourceFor>[0]) => sourceFor(handles, playingOrigin, ways, playingUrl)
@@ -1414,16 +1423,18 @@ const Watch = () => {
       () => latestToggleQuickSwitcher.current(),
     )
   }, [viaPlugin, readyEmbedUrl, canSwitchSource])
-  // a guest follows the host to the next episode, as to any page; one that lists sources but nothing to play asks there
+  // Manual controls always reach the adjacent episode. Only the countdown can step past filler.
   const upNext = !guest && playableHandlesOf(next?.episode.handles).length ? nextLink : undefined
-  // the entry Next opens, for the plugin player to prepare
-  const nextUri = upNext && viaPlugin ? sourceOf(playableHandlesOf(next?.episode.handles)) : undefined
-  const nextHandle = nextUri ? playableHandlesOf(next?.episode.handles).find(handle => handle.uri === nextUri) : undefined
+  const target = omitFiller ? afterFiller : next
+  const targetHandles = playableHandlesOf(target?.episode.handles)
+  const automatic = target === next ? upNext : targetHandles.length ? linkTo(target) : undefined
+  const nextUri = automatic && viaPlugin ? sourceOf(targetHandles) : undefined
+  const nextHandle = nextUri ? targetHandles.find(handle => handle.uri === nextUri) : undefined
   const nextRelease = nextHandle ? { uri: nextHandle.uri, url: nextHandle.url ?? undefined } : undefined
   const malId = media?.uri ? extractAggregatedUriOrigin(media.uri, 'mal')?.id : undefined
   // asked only where there is a Next episode to time and no Crunchyroll skip-events of its own
   const markedEnding = !viaPlugin && hasEnding(chapters, playbackLink?.duration?.())
-  const needsFallback = Boolean(upNext && (viaPlugin || (selected?.origin !== 'cr' && !markedEnding)))
+  const needsFallback = Boolean((upNext || automatic) && (viaPlugin || (selected?.origin !== 'cr' && !markedEnding)))
   const fallback = useFallbackEnding(needsFallback ? playbackLink : undefined, {
     crunchyroll: episodeHandles.find(handle => handle.origin === 'cr' && handle.url)?.url ?? undefined,
     mal: malId && Number.isInteger(episodeNumber) ? { id: malId, episode: episodeNumber! } : undefined,
@@ -1517,7 +1528,14 @@ const Watch = () => {
                   </>
                 )}
                 {party.status === 'active' && party.role === 'host' && <PartyArrival id={party.arrival}/>}
-                <UpNext link={playbackLink} next={upNext} chapters={viaPlugin ? fallback : (markedEnding || !fallback.length ? chapters : fallback)} stage={stage} episode={params.episodeUri} release={nextRelease} onAdvance={() => { autoAdvanced.current = true; autoplayTarget.current = next?.episode.uri }}/>
+                <UpNext link={playbackLink} next={upNext} automatic={automatic}
+                  number={target !== next ? target?.episode.episodeNumber : undefined}
+                  chapters={viaPlugin ? fallback : (markedEnding || !fallback.length ? chapters : fallback)}
+                  stage={stage} episode={params.episodeUri} release={nextRelease}
+                  onAdvance={href => {
+                    autoAdvanced.current = true
+                    autoplayTarget.current = href === automatic?.href ? target?.episode.uri : next?.episode.uri
+                  }}/>
                 {quickSwitcherOpen && canSwitchSource
                   ? (
                     <QuickSourceSwitcher

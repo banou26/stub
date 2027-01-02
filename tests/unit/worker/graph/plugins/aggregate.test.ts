@@ -31,6 +31,7 @@ import {
 } from '../../../../../src/worker/graph/plugins/aggregate'
 import { aggregateFields } from '../../../../../src/worker/graph/plugins/fields'
 import { clearReadCache, resolveMedia } from '../../../../../src/worker/graph/read'
+import { setDisabledOrigins } from '../../../../../src/worker/disabled-origins'
 import { resolvers as annResolvers } from '../../../../../src/sources/ann/extractor'
 import { checkInvariants } from '../../../../../src/worker/graph/plugins/invariants'
 import { runEpisodes, runLength } from '../../../../../src/worker/store/consensus'
@@ -434,6 +435,39 @@ test('two sources over one run give one list, and a special takes no numbered sl
   expect(episodes.map(row => row.episodeNumber)).toEqual([1, 2, null])
   expect(episodes[0]!.mediaUri, 'every row links back to the cluster, never to its own uri').toBe(cluster!.aggUri)
   expect((episodes[0]!.handles as unknown[]).length, 'three rows are one episode').toBe(3)
+})
+
+test('a run guide annotates existing slots without changing identity, lending labels or adding playback handles', async () => {
+  const run = 'anilist:498222'
+  const guide = 'mal:498222'
+  const episodes = async () => JSON.parse(String((await clusterOf(run))!.episodes)) as Record<string, unknown>[]
+  await ingestAnswers([
+    await answer('media', media(run, {
+      episodeCount: 5, handles: [sameAs(media(guide))],
+      episodes: [1, 2, 4].map(n => episode(`${run}-${n}`, run, { episodeNumber: n })),
+    })),
+    await answer('media', media(guide, { episodeCount: 5 })),
+  ])
+  await runPass()
+  const before = await episodes()
+  await ingestAnswers([await answer('media', media(guide, {
+    episodeGuide: { 2: 'filler', 3: 'recap', 4: 'recap' },
+  }))])
+  await runPass()
+  const after = await episodes()
+  expect(after.map(row => [row.episodeNumber, row.filler, row.recap])).toEqual([
+    [1, undefined, undefined], [2, true, undefined], [4, undefined, true],
+  ])
+  expect(after.map(row => [row._id, row.uri, row.handles])).toEqual(before.map(row => [row._id, row.uri, row.handles]))
+  expect(provenanceOf(after[1]!, 'filler')).toMatchObject([{ uri: guide }])
+  try {
+    setDisabledOrigins(['mal'])
+    await runPass()
+    expect(await episodes()).toEqual(before)
+  } finally {
+    setDisabledOrigins([])
+    await runPass()
+  }
 })
 
 // A MEMBER'S EPISODES ARE THE ONES ITS OWN ORIGIN HUNG (5.4 P5's fence). A season that contains this
