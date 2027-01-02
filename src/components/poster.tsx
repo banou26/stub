@@ -139,6 +139,15 @@ export const posterStyle = css`
   &[data-layout='landscape'] {
     aspect-ratio: 16 / 9;
     background-position: center 30%;
+    > .kind-tag {
+      background: transparent;
+      border: 1px solid #ffffffad;
+      border-radius: 10rem;
+      font: 500 1.05rem/1.25 Poppins, Montserrat, system-ui, sans-serif;
+      text-transform: uppercase;
+      text-shadow: 0 1px 3px #000, 0 0 2px #000;
+      box-shadow: 0 0 2px #0008, inset 0 0 2px #0008;
+    }
     > [data-friends] { inset-block: .8rem auto; inset-inline: auto .8rem; }
     > .information {
       inset: auto 0 0;

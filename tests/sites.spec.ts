@@ -166,6 +166,10 @@ test('movies.fkn.app draws each popular film\'s wide still, and the hero shows o
   expect(poster.width).toBeGreaterThan(poster.height * 1.6)
   await expect(first.locator('.title-text')).toHaveText(films[0]!)
   await expect(first.locator('.count')).toHaveCount(0)
+  const tag = first.locator('.kind-tag')
+  await expect(tag).toHaveText('Movie')
+  await expect(tag).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  await expect(tag).toHaveCSS('border-top-style', 'solid')
 })
 
 // the hero drew JustWatch's 718x1024 poster across the screen and played nothing, as the home row asked for neither
@@ -227,6 +231,7 @@ test('the shows shelf changes focus in place and still opens the selected show',
   const rail = panel.locator('.virtual-list')
   const featured = panel.locator('[data-featured] a')
   await expect(featured).toHaveText('Lanterns')
+  await expect(panel.locator('[data-featured] .kind-tag')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
   await panel.evaluate(node => node.scrollIntoView({ block: 'center' }))
   const first = (await panel.locator('.category-item').first().boundingBox())!
   const second = (await panel.locator('.category-item').nth(1).boundingBox())!
