@@ -5,11 +5,13 @@ import type { ListEntry, ListItem, ListRow, Medium, Tracker, TrackerAnswer, Trac
 
 import { aggregateTracking, mediumSegment } from './aggregate'
 import { answerId, latestCollector } from './collect'
+import { joinOnIds } from './join-on-ids'
 import { entryMediaUri, identify, type CatalogLookup } from './identity'
 import { UNLISTED_CATEGORY } from '../site'
 import { toAggregatedUri, type Uri } from '../utils/uri'
 import { bookCategoryOf } from '../worker/graph/plugins/origins'
 import { simklCapabilities } from '../sources/simkl/capabilities'
+import { hasCoverImage } from '../sources/cover'
 
 export const viewerListsId = (medium?: Medium | null) => `${mediumSegment(medium)}viewerLists`
 
@@ -44,20 +46,6 @@ const workOf = (own: string, catalog?: CatalogLookup) => {
 
 type Held = { tracker: Tracker, item: ListItem }
 type Work = { uri: string, held: Held[] }
-
-/**
- * How books are told apart, having no table: `members` sharing any id are one book, whatever their
- * order, and each group holds every id its members name. Stub's own book list groups its entries so too.
- */
-export const joinOnIds = <T>(members: readonly T[], idsOf: (member: T) => readonly string[]) =>
-  members.reduce<{ ids: string[], members: T[] }[]>((groups, member) => {
-    const ids = idsOf(member)
-    const joined = groups.filter(group => ids.some(id => group.ids.includes(id)))
-    return [
-      ...groups.filter(group => !joined.includes(group)),
-      { ids: [...new Set([...joined.flatMap(group => group.ids), ...ids])], members: [...joined.flatMap(group => group.members), member] },
-    ]
-  }, [])
 
 /** A book's row is at the address of every id its items name. */
 const bookWorks = (lists: readonly TrackerList[]): Work[] =>
@@ -97,13 +85,29 @@ const rowOf = (uri: string, held: Held[], medium?: Medium | null): ListRow => {
   const { summary, disagreements } = aggregateTracking(uri, answers, medium)
   const first = <T>(read: (item: ListItem) => T | null | undefined) => held.map(({ item }) => read(item)).find(value => value != null) ?? null
   const volumes = held.flatMap(({ item }) => item.volumeCount ?? [])
+  const episodeCount = summary?.episodeCount ?? first(item => item.episodeCount)
+  // The same title can be split into different runs. Only borrow art from a compatible list entry.
+  const matched = held.filter(({ item }) => {
+    const count = item.entry.episodeCount ?? item.episodeCount
+    return episodeCount == null || count == null || count === episodeCount
+  })
+  const anilist = matched.find(({ tracker }) => tracker.id === 'anilist')?.item
+  const originals = matched.map(({ item }) => item.entry.cover)
+  const covers = [
+    anilist?.poster,
+    ...matched.map(({ item }) => item.poster),
+    originals.includes(summary?.cover) ? summary?.cover : undefined,
+    ...originals,
+  ].filter(hasCoverImage)
   return {
     _id: `row:${mediumSegment(medium)}${uri}`,
     uri,
     answers,
     summary: summary!,
     disagreements,
-    episodeCount: summary?.episodeCount ?? first(item => item.episodeCount),
+    episodeCount,
+    covers: [...new Set(covers)],
+    studios: medium === 'BOOK' ? null : anilist?.studios,
     mediaStatus: first(item => item.mediaStatus),
     type: first(item => item.type),
     countryOfOrigin: first(item => item.countryOfOrigin),

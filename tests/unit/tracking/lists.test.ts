@@ -24,6 +24,25 @@ const item = (listed: ListEntry, facts: Partial<ListItem> = {}): ListItem =>
 
 const list = (id: string, items: ListItem[], scale?: string): TrackerList => ({ _id: `list:${id}`, tracker: tracker(id, scale), state: 'LISTED', items })
 
+test('a row prefers full-size AniList art and keeps other matching posters and thumbnails as fallbacks', () => {
+  const mal = list('mal', [item(entry('mal', 'mal:52991', { cover: 'mal-thumb' }), { poster: 'mal-large' })])
+  const anilist = list('anilist', [item(entry('anilist', 'anilist:154587', { cover: 'al-thumb' }), { poster: 'al-large', studios: ['Madhouse'] })])
+  for (const lists of [[mal, anilist], [anilist, mal]]) {
+    expect(joinLists(lists, catalog)[0]).toMatchObject({
+      covers: ['al-large', 'mal-large', 'al-thumb', 'mal-thumb'], studios: ['Madhouse'],
+    })
+  }
+})
+
+test('a different episode count cannot supply artwork or a studio to the current run', () => {
+  const mal = list('mal', [item(entry('mal', 'mal:52991', { cover: 'current' }), { poster: 'current' })])
+  const older = entry('anilist', 'anilist:154587', { cover: 'different', episodeCount: 56, updatedAt: '2025-01-01' })
+  const anilist = list('anilist', [item(older, { poster: 'different-large', studios: ['Wrong studio'] })])
+  const [row] = joinLists([anilist, mal], catalog)
+  expect(row?.covers).toEqual(['current'])
+  expect(row?.studios?.length ?? 0).toBe(0)
+})
+
 test("a MyAnimeList entry and an AniList entry of one work are one row, at AniList's address, with a mark where they differ", () => {
   const rows = joinLists([
     list('anilist', [item(entry('anilist', 'anilist:154587', { progress: 5, updatedAt: '2026-10-20T00:00:00.000Z' }), { mediaStatus: 'RELEASING', type: 'TV', nextAiringEpisode: { episodeNumber: 6, airingAt: '2026-11-01T00:00:00.000Z' } })]),
