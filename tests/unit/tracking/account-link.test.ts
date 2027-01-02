@@ -48,6 +48,54 @@ const device = async (world: World, options: Parameters<World['browser']>[0] = {
 const valuesOf = (found: ReturnType<Awaited<ReturnType<typeof device>>['journal']['find']>) =>
   found.state === 'LISTED' ? found.values : found.state
 
+describe('automatic tracker copies', () => {
+  const rows = [{ identity: FRIEREN, values: { status: 'WATCHING' as const, progress: 7, score: 80 }, updatedAt: 1_600_000_000_000 }]
+
+  test('one list import reaches another device, survives a tracker outage and leaves real activity alone', async () => {
+    const world = fknWorld()
+    const phone = await device(world, { account: 'alice' })
+    const write = await phone.link.prepareListImport()
+    expect(await write!(rows, () => true)).toBe(1)
+    await phone.link.idle()
+    const laptop = await device(world, { account: 'alice' })
+    await laptop.link.check()
+    expect(valuesOf(laptop.journal.find(FRIEREN))).toEqual(rows[0]!.values)
+    expect(laptop.journal.history()).toEqual([])
+    await laptop.journal.save(FRIEREN, { progress: 10 })
+    await laptop.link.idle()
+    clock += REFRESH_MS
+    await phone.link.focused()
+    const before = phone.browser.state.writes.length
+    expect(await write!(rows, () => true)).toBe(0)
+    await phone.link.idle()
+    expect(phone.browser.state.writes).toHaveLength(before)
+    expect(valuesOf(phone.journal.find(FRIEREN))).toMatchObject({ progress: 10 })
+  })
+
+  test('a late tracker response cannot follow sign-out or a switch to a different account', async () => {
+    const world = fknWorld()
+    const shared = await device(world, { account: 'alice' })
+    const write = await shared.link.prepareListImport()
+    shared.browser.account.signIn('bob')
+    await shared.link.idle()
+    expect(await write!(rows, () => true)).toBe(0)
+    const bob = await shared.link.prepareListImport()
+    expect(await bob!(rows, () => false)).toBe(0)
+    await shared.link.idle()
+    expect(shared.journal.entries()).toHaveLength(0)
+    expect(shared.browser.state.writes.filter(w => w.path.includes('/devices/'))).toEqual([])
+  })
+
+  test('signed out, locked or unable to check account ownership never creates a copy or prompts', async () => {
+    for (const options of [{}, { account: 'alice', unlocked: false }, { account: 'alice', pins: false }]) {
+      const shared = await device(fknWorld(), options)
+      expect(await shared.link.prepareListImport()).toBeUndefined()
+      expect(shared.journal.entries()).toHaveLength(0)
+      expect(shared.browser.state.cards).toBe(0)
+    }
+  })
+})
+
 describe('two devices on one account', () => {
   test('clearing history on one device also clears the offline copy on a second device when it syncs', async () => {
     const world = fknWorld()

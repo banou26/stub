@@ -27,6 +27,8 @@ const extension = vi.hoisted(() => ({ exposed: false, operations: null as string
 const cloudPermissions = vi.hoisted(() => vi.fn())
 const extensionPermissions = vi.hoisted(() => vi.fn())
 const libFetch = vi.hoisted(() => vi.fn())
+const importTrackerList = vi.hoisted(() => vi.fn())
+vi.mock('../../../src/worker', () => ({ importTrackerList }))
 vi.mock('@fkn/lib', async importOriginal => ({
   ...await importOriginal<typeof import('@fkn/lib')>(),
   attachFrame: attach,
@@ -70,6 +72,7 @@ afterEach(() => {
   while (ports.length) ports.pop()!.close()
   attach.mockReset()
   libFetch.mockReset()
+  importTrackerList.mockReset()
   cloudPermissions.mockReset()
   extensionPermissions.mockReset()
   extension.exposed = false
@@ -322,6 +325,37 @@ describe('FKN-managed tracker sign-ins', () => {
     expect(attach).toHaveBeenCalledOnce()
   })
 
+  test('list access follows the linked viewer and never adopts a connection stored only in this browser', async () => {
+    stored.set('stub.sessions', JSON.stringify(['mal']))
+    const { sessionResolvers, switchAccount } = await trial(['anilist', 'mal'])
+    const signals: (AbortSignal | undefined)[] = []
+    sessionResolvers.watch('anilist', () => {}, scope => signals.push(scope))
+    sessionResolvers.watch('mal', () => {}, scope => signals.push(scope))
+    expect(signals[0]?.aborted).toBe(false)
+    expect(signals[1]).toBeUndefined()
+    switchAccount()
+    expect(signals[0]?.aborted).toBe(true)
+    expect(signals.at(-1)).toBeUndefined()
+    expect(importTrackerList).not.toHaveBeenCalled()
+  })
+
+  test('disabling Save to Stub cancels copies without disconnecting the tracker or blocking the sign-in', async () => {
+    const { sessionResolvers, signInToAniList, isSiteConnected } = await trial(['anilist'])
+    const { viewerPrefs } = await import('../../../src/tracking/compact-prefs')
+    const signals: (AbortSignal | undefined)[] = []
+    sessionResolvers.watch('anilist', () => {}, scope => signals.push(scope))
+    expect(signals[0]?.aborted).toBe(false)
+    viewerPrefs.write({ targets: { stub: false } })
+    expect(signals[0]?.aborted).toBe(true)
+    expect(signals.at(-1)).toBeUndefined()
+    attach.mockResolvedValueOnce(confirmedAniListWindow()).mockResolvedValueOnce(hiddenFrame().frame)
+    expect(await signInToAniList()).toBe('authed')
+    expect(isSiteConnected('anilist')).toBe(true)
+    expect(importTrackerList).not.toHaveBeenCalled()
+    viewerPrefs.write({ targets: { stub: true } })
+    expect(signals.at(-1)?.aborted).toBe(false)
+  })
+
   test('a successful login records only the tracker name and sign-out clears the same jar', async () => {
     const { signInToAniList, storage, isSiteConnected, signOutOfSite, watchSite, checkAccountSession, readSiteStatus } = await trial()
     const { prepareSitePermissions } = await import('../../../src/tracking/permission-batch')
@@ -340,6 +374,9 @@ describe('FKN-managed tracker sign-ins', () => {
     const connecting = signInToAniList()
     expect(attach).toHaveBeenCalledWith(expect.objectContaining({ cookies: 'synced', domains: ['anilist.co'] }))
     expect(await connecting).toBe('authed')
+    await vi.waitFor(() => expect(importTrackerList).toHaveBeenCalledExactlyOnceWith('anilist', expect.any(AbortSignal)))
+    const pendingCopy = importTrackerList.mock.calls[0]![1] as AbortSignal
+    expect(pendingCopy.aborted).toBe(false)
     expect(checking).toBeDefined()
     await checking
     stop()
@@ -356,6 +393,7 @@ describe('FKN-managed tracker sign-ins', () => {
     const clearCookies = vi.fn(async () => {})
     attach.mockResolvedValueOnce({ clearCookies })
     await signOutOfSite('anilist', 'extension')
+    expect(pendingCopy.aborted).toBe(true)
     expect(attach).toHaveBeenLastCalledWith(expect.objectContaining({
       cookies: 'synced', domains: ['anilist.co'], blank: { url: 'https://anilist.co/terms' },
     }))

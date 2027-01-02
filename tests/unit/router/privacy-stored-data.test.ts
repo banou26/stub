@@ -122,10 +122,19 @@ describe('what stub keeps per viewer', () => {
   test('lists the stores kept outside web storage too: the list, the sign-ins, the account', () => {
     expect(STORED.map(item => item.id)).toEqual(expect.arrayContaining(['stub-list', 'site-sign-ins', 'fkn-account', 'fetched']))
     expect(byId('stub-list').where).toContain('this device')
-    expect(byId('stub-list').what).toContain('Stub keeps dated progress, status, rewatch and rating changes. You can import dated AniList activity for matching Stub entries. Import never changes your lists or sends history back.')
+    expect(byId('stub-list').what).toContain('Stub keeps dated progress, status, rewatch and rating changes.')
+    expect(byId('stub-list').what).toContain('import dated AniList activity for matching Stub entries without changing your lists or sending history back')
     expect(byId('stub-list').lasts).toContain('History stays until you clear it in Settings under Tracking. Other devices apply the change when they sync.')
     expect(byId('site-sign-ins').what).toContain('fallback copy of the access token Stub keeps there while signed in')
     expect(byId('site-sign-ins').what).toContain('For a saved Trakt sign-in, Stub leaves that cache unused.')
+  })
+
+  test('explains automatic tracker copies separately from optional history imports', () => {
+    const { what } = byId('stub-list')
+    expect(what).toContain('AniList, MyAnimeList, Simkl or Trakt through your FKN account')
+    expect(what).toContain('automatically copies list entries and newer updates')
+    expect(what).toContain('encrypts the list in this browser')
+    expect(what).toContain('Disconnecting a tracker leaves the copy in place. Copying never writes back to a tracker.')
   })
 
   test('says the player keeps its volume and mute on the device and not its speed, and the languages last picked with the settings', () => {

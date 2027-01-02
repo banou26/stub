@@ -9,6 +9,7 @@
 // is this module, which first checks that the account signed in now is the one the file belongs to.
 
 import type { Said } from '../i18n/said'
+import type { ListWriter } from './automatic-import'
 import type { JournalFile, JournalStore } from './journal'
 
 import { forPage } from '../i18n/said'
@@ -215,6 +216,7 @@ export const accountLink = ({
   // the steps the link starts by itself, for `idle`
   let running: Promise<unknown> = Promise.resolve()
   const account = accountGeneration()
+  let verified: string | undefined
 
   const readHeld = async () => parseJournal(await disk.read(HELD_FILE), 'held')
   const clearHeld = () => disk.write(HELD_FILE, JSON.stringify(emptyFile('held')))
@@ -350,7 +352,8 @@ export const accountLink = ({
   }
 
   const check = async (): Promise<void> => {
-    const { call } = account.begin()
+    const { call, current } = account.begin()
+    verified = undefined
     let session = await disk.session()
     // another tab may have moved the session: nothing this worker holds of the old one may stay on screen
     if (journal.device !== session.id) await journal.reload()
@@ -372,6 +375,7 @@ export const accountLink = ({
         if (!await cloud.unlocked()) return report(session, { signedIn: true, locked: true })
         const refusal = await upload(session, call) ?? await readOthers(session, listing.ok, call)
         if (refusal && 'changed' in refusal) return
+        if (!refusal && current()) verified = session.id
         return report(await disk.session(), { signedIn: true, locked: refusal !== undefined && 'locked' in refusal, error: refusal && !('locked' in refusal) ? refusalText(refusal) : null })
       }
       await forgetAccount(session)
@@ -386,6 +390,7 @@ export const accountLink = ({
     const listing = await call(() => cloud.list())
     const refusal = 'ok' in listing ? await readOthers(session, listing.ok, call) : undefined
     if ('changed' in listing || (refusal && 'changed' in refusal)) return
+    if ('ok' in listing && isOwn(session, listing.ok) && !refusal && current()) verified = session.id
     return report(session, { signedIn: true, locked: refusal !== undefined && 'locked' in refusal, error: null })
   }
 
@@ -415,6 +420,7 @@ export const accountLink = ({
   // account the check that made it saw
   void onAccountChange(() => {
     account.moved()
+    verified = undefined
     start(check)
   })
 
@@ -426,6 +432,21 @@ export const accountLink = ({
     },
     /** Check which account this device's list is: at start, back online, or once the viewer unlocked it. */
     check: () => lock(check),
+    /** A slow tracker read belongs to the account that started it, even if another tab changes the session. */
+    prepareListImport: async (): Promise<ListWriter | undefined> => {
+      const { current } = account.begin()
+      return lock(async () => {
+        if (!current()) return
+        if (!verified) await check()
+        const device = verified
+        if (!current() || !device || device !== journal.device) return
+        return (entries, connected) => lock(async () => {
+          const valid = () => current() && connected() && verified === device && journal.device === device
+          if (!entries.length || !valid() || !await cloud.unlocked() || !valid()) return 0
+          return journal.importList(device, entries, valid)
+        })
+      })
+    },
     /**
      * The page came back into view: this device's file is read again for what other tabs wrote, and
      * the account is checked and read once the other devices' files are due again.

@@ -4,6 +4,7 @@
 
 import type { Medium, Resolvers, Tracker, Tracking, ViewerLists } from '../generated/schema/types.generated'
 import type { CatalogLookup } from './identity'
+import type { automaticImport } from './automatic-import'
 
 import { openFanout, type FanoutEntry } from '../worker/fanout'
 import { DELETE_LIST_ENTRY_DOCUMENT, LISTS_DOCUMENT, SAVE_LIST_ENTRY_DOCUMENT, TRACKING_DOCUMENT } from '../worker/tracking-document'
@@ -29,7 +30,10 @@ export type TrackerProvider = FanoutEntry & {
  * `catalog`, the bundled id table. `saveListEntry` and `deleteListEntry` go to the trackers the input
  * names and to no other, and one that does not keep the medium is refused.
  */
-export const trackingResolvers = <E extends TrackerProvider>(entries: readonly E[], trackerOf: (entry: E) => Tracker, catalog?: () => Promise<CatalogLookup>) => {
+export const trackingResolvers = <E extends TrackerProvider>(
+  entries: readonly E[], trackerOf: (entry: E) => Tracker, catalog?: () => Promise<CatalogLookup>,
+  copies?: ReturnType<typeof automaticImport>,
+) => {
   const keeping = (medium?: Medium | null) => entries.filter(entry => (entry.extractor.media ?? [mediumOrVideo()]).includes(mediumOrVideo(medium)))
   const find = (id: string) => entries.find(entry => entry.extractor.origin === id)
   const send = (document: string, input: { medium?: Medium | null }) =>
@@ -92,13 +96,20 @@ export const trackingResolvers = <E extends TrackerProvider>(entries: readonly E
             listener()
             return stop
           }, { signal: ctx.request.signal, debounceMs: 30 })
-          const fanout = openFanout({ entries: asked, query: LISTS_DOCUMENT, variables: { medium }, onResult: collected.onResult })
+          const copy = copies?.observe(mediumOrVideo(medium), ctx.request.signal, table)
+          const fanout = openFanout({ entries: asked, query: LISTS_DOCUMENT, variables: { medium }, onResult: (entry, result) => {
+            collected.onResult(entry, result)
+            const list = result?.error ? undefined : result?.data?.viewerLists?.lists?.[0]
+            void copy?.receive(entry.extractor.origin, list).catch(() => {})
+          } })
           try {
             for await (const _ of wakes) {
+              const lookup = await table
               const lists = collected.lists()
-              yield { _id: viewerListsId(medium), lists, rows: joinLists(lists, await table, medium) }
+              yield { _id: viewerListsId(medium), lists, rows: joinLists(lists, lookup, medium) }
             }
           } finally {
+            copy?.close()
             await Promise.allSettled(fanout.subscriptions.map(subscription => subscription.unsubscribe()))
           }
         }

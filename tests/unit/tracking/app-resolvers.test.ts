@@ -1,11 +1,13 @@
 // The app-level tracking resolvers over two providers: the real stub tracker and a fake second one.
 // Each answers alone through the shared fan-out, the page gets both answers and a summary, and a write
 // reaches the providers it names and no other.
-import { afterEach, expect, test } from 'vite-plus/test'
+import { afterEach, expect, test, vi } from 'vite-plus/test'
 
 import type { Tracker } from '../../../src/generated/schema/types.generated'
 
 import { trackingResolvers, type TrackerProvider } from '../../../src/tracking/app-resolvers'
+import { automaticImport, type ListWriter } from '../../../src/tracking/automatic-import'
+import { ownList } from '../../../src/tracking/lists'
 import { stubTrackerResolvers } from '../../../src/sources/stub/tracker-resolvers'
 import { openJournal, type Journal } from '../../../src/tracking/journal'
 import { memoryStore } from './memory-store'
@@ -339,4 +341,38 @@ test('a book list never loads the bundled anime table, and a video list does', a
   live.push(video)
   await video.next()
   expect(loads, 'the control').toBe(1)
+})
+
+test('the active subscription copies the raw list once and Stub serves it while the provider is unavailable', async () => {
+  const catalog = async () => ({ lookup: () => undefined })
+  const journal = await openJournal(memoryStore(), { now: Date.now, uuid: () => crypto.randomUUID() })
+  const scope = new AbortController()
+  const copy = vi.fn<ListWriter>((rows, current) => journal.importList(journal.device, rows, current))
+  const copies = automaticImport(async () => copy, catalog, () => scope.signal)
+  const write = vi.fn()
+  const source = providerServer('anilist', {
+    Subscription: { viewerLists: { subscribe: async function* () {
+      yield ownList({ ...OTHER, id: 'anilist' }, 'LISTED', [{
+        entry: { _id: 'private', tracker: 'anilist', mediaUri: 'anilist:2', title: 'A title', progress: 3, score: 80, status: 'WATCHING' },
+        episodeCount: 12, type: 'TV',
+      }])
+    } } },
+    Mutation: { saveListEntry: write, deleteListEntry: write },
+  })
+  const own = providerServer('stub', stubTrackerResolvers(async () => journal), { catalog })
+  const open = (external: typeof source) => {
+    const list = subscribe(providerServer('app', trackingResolvers(
+      [entry('stub', own), entry('anilist', external)], trackerOf, catalog, copies,
+    )), LISTS, {})
+    live.push(list)
+    return list
+  }
+  const connected = open(source)
+  await connected.until(result => result.data.viewerLists.rows[0]?.answers.length === 2)
+  expect(copy).toHaveBeenCalledOnce()
+  const disconnected = open(unlisted)
+  const replay = (await disconnected.until(result => result.data.viewerLists.rows[0] && result.data.viewerLists.lists[1]?.state === 'ERROR')).data.viewerLists
+  expect(replay.rows).toMatchObject([{ uri: 'anilist:2', answers: [{ tracker: { id: 'stub' }, entry: { progress: 3 } }] }])
+  expect(copy).toHaveBeenCalledOnce()
+  expect(write).not.toHaveBeenCalled()
 })

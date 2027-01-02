@@ -9,6 +9,7 @@ import { expose } from 'osra'
 
 import { typeDefs } from '../generated/schema/typeDefs.generated'
 import { resolvers } from './resolvers'
+import { importTrackerList } from './resolvers/tracking'
 import { openRemoteSettings, closeRemoteSettings, configureRemoteExtractor, fetchRemoteChapters, fetchRemoteCatalogItems, findRemoteSubtitles, loadRemoteSubtitle, registerRemoteExtractor, unregisterRemoteExtractor, remoteAccount, remoteCheck, remotePicker, remotePlayer, runRemoteCatalogAction, finishSourceCheck, selectRemoteRelease, selectRemoteSubtitle } from './extractor'
 import { setDisabledOrigins } from './disabled-origins'
 import { holdPickedCountry } from '../sources/country'
@@ -115,6 +116,7 @@ export const osraResolvers = {
   openRewind,
   clearTrackingHistory,
   importTrackingHistory,
+  importTrackerList,
   trackerCheck: () => stubTrackerLink().then(link => link?.check()),
   trackerFocused: () => stubTrackerLink().then(link => link?.focused()),
   // a picture's color code to trace.moe, over the worker's fetch so ./direct-fetch.ts decides the path

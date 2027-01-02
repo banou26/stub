@@ -34,6 +34,71 @@ const writable = (uri: string, medium?: 'BOOK') => identify(uri, undefined, medi
 const oldWritable = (uri: string) => oldIdentity.identify(uri) as Extract<oldIdentity.MediaIdentity, { kind: 'catalogue' | 'keys' }>
 const MEDIA = writable('ag:(anilist:1)')
 
+describe('importing a tracker list', () => {
+  test('a batch writes and notifies once, without adding plays, and a repeat does neither', async () => {
+    const store = memoryStore()
+    let writes = 0, notices = 0
+    const journal = await openJournal({ ...store, write: text => { writes++; return store.write(text) } }, { now: () => 5000, uuid })
+    journal.onChange(() => { notices++ })
+    const rows = Array.from({ length: 2000 }, (_, i) => ({
+      identity: writable('anilist:' + (i + 1)), values: { progress: i + 1 }, updatedAt: 250,
+    }))
+    expect(await journal.importList(journal.device, rows)).toBe(rows.length)
+    const first = store.text()
+    expect(await journal.importList(journal.device, rows)).toBe(0)
+    expect([notices, writes]).toEqual([1, 1])
+    expect(store.text()).toBe(first)
+    expect(journal.history()).toEqual([])
+    expect(journal.entries()).toHaveLength(rows.length)
+    expect(journal.find(MEDIA)).toMatchObject({ values: { progress: 1 }, updatedAt: 250 })
+    expect((JSON.parse(first!) as JournalFile).clock).toBe(5000)
+  })
+
+  test('the latest available value of each field keeps its own timestamp, including local edits and clears', async () => {
+    const journal = await openJournal(memoryStore(), { now: clock(200, 300, 500), uuid })
+    await journal.save(MEDIA, { progress: 7, score: 30 })
+    await journal.save(MEDIA, { score: null })
+    const history = journal.history()
+    await journal.importList(journal.device, [
+      { identity: MEDIA, values: { status: 'WATCHING', progress: 8, score: 70, title: 'Older' }, updatedAt: 200 },
+      { identity: MEDIA, values: { status: null, title: 'Newer', score: 80 }, updatedAt: 250 },
+      { identity: MEDIA, values: { status: 'PAUSED', score: 90, cover: 'cover' } },
+    ])
+    expect(journal.history()).toEqual(history)
+    expect(journal.find(MEDIA)).toMatchObject({
+      values: { progress: 7, status: 'WATCHING', score: null, title: 'Newer', cover: 'cover' }, updatedAt: 300,
+    })
+    expect(journal.entries()[0]!.fields.cover?.stamp.at).toBe(0)
+    expect(journal.entries()[0]!.fields.title?.stamp.at).toBe(250)
+  })
+
+  test('an older import never revives a removal from another tab, but newer updates can', async () => {
+    const store = memoryStore()
+    const a = await openJournal(store, { now: clock(100, 200), uuid })
+    const b = await openJournal(store, { now: () => 500, uuid })
+    await a.save(MEDIA, { progress: 3 })
+    await a.remove(MEDIA)
+    for (const updatedAt of [undefined, 100, 200]) {
+      expect(await b.importList(b.device, [{ identity: MEDIA, values: { progress: 8 }, updatedAt }])).toBe(0)
+      expect(b.find(MEDIA).state).toBe('NOT_LISTED')
+    }
+    expect(await b.importList(b.device, [{ identity: MEDIA, values: { progress: 9 }, updatedAt: 300 }])).toBe(1)
+    expect(b.find(MEDIA)).toMatchObject({ state: 'LISTED', values: { progress: 9 }, updatedAt: 300 })
+  })
+
+  test('a stale device or an invalidated tracker session cannot write', async () => {
+    const store = memoryStore()
+    const journal = await openJournal(store, { now: () => 500, uuid })
+    const rows = [{ identity: MEDIA, values: { progress: 8 }, updatedAt: 200 }]
+    await expect(journal.importList(journal.device, rows, () => false)).rejects.toThrow('account changed')
+    expect(store.text()).toBeUndefined()
+    store.move('device-b')
+    await expect(journal.importList(journal.device, rows)).rejects.toThrow('account changed')
+    expect(store.text()).toBeUndefined()
+    expect(journal.device).toBe('device-b')
+  })
+})
+
 describe('the hybrid logical clock', () => {
   test('never goes back, and never repeats a stamp it has seen', () => {
     expect(tick(1_000, 2_000)).toBe(2_000)

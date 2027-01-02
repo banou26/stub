@@ -50,6 +50,7 @@ import { accountTrackers, ACCOUNT_TRACKERS, CALENDAR_TRACKERS, isAccountTracker,
 import { trackerLinkStorage } from './account-trackers-live'
 import { REFRESH_MS, watchTrackerAccount } from './account-watch'
 import { calendarViewer } from './calendar-viewer'
+import { viewerPrefs, watchCompactPrefs } from './compact-prefs'
 import { CONNECTED_CHANNEL, CONNECTED_KEY, connectedSites, createConnections, disconnectAndReload, signInAndConnect, siteSessionResolvers } from './connections'
 import { currentSites, firstPermissions } from './permission-batch'
 import { createSessionFrames, type SessionFrames, type SessionSite } from './session-frames'
@@ -216,6 +217,24 @@ const rememberViewer = (site: AccountTracker, scope: AbortSignal, answer: SiteSt
 type ListListener = Parameters<SiteSessionResolvers['watch']>[1]
 const listReaders = new Map(CALENDAR_TRACKERS.map(site => [site, new Set<ListListener>()]))
 
+// A viewer who turned off Save to Stub should not acquire a copy through the very
+// next list refresh. Retire in-flight reads too, even if they turn saving back on.
+let saving = viewerPrefs.read().targets.stub === false ? undefined : new AbortController()
+const copyListeners = new Set<() => void>()
+watchCompactPrefs(() => {
+  const enabled = viewerPrefs.read().targets.stub !== false
+  if (enabled === Boolean(saving)) return
+  saving?.abort()
+  saving = enabled ? new AbortController() : undefined
+  for (const publish of copyListeners) publish()
+})
+
+const copyScope = (site: string) => {
+  const scope = accountScope(site)
+  if (!scope || !saving || scheduled || turnedOff(site)) return
+  return AbortSignal.any([scope, saving.signal])
+}
+
 // FKN restores a saved sign-in when attaching. The tracker name can arrive
 // before that sign-in, so give a signed-out page a fresh frame on return.
 // A quick return gets one retry at the end of the freshness interval. Focus
@@ -312,8 +331,17 @@ export const requestTrackerLists = (ids: readonly string[]) => {
 
 export const sessionResolvers: SiteSessionResolvers = {
   ...resolvers,
-  watch: (site, listener) => {
-    resolvers.watch(site, listener)
+  watch: (site, listener, linked) => {
+    // Bind a list to its account session before the worker starts reading it. A local
+    // browser connection on a shared device must not populate somebody else's FKN list.
+    const publish = () => linked?.(copyScope(site))
+    if (linked && isCalendarTracker(site)) {
+      copyListeners.add(publish)
+      publish()
+      resolvers.watch(site, () => { publish(); listener() })
+    } else {
+      resolvers.watch(site, listener)
+    }
     if (isCalendarTracker(site)) listReaders.get(site)!.add(listener)
   },
   // what a read of a Tapas episode on the session says of its log in is remembered, as a tracker's answers are
@@ -478,6 +506,14 @@ const connectAccountTracker = async (site: AccountTracker): Promise<WindowSignIn
   const saved = await saving
   if (signal.aborted) return 'closed'
   if (!existing && saved) sessionSync.post(site)
+  const scope = copyScope(site)
+  if (scope && isCalendarTracker(site) && !firstPermissions.deferred(site)) {
+    // Settings can be the only view open. Let the login finish while the worker fills in the list.
+    const current = AbortSignal.any([scope, signal, AbortSignal.timeout(120_000)])
+    void import('../worker').then(({ importTrackerList }) => {
+      if (!current.aborted) return importTrackerList(site, current)
+    }).catch(() => {})
+  }
   return outcome
 }
 

@@ -1,12 +1,11 @@
-import type { FuzzyDate, ListItem, Medium, TrackerList } from '../generated/schema/types.generated'
-import type { FanoutEntry } from '../worker/fanout'
+import type { FuzzyDate, ListItem, Medium } from '../generated/schema/types.generated'
 import type { Activity } from './history'
 import type { Journal } from './journal'
 
 import { builtInSources } from '../sources/built-in'
 import { ListStatus, MediaType } from '../generated/graphql'
 import { listItemsOf } from '../sources/stub/tracker-resolvers'
-import { LISTS_DOCUMENT } from '../worker/tracking-document'
+import { readTrackerList, type ListProvider } from './read-list'
 import { type CalendarTracker, isCalendarTracker } from './account-trackers'
 import { entryMediaUri, originOf } from './identity'
 import { entryMedium } from './journal'
@@ -80,33 +79,9 @@ export const stubLists = (journal: Journal, history: boolean) => ({
   ...(history ? { history: datedChanges(journal) } : {}),
 })
 
-type Provider = Pick<FanoutEntry, 'client'> & { extractor: { origin: string, media?: readonly Medium[] } }
-
-// Use the provider's full list before display grouping. The first settled reply
-// may be synchronous if another view already has this subscription open.
-const read = async (provider: Provider, medium: Medium, signal: AbortSignal) => {
-  signal.throwIfAborted()
-  const answer = Promise.withResolvers<TrackerList | undefined>()
-  const stop = () => answer.resolve(undefined)
-  signal.addEventListener('abort', stop, { once: true })
-  let subscription: { unsubscribe(): void } | undefined
-  try {
-    subscription = provider.client.subscription(LISTS_DOCUMENT, { medium }).subscribe(result => {
-      const list: TrackerList | undefined = result?.data?.viewerLists?.lists?.[0]
-      if (result?.error || !list) return stop()
-      if (list.state === 'LOADING') return
-      answer.resolve(list)
-    })
-    return await answer.promise
-  } finally {
-    subscription?.unsubscribe()
-    signal.removeEventListener('abort', stop)
-  }
-}
-
 export const collectLists = async (
   selection: ExportSelection, own: ReturnType<typeof stubLists> | undefined,
-  providers: readonly Provider[], signal: AbortSignal,
+  providers: readonly ListProvider[], signal: AbortSignal,
 ): Promise<ExportResult> => {
   const includeStub = selection.trackers.includes('stub')
   if (includeStub && !own) return { state: 'unavailable' }
@@ -117,7 +92,7 @@ export const collectLists = async (
     const provider = providers.find(item => item.extractor.origin === id)
     if (!provider) return { state: 'missing', tracker: id }
     for (const medium of provider.extractor.media ?? ['VIDEO'] as const) {
-      const list = await read(provider, medium, signal).catch(() => undefined)
+      const list = await readTrackerList(provider, medium, signal).catch(() => undefined)
       if (!list || list.tracker.id !== id || !list.tracker.signedIn || list.state !== 'LISTED' || !Array.isArray(list.items)) {
         return { state: 'missing', tracker: id }
       }

@@ -49,6 +49,6 @@ export type SiteSession<Api extends PageApi> = {
 /** The main thread's half, exposed to the worker on the `sessions` osra key. */
 export type SiteSessionResolvers = {
   call: (site: string, method: string, arg: unknown, options?: CallOptions) => Promise<SiteSessionResult<unknown>>
-  watch: (site: string, listener: (event?: 'refresh') => void) => void
+  watch: (site: string, listener: (event?: 'refresh') => void, linked?: (scope?: AbortSignal) => void) => void
   reattach: (site: string) => Promise<void>
 }

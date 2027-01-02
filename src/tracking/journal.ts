@@ -10,6 +10,7 @@ import { forPage } from '../i18n/said'
 import { BOOK_CATEGORY_OF, mediumOf } from '../worker/graph/plugins/origins'
 import { mergeHistory, readHistory, recordChange, type Activity, type History } from './history'
 import { entryMatches, newEntryIdentity, originOf, OTHER_MEDIUM, type EntryIdentity, type MediaIdentity } from './identity'
+import { comparableImports, groupListImports, type ImportedListEntry } from './import-list'
 
 /**
  * When a field was written, and by which device. Ordered by `at`, then by `by`, so two devices that
@@ -250,10 +251,34 @@ export const foundOf = (entries: JournalEntry[]): Extract<Found, { entries: Jour
   return { state: isListed(values) ? 'LISTED' : 'NOT_LISTED', entries, values, updatedAt }
 }
 
+type Writable = Extract<MediaIdentity, { kind: 'catalogue' | 'keys' }>
+
 /** A video question finds video entries, a book question the entries `answersBook` lets it, and then as `entryMatches` says. */
-const matches = (identity: Extract<MediaIdentity, { kind: 'catalogue' | 'keys' }>) => (entry: JournalEntry) => {
+const matches = (identity: Writable, importing = false) => (entry: JournalEntry) => {
   const values = liveValues(entry).values
-  return (identity.medium === 'BOOK' ? answersBook(entry, values) : entryMedium(entry, values) === 'VIDEO') && entryMatches(entry, identity)
+  if (identity.medium === 'BOOK' ? !answersBook(entry, values) : entryMedium(entry, values) !== 'VIDEO') return false
+  // A normal read omits a book with conflicting ids. The import needs to see the conflict so
+  // it skips the whole pairing rather than creating a new entry that overlaps the old one.
+  if (importing && identity.kind === 'catalogue' && entry.ids.length) return entry.ids.some(id => identity.ids.includes(id))
+  return entryMatches(entry, identity)
+}
+
+// A list can contain thousands of titles. Narrow each search to entries with a shared id before
+// applying the usual matching rules, preserving journal order for ties.
+const entryIndex = (entries: JournalEntry[], importing = false) => {
+  const byRef = new Map<string, number[]>()
+  entries.forEach((entry, index) => {
+    for (const ref of [...entry.ids, ...entry.key ? [entry.key] : []]) {
+      const ids = byRef.get(ref)
+      if (ids) ids.push(index)
+      else byRef.set(ref, [index])
+    }
+  })
+  return (identity: Writable) => {
+    const refs = identity.kind === 'catalogue' ? [...identity.ids, ...identity.keys] : identity.keys
+    return [...new Set(refs.flatMap(ref => byRef.get(ref) ?? []))].sort((a, b) => a - b)
+      .map(index => entries[index]!).filter(matches(identity, importing))
+  }
 }
 
 const newestFirst = (entries: JournalEntry[]) =>
@@ -299,9 +324,9 @@ export const journalOver = (
     return true
   }
 
-  const commit = <T>(change: (own: JournalFile, stamp: Stamp, list: JournalFile) => { file: JournalFile, result: T }): Promise<T> => {
+  const commit = <T>(change: (own: JournalFile, stamp: Stamp, list: JournalFile) => { file?: JournalFile, result: T }): Promise<T> => {
     const run = () => store.exclusive(async () => {
-      follow(await store.device())
+      const moved = follow(await store.device())
       const merged = mergeFiles(file, parseJournal(await store.read(), device))
       const list = others.reduce(mergeFiles, merged)
       // ticked from every stamp the list holds, so a write lands after what another device wrote
@@ -310,8 +335,10 @@ export const journalOver = (
       const own = { ...merged, clock: at }
       if (cleared) own.history = mergeHistory(merged.history, { events: [], cleared })
       const { file: next, result } = change(own, { at, by: device }, list)
-      await store.write(JSON.stringify(next))
-      file = next
+      // An unchanged import must not write, advance the sync clock or start another list refresh.
+      if (!next && !moved && merged.clock === file.clock) return result
+      if (next) await store.write(JSON.stringify(next))
+      file = next ?? merged
       view = undefined
       notify()
       return result
@@ -321,10 +348,14 @@ export const journalOver = (
     return done
   }
 
+  const indexes = new WeakMap<JournalFile, ReturnType<typeof entryIndex>>()
   const find = (identity: MediaIdentity): Found => {
     if (identity.kind === 'none') return { state: 'NO_ID' }
     if (identity.kind === 'ambiguous') return { state: 'AMBIGUOUS', candidates: identity.candidates }
-    return foundOf(viewOf().entries.filter(matches(identity)))
+    const list = viewOf()
+    const lookup = indexes.get(list) ?? entryIndex(list.entries)
+    indexes.set(list, lookup)
+    return foundOf(lookup(identity))
   }
 
   return {
@@ -334,6 +365,39 @@ export const journalOver = (
     /** Every entry of the list: this device's file merged with the other devices'. */
     listEntries: () => viewOf().entries,
     find,
+    /** Import one tracker snapshot without recording plays or stamping old activity with today's date. */
+    importList: (expectedDevice: string, records: readonly ImportedListEntry[], stillCurrent?: () => boolean) => commit((own, stamp, list) => {
+      if (own.device !== expectedDevice || (stillCurrent && !stillCurrent())) throw new Error('The tracking account changed')
+      const byId = new Map(own.entries.map(entry => [entry.id, entry]))
+      let changed = 0
+      for (const group of groupListImports(records, stamp.at, entryIndex(list.entries, true))) {
+        const found = newestFirst([...group.entries])
+        const prior = combine(found).values
+        const kept = comparableImports(group, prior.episodeCount)
+        if (!kept?.rows.length) continue
+        const imported: JournalEntry['fields'] = {}
+        for (const field of FIELDS) {
+          const source = kept.rows.find(row => row.values[field] != null)
+          if (!source || found.some(entry => (entry.deleted?.at ?? -1) >= source.at || (entry.fields[field]?.stamp.at ?? -1) >= source.at)) continue
+          Object.assign(imported, { [field]: { value: source.values[field], stamp: { at: source.at, by: stamp.by } } })
+        }
+        const target = found[0]
+        const addedId = target && kept.ids.some(id => !target.ids.includes(id))
+        if (!addedId && !Object.keys(imported).length) continue
+        if (!isListed(prior) && !LIST_FIELDS.some(field => imported[field])) continue
+        // A lone AniList id can be either medium. Never turn a known video into a book or
+        // import a book that the journal would subsequently read as a video.
+        const identity = kept.rows[0]!.identity
+        const medium = identity.medium ?? 'VIDEO'
+        if (medium === 'BOOK' && prior.type && !isBookType(prior.type)) continue
+        if (entryMedium({ ids: kept.ids }, { bookType: imported.bookType?.value ?? prior.bookType }) !== medium) continue
+        const base = target ? byId.get(target.id) ?? { id: target.id, ids: target.ids, key: target.key, fields: {} }
+          : { id: uuid(), ...newEntryIdentity(identity), fields: {} }
+        byId.set(base.id, { ...base, ids: kept.ids, fields: { ...base.fields, ...imported } })
+        changed++
+      }
+      return { file: changed ? { ...own, entries: [...byId.values()] } : undefined, result: changed }
+    }),
     /** Saved tracking changes, including titles removed from the list. */
     history: () => (viewOf().history?.events ?? []).filter(event => Object.keys(event.changes).length),
     /** Import only dated events matched to a single Stub entry. This never creates, edits or restores a list entry. */

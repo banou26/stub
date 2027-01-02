@@ -12,6 +12,9 @@ const main = expose<SiteSessionResolvers>(
 
 type Listener = Parameters<SiteSessionResolvers['watch']>[1]
 const listeners = new Map<string, Set<Listener>>()
+const linked = new Map<string, AbortSignal>()
+
+export const trackerListScope = (site: string) => linked.get(site)
 
 /**
  * A site's session for the trackers, held by the main thread's hidden frame on that site, typed by the
@@ -26,7 +29,10 @@ export const siteSession = <Api extends PageApi>(site: string): SiteSession<Api>
     if (!own) {
       const created = new Set<Listener>()
       listeners.set(site, created)
-      void main.then(({ watch }) => watch(site, event => { for (const each of created) each(event) }))
+      void main.then(({ watch }) => watch(site, event => { for (const each of created) each(event) }, scope => {
+        if (scope) linked.set(site, scope)
+        else linked.delete(site)
+      }))
       own = created
     }
     const receive: Listener = event => event === 'refresh' ? refresh?.() : listener()

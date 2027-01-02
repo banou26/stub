@@ -157,7 +157,7 @@ export const STORED: readonly StoredItem[] = [
   {
     id: 'stub-list',
     title: "Stub's list",
-    what: "What you track with stub's own tracker: status, progress, score and dates, with each title's name and cover. Stub keeps dated progress, status, rewatch and rating changes. You can import dated AniList activity for matching Stub entries. Import never changes your lists or sends history back. Signed in to FKN, stub uses your account's list instead, encrypted in this browser before it is stored.",
+    what: "Stub keeps status, progress, scores and dates with each title's name and cover. When you link AniList, MyAnimeList, Simkl or Trakt through your FKN account, Stub automatically copies list entries and newer updates into your Stub list. It encrypts the list in this browser before saving it to FKN. Disconnecting a tracker leaves the copy in place. Copying never writes back to a tracker. Stub keeps dated progress, status, rewatch and rating changes. You can also import dated AniList activity for matching Stub entries without changing your lists or sending history back.",
     where: "The browser's private files for stub at this address, on this device only, and your FKN account's storage once you use its list",
     lasts: 'As long as the list: a removed entry stays in it, with its title and last values, as a record that it was removed. History stays until you clear it in Settings under Tracking. Other devices apply the change when they sync.',
   },
