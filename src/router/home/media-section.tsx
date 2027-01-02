@@ -3,7 +3,7 @@ import type { GetReleasingMediaPageSubscription } from '../../generated/graphql'
 import type { RowCard, RowCellProps } from './card-row'
 
 import { css } from '@emotion/react'
-import { useCallback, useEffect, useLayoutEffect, useState } from 'preact/compat'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useState } from 'preact/compat'
 import { useIntl } from 'react-intl'
 import { useSubscription } from 'urql'
 import { GetMediaDetailsDocument, MediaDescriptionContentType } from '../../generated/graphql'
@@ -21,6 +21,9 @@ import { isMovieMedia } from './movie'
 import { usePosterLift } from './poster-lift'
 import { useCatalogueFilter } from '../../utils/adult-titles'
 import Placeholder from '../../components/placeholder'
+import { site } from '../../site'
+
+const TrendingShelf = lazy(() => import('./trending-shelf'))
 
 const style = css`
 display: flex;
@@ -182,28 +185,48 @@ export const MediaSection = (
 
   if (optional && waited && !mediaNodes.length) return empty ? <div css={style} className='home-row'><p className='empty'>{empty}</p></div> : null
 
+  const anime = site === 'anime' && name === 'trending-anime'
+  const ranked = (site === 'movie' && name === 'movies') || (site === 'series' && name === 'shows')
+  const picks = anime || ranked ? mediaNodes.filter(media =>
+    media.titles[0]?.title && (media.banners?.length || media.covers.length)) : []
+  const featured = ranked ? picks.slice(0, 7) : picks
+  const carousel = featured.length >= 3 && (
+    <Suspense fallback={null}>
+      <TrendingShelf name={anime ? name : 'trending-' + name} cards={featured}
+        title={anime ? title : intl.formatMessage({ id: 'Trending', defaultMessage: 'Trending' })}/>
+    </Suspense>
+  )
+  if (anime && carousel) return carousel
+  // The two JustWatch sites share one ranking. Give the leading titles the
+  // spotlight without repeating them, unless only a short list was available.
+  const entries = carousel && mediaNodes.length >= featured.length + 3
+    ? mediaNodes.filter(media => !featured.includes(media)) : mediaNodes
+
   const heading = <RowTitle title={title} to={titleTo}/>
   return (
-    <div css={style} className="home-row" data-shelf={name} data-landscape={landscape || undefined}>
-      {controls ? <div className="shelf-heading">{heading}{controls}</div> : heading}
-      {
-        !mediaNodes.length && empty && !optional
-          ? <p className="empty" role="status">{empty}</p>
-          : mediaNodes.length > 0 && name === 'shows'
-          ? <FocusShelf name={name} mediaNodes={mediaNodes}/>
-          : mediaNodes.length || (waited && !retry)
-          ? <CardRow name={name} count={mediaNodes.length} landscape={landscape} cell={CellComponent} cellProps={{ mediaNodes }}/>
-          : waited && retry
-          ? <button type="button" className="retry" onClick={() => { setExpired(undefined); retry() }}>
-            {intl.formatMessage({ id: 'Retry', defaultMessage: 'Retry' })}
-          </button>
-          : (
-            <div className='list-container'>
-              <div className="pending">{Array.from({ length: 8 }, (_, index) => <Placeholder key={index}/>)}</div>
-            </div>
-          )
-      }
-    </div>
+    <>
+      {carousel}
+      <div css={style} className="home-row" data-shelf={name} data-landscape={landscape || undefined}>
+        {controls ? <div className="shelf-heading">{heading}{controls}</div> : heading}
+        {
+          !mediaNodes.length && empty && !optional
+            ? <p className="empty" role="status">{empty}</p>
+            : entries.length > 0 && name === 'shows'
+            ? <FocusShelf name={name} mediaNodes={entries}/>
+            : entries.length || (waited && !retry)
+            ? <CardRow name={name} count={entries.length} landscape={landscape} cell={CellComponent} cellProps={{ mediaNodes: entries }}/>
+            : waited && retry
+            ? <button type="button" className="retry" onClick={() => { setExpired(undefined); retry() }}>
+              {intl.formatMessage({ id: 'Retry', defaultMessage: 'Retry' })}
+            </button>
+            : (
+              <div className='list-container'>
+                <div className="pending">{Array.from({ length: 8 }, (_, index) => <Placeholder key={index}/>)}</div>
+              </div>
+            )
+        }
+      </div>
+    </>
   )
 }
 

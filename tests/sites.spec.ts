@@ -2140,9 +2140,9 @@ test('quick jump opens a catalogue match, drops stale results and respects page 
   expect(params.get('format')).toBe('MANGA')
 })
 
-test('anime rankings keep the season, link their cards and switch genres without repeating a title', async ({ page }) => {
-  await page.goto(at('anime.localhost', '/blank'))
-  await page.evaluate(async () => {
+const showRankings = async (page: Page, host: string, many: boolean) => {
+  await page.goto(at(host, '/blank'))
+  await page.evaluate(async many => {
     localStorage.setItem('stub.sources.disabled', JSON.stringify(['offline', 'mal', 'kitsu', 'livechart']))
     const directory = await (await navigator.storage.getDirectory()).getDirectoryHandle('spec', { create: true })
     const writable = await (await directory.getFileHandle('anilist.json', { create: true })).createWritable()
@@ -2156,20 +2156,25 @@ test('anime rankings keep the season, link their cards and switch genres without
     const allTime = anime(999822, 'Orange Skies')
     const action = anime(999823, 'Crimson Signal')
     const comedy = anime(999824, 'Rainy Sunday', ['Comedy'])
+    const extra = many ? [anime(999825, 'Lighthouse'), anime(999826, 'Silent River'), anime(999827, 'Open Road'), anime(999828, 'Night Train')] : []
     await writable.write(JSON.stringify({
-      season: [current], more: [trend, allTime, action, comedy],
+      season: [current], more: [trend, allTime, action, comedy, ...extra],
       rankings: {
-        TRENDING_DESC: [current, trend], POPULARITY_DESC: [trend, allTime], Action: [trend, allTime, action], Comedy: [comedy],
+        TRENDING_DESC: [current, trend, ...extra], POPULARITY_DESC: [trend, allTime], Action: [trend, allTime, action], Comedy: [comedy],
       },
     }))
     await writable.close()
-  })
-  await page.goto(at('anime.localhost'))
+  }, many)
+  await page.goto(at(host))
   await expect(page.locator('[data-shelf=season] .title-text').first()).toHaveText('Summer Stories')
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+}
+
+test('anime rankings keep the season, link their cards and switch genres without repeating a title', async ({ page }) => {
+  await showRankings(page, 'anime.localhost', false)
   const trending = page.locator('[data-shelf=trending-anime]')
   const popular = page.locator('[data-shelf=popular-anime]')
   const genres = page.locator('[data-shelf=anime-genre]')
-  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
   await expect(trending.locator('.title-text')).toHaveText(['Blue Planet'])
   await expect(popular.locator('.title-text')).toHaveText(['Orange Skies'])
   await expect(genres.locator('.title-text')).toHaveText(['Crimson Signal'])
@@ -2189,6 +2194,163 @@ test('anime rankings keep the season, link their cards and switch genres without
   await expect(page.locator('.modal')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(select).toHaveValue('Comedy')
+})
+
+test('the diagonal carousel keeps a readable title when the logo is padded to a square', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.route('https://images.metahub.space/**', route => {
+    const width = route.request().url().includes('/tt26657236/') ? 1024 : 3000
+    return route.fulfill({
+      contentType: 'image/svg+xml',
+      body: `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="1024"><rect y="330" width="100%" height="364" fill="white"/></svg>`,
+    })
+  })
+  await page.goto(at('movies.localhost'))
+  const shelf = page.locator('[data-trending]')
+  const name = shelf.locator('.feature-name')
+  await expect.poll(() => name.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1024)
+  await expect(name).toHaveText('Backrooms', { timeout: 3000 })
+  await shelf.locator('.arrow.next').click()
+  await expect(name.locator('img')).toBeVisible()
+  await expect(name).toHaveAttribute('aria-label', 'Obsession')
+})
+
+test('the diagonal carousel drops a press released outside before a drag', async ({ page }) => {
+  await page.goto(at('movies.localhost'))
+  const band = page.locator('section[data-trending] .band')
+  await band.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
+  const box = (await band.boundingBox())!
+  const x = box.x + box.width / 2
+  await page.mouse.move(x, box.y + 4)
+  await page.mouse.down()
+  await page.mouse.move(x, box.y - 20)
+  await page.mouse.up()
+  await page.mouse.move(x - 100, box.y + 30)
+  expect(await band.getAttribute('data-dragging')).toBeNull()
+
+  await page.mouse.down()
+  await page.mouse.move(x - 220, box.y + 30, { steps: 6 })
+  await expect(band).toHaveAttribute('data-dragging')
+  await page.mouse.up()
+  await expect(band).not.toHaveAttribute('data-dragging')
+  await expect(band.locator('.feature-name')).toHaveAttribute('aria-label', 'Obsession')
+})
+
+test('the diagonal carousel moves both sides of the same cut together and respects reduced motion', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.goto(at('movies.localhost'))
+  const shelf = page.locator('section[data-trending]')
+  const title = shelf.locator('.feature-name')
+  await expect(title).toHaveAttribute('aria-label', 'Backrooms')
+  const cut = await shelf.evaluate(async element => {
+    const outgoing = element.querySelector('[data-plane="0"]')!
+    const incoming = element.querySelector('[data-plane="1"]')!
+    const edge = (plane: Element, point: number) => parseFloat(getComputedStyle(plane).clipPath.slice('polygon('.length).split(',')[point]!)
+    const measure = () => ({ x: edge(incoming, 0), gap: edge(incoming, 0) - edge(outgoing, 1) })
+    const start = measure()
+    // Sample the actual Web Animations at one shared instant, independent of the runner's frame rate.
+    element.querySelector<HTMLButtonElement>('.arrow.next')!.click()
+    await Promise.resolve()
+    const moves = [outgoing, incoming].flatMap(plane => plane.getAnimations())
+    const durations = moves.map(move => move.effect!.getTiming().duration)
+    for (const move of moves) {
+      move.pause()
+      move.currentTime = 360
+    }
+    const middle = measure()
+    for (const move of moves) move.finish()
+    return { start, middle, end: measure(), durations }
+  })
+  expect(cut.durations).toEqual([720, 720])
+  expect(cut.middle.x).toBeLessThan(cut.start.x)
+  expect(cut.middle.x).toBeGreaterThan(cut.end.x)
+  expect(cut.start.gap).toBeGreaterThan(0)
+  expect(cut.middle.gap).toBeCloseTo(cut.start.gap, 1)
+  expect(cut.end.gap).toBeCloseTo(cut.start.gap, 1)
+  await expect(title).toHaveAttribute('aria-label', 'Obsession')
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await shelf.locator('.arrow.previous').click()
+  await expect(title).toHaveAttribute('aria-label', 'Backrooms')
+  expect(await shelf.locator('.track').evaluate(el => el.getAnimations({ subtree: true }).length)).toBe(0)
+})
+
+test('rapid diagonal carousel changes keep every moving picture until it leaves the screen', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.goto(at('series.localhost'))
+  const shelf = page.locator('section[data-trending]')
+  await expect(shelf.locator('.feature-name')).toHaveAttribute('aria-label', 'Lanterns')
+  const result = await shelf.evaluate(async element => {
+    const band = element.querySelector('.band')!
+    const next = element.querySelector<HTMLButtonElement>('.arrow.next')!
+    const width = band.clientWidth
+    let maxGap = 0
+    // Interrupt each slide early, so the first image is still visible after several turns.
+    for (let n = 0; n < 12; n++) {
+      next.click()
+      await Promise.resolve()
+      let right = 0
+      for (const plane of element.querySelectorAll('[data-plane]')) {
+        for (const move of plane.getAnimations()) {
+          move.pause()
+          move.currentTime = 60
+        }
+        const [left, end] = getComputedStyle(plane).clipPath.slice(8).split(',').map(value => parseFloat(value))
+        if (end! <= 0 || left! >= width) continue
+        maxGap = Math.max(maxGap, left! - right)
+        right = Math.max(right, end!)
+      }
+      maxGap = Math.max(maxGap, width - right)
+    }
+    return { width, maxGap }
+  })
+  expect(result.maxGap).toBeLessThan(Math.max(2, result.width * .0029) + .1)
+})
+
+for (const [site, first, second] of [
+  ['movies', 'Backrooms', 'Obsession'],
+  ['series', 'Lanterns', 'Ted Lasso'],
+  ['anime', 'Blue Planet', 'Lighthouse'],
+] as const) {
+  test(`${site} uses its own diagonal carousel and opens the selected title`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    const host = site + '.localhost'
+    if (site === 'anime') await showRankings(page, host, true)
+    else await page.goto(at(host))
+    const shelf = page.locator('section[data-trending]')
+    const title = shelf.locator('.feature-name')
+    await expect(title).toHaveAttribute('aria-label', first)
+    await shelf.locator('.angle.inner-right').click()
+    await expect(title).toHaveAttribute('aria-label', second)
+    await expect(shelf.locator('.steps button[aria-current=true]')).toHaveCount(1)
+    await expect(shelf.locator('button.trending-list')).toBeVisible()
+    const info = shelf.locator('a.more-info')
+    await info.press('ArrowLeft')
+    await expect(title).toHaveAttribute('aria-label', first)
+    await expect(info).toBeFocused()
+    await info.press('ArrowRight')
+    await expect(title).toHaveAttribute('aria-label', second)
+    const planes = shelf.locator('.band [data-plane]')
+    expect(await planes.count()).toBeGreaterThanOrEqual(3)
+    expect(await planes.evaluateAll(nodes => nodes.flatMap(node => node.getAnimations({ subtree: true })).length)).toBe(0)
+    await info.press('Enter')
+    await expect(page.locator('.modal h2.title')).toContainText(second)
+    await page.keyboard.press('Escape')
+    await expect(page.locator('.modal')).toHaveCount(0)
+    await expect(title).toHaveAttribute('aria-label', second)
+  })
+}
+
+test('the combined site keeps its ordinary shelves without a diagonal carousel on All or its tabs', async ({ page }) => {
+  await showRankings(page, 'stub.localhost', true)
+  const shelf = page.locator('section[data-trending]')
+  const trend = page.locator('[data-shelf=trending-anime] .title-text').filter({ hasText: 'Blue Planet' })
+  await expect(trend).toBeVisible()
+  await expect(shelf).toHaveCount(0)
+  for (const [category, name] of [['Movies', 'Popular movies'], ['Series', 'Popular shows'], ['Anime', 'Trending anime']] as const) {
+    await tab(page, category).click()
+    await expect(row(page, name)).toBeVisible()
+    await expect(shelf).toHaveCount(0)
+  }
 })
 
 test('catalogue visibility filters search and quick jump together without changing the active query', async ({ page }) => {
