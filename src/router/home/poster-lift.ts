@@ -17,10 +17,11 @@ export function liftBox(slot: Pick<DOMRect, 'left' | 'top' | 'width' | 'height'>
 }
 
 type Lift = ReturnType<typeof lift>
+type Phase = 'closed' | 'opening' | 'open'
 let active: Lift | undefined
 
 /** One poster at a time can be above the scroller. The scroller itself keeps its full virtual size. */
-function lift(card: HTMLElement, display: (open: boolean) => void) {
+function lift(card: HTMLElement, display: (phase: Phase) => void) {
   const slot = card.getBoundingClientRect()
   const header = document.querySelector('header')?.getBoundingClientRect().bottom ?? 0
   const box = liftBox(slot, innerWidth, innerHeight, Math.max(10, header + 8))
@@ -42,7 +43,7 @@ function lift(card: HTMLElement, display: (open: boolean) => void) {
     delete card.dataset.expanded
     delete card.dataset.folding
     for (const key of ['x', 'y', 'width', 'height', 'panel', 'art', 'copy']) style.removeProperty('--lift-' + key)
-    display(false)
+    display('closed')
   }
   const animate = (to: 0 | 1) => {
     cancelAnimationFrame(frame)
@@ -68,6 +69,7 @@ function lift(card: HTMLElement, display: (open: boolean) => void) {
       style.setProperty('--lift-copy', String(Math.max(0, (progress - .45) / .55)))
       if (t < 1) frame = requestAnimationFrame(draw)
       else if (!to) finish()
+      else display('open')
     }
     draw(began)
   }
@@ -76,7 +78,7 @@ function lift(card: HTMLElement, display: (open: boolean) => void) {
   card.dataset.expanded = ''
   card.setAttribute('popover', 'manual')
   card.showPopover()
-  display(true)
+  display('opening')
   animate(1)
   const inside = (event: Event) => event.target instanceof Node && card.contains(event.target)
   window.addEventListener('pointerdown', e => { if (!inside(e)) finish() }, { signal, capture: true })
@@ -105,7 +107,7 @@ export const dismissOnDrag = (rail: HTMLElement) => active?.drag(rail)
 
 export function usePosterLift(key: string) {
   const ref = useRef<HTMLDivElement>(null)
-  const [open, display] = useState(false)
+  const [phase, display] = useState<Phase>('closed')
   useLayoutEffect(() => {
     const card = ref.current
     if (!card || typeof card.showPopover !== 'function') return
@@ -139,5 +141,5 @@ export function usePosterLift(key: string) {
       if (active?.card === card) active.finish()
     }
   }, [key])
-  return { ref, open }
+  return { ref, open: phase !== 'closed', ready: phase === 'open' }
 }

@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test'
 
 import { expect, test } from '@playwright/test'
 import preact from '@preact/preset-vite'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
@@ -15,6 +15,10 @@ import { NO_SOCIAL_ACCESS } from './social-access'
 // tests/media-section.tsx with the app's JSX setup and measures the real row, empty and filled.
 
 const ROOT = join(import.meta.dirname, '..')
+const poppins = [500, 700].map(weight => ({
+  weight: String(weight),
+  data: readFileSync(join(ROOT, 'node_modules/@fontsource/poppins/files', `poppins-latin-${weight}-normal.woff2`)).toString('base64'),
+}))
 const ORIGIN = 'http://row.test'
 // the app's own root font size and reset (src/index.tsx)
 const PAGE = `<!doctype html>
@@ -52,6 +56,7 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/*', route => route.abort())
   await page.route(`${ORIGIN}/**`, route => {
     const { pathname } = new URL(route.request().url())
+    if (pathname === '/graphql') return route.fulfill({ json: { data: { media: null } } })
     return pathname === '/'
       ? route.fulfill({ contentType: 'text/html', body: PAGE })
       : route.fulfill({ path: join(dir, pathname) })
@@ -93,6 +98,11 @@ const poster = (title: string, color: string) => {
 for (const [width, height, cardWidth] of [[1440, 900, 250], [390, 844, 150]] as const) {
   test(`at ${width} wide, a home card's tag and title stay legible over the artwork without moving`, async ({ page }) => {
     await drawMontserrat(page)
+    await page.addInitScript(faces => {
+      for (const { data, weight } of faces) {
+        document.fonts.add(new FontFace('Poppins', Uint8Array.from(atob(data), c => c.charCodeAt(0)), { weight }))
+      }
+    }, poppins)
     await page.setViewportSize({ width, height })
     await page.goto(`${ORIGIN}/`)
     await page.waitForFunction(() => 'draw' in window)
@@ -116,7 +126,8 @@ for (const [width, height, cardWidth] of [[1440, 900, 250], [390, 844, 150]] as 
     await expect(cards.locator('.kind-tag')).toHaveText(['Movie', 'Series', 'Series'])
     await expect(cards.nth(3).locator('.kind-tag')).toHaveCount(0)
     expect(await layout()).toEqual(untagged)
-    await expect(cards.nth(1).locator('.count')).toHaveText('24 Episodes')
+    await expect(cards.nth(1).locator('.count')).toHaveText('24 EPS')
+    await expect(cards.nth(1).locator('.count')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
     const captions = await cards.evaluateAll(cards => cards.slice(0, 3).map(card => {
       const box = card.getBoundingClientRect()
       const tag = card.querySelector('.kind-tag')!.getBoundingClientRect()
@@ -129,7 +140,9 @@ for (const [width, height, cardWidth] of [[1440, 900, 250], [390, 844, 150]] as 
         inside: tag.left > box.left && tag.right < box.right && tag.top > box.top && tag.bottom <= text.top
           && (!count || text.bottom <= count.top) && (count ?? text).bottom < box.top + box.height / 2,
         leading: parseFloat(style.lineHeight) / parseFloat(style.fontSize),
-        tracking: parseFloat(style.letterSpacing) / parseFloat(style.fontSize),
+        font: style.fontFamily.split(',')[0],
+        weight: style.fontWeight,
+        tracking: style.letterSpacing,
         lines: Math.round(text.height / parseFloat(style.lineHeight)),
         lastLine: Math.floor(text.bottom - box.top - 2),
       }
@@ -137,8 +150,8 @@ for (const [width, height, cardWidth] of [[1440, 900, 250], [390, 844, 150]] as 
     expect(captions[1]!.lines).toBe(3)
     for (const caption of captions) {
       expect(caption).toMatchObject({ width: cardWidth, inside: true })
-      expect(caption.leading).toBeCloseTo(1.02, 1)
-      expect(caption.tracking).toBeLessThan(-.025)
+      expect(caption.leading).toBeCloseTo(1.07, 2)
+      expect(caption).toMatchObject({ font: 'Poppins', weight: '700', tracking: 'normal' })
     }
 
     // The top still shows the artwork's hue. The lower half is the original solid colour.
@@ -170,6 +183,42 @@ const hover = async (page: Page, index: number) => {
   await page.mouse.move(x + width / 2, y + height / 2, { steps: 4 })
   await page.mouse.move(x + width / 2 + 10, y + height / 2 + 10, { steps: 4 })
 }
+
+test('only the expanded poster asks for details and plays its resolved trailer muted', async ({ page }) => {
+  const reads: string[] = []
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.route(ORIGIN + '/graphql', route => {
+    const { variables } = route.request().postDataJSON()
+    const uri = variables.input.uri
+    reads.push(uri)
+    return route.fulfill({ json: { data: { media: {
+      uri, type: 'TV', episodeCount: 12, genres: ['Adventure', 'Mystery'], banners: [],
+      trailers: [{ uri: 'yt:preview0001', url: 'https://www.youtube.com/watch?v=preview0001' }],
+    } } } })
+  })
+  await page.route('https://ftube.fkn.app/embed/**', route => route.fulfill({
+    contentType: 'text/html',
+    body: `<script>addEventListener('message', ({data}) => {
+      const event = JSON.parse(data)
+      if (event.event === 'listening') parent.postMessage({event:'onReady'}, '*')
+      if (event.func === 'playVideo') parent.postMessage({event:'onStateChange',info:1}, '*')
+    })</script>`,
+  }))
+  await page.goto(ORIGIN)
+  await page.waitForFunction(() => 'draw' in window)
+  await draw(page, 5, true)
+  expect(reads).toEqual([])
+  await hover(page, 2)
+  const preview = page.locator('.title-hovercard')
+  await expect(preview.locator('.episodes')).toHaveText('12 Episodes')
+  await expect(preview.locator('.genres')).toHaveText('Adventure · Mystery')
+  await expect(preview.locator('iframe')).toHaveAttribute('src', /\/embed\/preview0001\?.*autoplay=1&mute=1/)
+  await expect(preview.locator('iframe')).toHaveCSS('opacity', '1')
+  expect(reads).toEqual(['ag:(anilist:2)'])
+  await page.mouse.move(0, 0)
+  await expect(page.locator('.title-hovercard, iframe[src*="ftube.fkn.app/embed/"]')).toHaveCount(0)
+})
 
 test('Home shows a count on the poster and a name in the preview only with profile access', async ({ page }) => {
   const reads: string[] = []

@@ -103,10 +103,25 @@ test('anime.fkn.app lists the current season alone, with no category tabs', asyn
   await expect(page.getByRole('textbox', { name: 'Search' })).toHaveAttribute('placeholder', 'Search anime…')
 })
 
-// every other test of the tag draws its cards by hand, so this is what reads the home query
-test('anime.fkn.app tags the season row\'s cards by the format the home query asks for', async ({ page }) => {
+test('anime.fkn.app shows the studio on a season poster, falling back to the format', async ({ page }) => {
+  await page.goto(at('anime.localhost', '/blank'))
+  await page.evaluate(async () => {
+    localStorage.setItem('stub.sources.disabled', JSON.stringify(['offline', 'mal', 'kitsu', 'livechart']))
+    const directory = await (await navigator.storage.getDirectory()).getDirectoryHandle('spec', { create: true })
+    const writable = await (await directory.getFileHandle('anilist.json', { create: true })).createWritable()
+    const show = { type: 'ANIME', format: 'TV', status: 'RELEASING', isAdult: false, episodes: 12 }
+    await writable.write(JSON.stringify({ season: [
+      { ...show, id: 990401, title: { english: 'Midnight Rail' }, studios: { nodes: [{ name: 'Studio Bind' }] } },
+      { ...show, id: 990402, title: { english: 'Cloud Chasers' }, studios: { nodes: [] } },
+    ] }))
+    await writable.close()
+  })
   await page.goto(at('anime.localhost'))
-  await expect(page.locator('.category-item .kind-tag').first()).toHaveText(/^(Movie|Series)$/)
+  const cards = page.locator('[data-shelf=season] .category-item')
+  const named = cards.filter({ hasText: 'Midnight Rail' })
+  await expect(named.locator('.studio')).toHaveText('Studio Bind')
+  await expect(named.locator('.kind-tag')).toHaveCount(0)
+  await expect(cards.filter({ hasText: 'Cloud Chasers' }).locator('.kind-tag')).toHaveText('Series')
 })
 
 test('the header\'s site links read over a bright trailer: white with the theater title\'s dark outline', async ({ page }) => {
@@ -218,9 +233,12 @@ test('the shows shelf changes focus in place and still opens the selected show',
   expect(first.width).toBeGreaterThan(2 * second.width)
   const start = first.x + first.width * .7, y = first.y + first.height / 2
   await page.mouse.move(start, y)
+  await expect(featured).toHaveCSS('cursor', 'pointer')
   await page.mouse.down()
   await page.mouse.move(start - 160, y, { steps: 6 })
+  await expect(featured).toHaveCSS('cursor', 'grabbing')
   await page.mouse.up()
+  await expect(featured).toHaveCSS('cursor', 'pointer')
   await expect.poll(() => rail.evaluate(el => el.scrollLeft)).toBeGreaterThan(100)
   await expect(page).toHaveURL(at('stub.localhost'))
   await page.mouse.move(2, 2)
@@ -373,7 +391,9 @@ test('a home poster waits for a resting mouse and stays centered as it opens and
 
 test('dragging an open home poster folds it into the moving row and preserves the next click', async ({ page }) => {
   const { poster, box, bounds, centered, left, x, y } = await seasonPoster(page)
+  const cursor = (x: number) => page.evaluate(({ x, y }) => getComputedStyle(document.elementFromPoint(x, y)!).cursor, { x, y })
   await page.mouse.move(x, y)
+  expect(await cursor(x)).toBe('pointer')
   await page.clock.runFor(80 + 270)
   const full = await box()
   const start = bounds.x + bounds.width + 20
@@ -382,9 +402,14 @@ test('dragging an open home poster folds it into the moving row and preserves th
   expect(await poster.evaluate((el, [x, y]) => el.contains(document.elementFromPoint(x!, y!)), [start, y]),
     'the wider preview receives the press outside the poster').toBe(true)
   await page.mouse.move(start, y)
+  expect(await cursor(start)).toBe('pointer')
   await page.mouse.down()
+  await page.mouse.move(start - 4, y)
+  expect(await cursor(start - 4), 'a press below the drag threshold is still a click').toBe('pointer')
+  expect(await left()).toBe(0)
   await page.mouse.move(start - 60, y)
-  expect(await left(), 'scroll starts on the first move').toBe(60)
+  expect(await left(), 'scroll starts on the first move past the threshold').toBe(60)
+  expect(await cursor(start - 60), 'the card under the folding preview shows the drag').toBe('grabbing')
   await page.clock.runFor(48)
   const shrinking = await box()
   expect(shrinking.width).toBeGreaterThan(bounds.width)
@@ -395,7 +420,9 @@ test('dragging an open home poster folds it into the moving row and preserves th
   expect(await left()).toBe(130)
   expect((await box()).width, 'a drag finishes while an ordinary reverse is still moving').toBe(bounds.width)
   expect(Math.abs((await box()).x - (bounds.x - 130))).toBeLessThan(2)
+  expect(await cursor(start - 130)).toBe('grabbing')
   await page.mouse.up()
+  expect(await cursor(start - 130)).toBe('pointer')
   await page.clock.runFor(400)
   await expect(page.locator('.category-item[data-expanded], .title-hovercard')).toHaveCount(0)
   await expect(page).toHaveURL(at('stub.localhost'))

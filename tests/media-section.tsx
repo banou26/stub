@@ -2,6 +2,7 @@ import { render } from 'preact'
 import { RawIntlProvider } from 'react-intl'
 import { Router } from 'wouter'
 import { memoryLocation } from 'wouter/memory-location'
+import { Client, Provider, fetchExchange } from 'urql'
 
 import { startLanguage } from '../src/i18n'
 import { MediaSection } from '../src/router/home/media-section'
@@ -22,10 +23,13 @@ const show = (index: number, typed: boolean) => ({
   shortDescriptions: [{ shortDescription: 'A show.' }], type: null, categories: [], ...typed ? FORMATS[index % FORMATS.length] : {},
 })
 const intl = await startLanguage()
+const client = new Client({ url: location.origin + '/graphql', exchanges: [fetchExchange], fetchSubscriptions: true })
 const draw = (count: number, typed = false, overrides: object[] = []) => render(
   <RawIntlProvider value={intl}>
-    <Router hook={hook}><MediaSection name="season" title="Current season" titleTo="/search?season=SPRING&year=2026"
-      mediaNodes={Array.from({ length: count }, (_, index) => ({ ...show(index, typed), ...overrides[index] })) as never}/></Router>
+    <Provider value={client}>
+      <Router hook={hook}><MediaSection name="season" title="Current season" titleTo="/search?season=SPRING&year=2026"
+        mediaNodes={Array.from({ length: count }, (_, index) => ({ ...show(index, typed), ...overrides[index] })) as never}/></Router>
+    </Provider>
   </RawIntlProvider>,
   document.getElementById('row')!,
 )

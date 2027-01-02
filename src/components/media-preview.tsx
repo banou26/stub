@@ -2,6 +2,7 @@ import type { HTMLAttributes, Ref } from 'react'
 
 import type { Media } from '../generated/schema/types.generated'
 import type { MediaType } from '../generated/graphql'
+import type { DetailsMedia } from '../router/home/media-details'
 import type { CoverOwner } from '../utils/use-cover-url'
 
 import { css } from '@emotion/react'
@@ -10,8 +11,10 @@ import { Link } from 'wouter'
 import { useEffect, useState } from 'preact/hooks'
 
 import { getRoutePath, Route } from '../router/path'
-import { isMovieMedia } from '../router/home/movie'
-import { bookCount } from '../router/title/facts'
+import { joinFacts } from '../i18n'
+import { categories } from '../router/home/preview-facts'
+import { genreLabel } from '../router/search/params'
+import { bookCount, episodesLabel } from '../router/title/facts'
 import { bookCategoryOf } from '../worker/graph/plugins/origins'
 import YoutubeMinimalPlayer from './yt-minimal-player'
 import { useCoverUrl } from '../utils/use-cover-url'
@@ -34,7 +37,7 @@ const style = css`
     inset: 0;
     color: inherit;
     text-decoration: none;
-    cursor: grab;
+    cursor: pointer;
   }
 
   .content {
@@ -64,14 +67,30 @@ const style = css`
     display: flex;
     align-items: center;
     gap: .8rem;
-    min-height: 2rem;
+    min-height: 2.2rem;
     margin: .65rem 0 .5rem;
     font-size: 1.25rem;
     font-weight: 550;
   }
   .top > .kind-tag {
     position: static;
-    background: rgba(255, 255, 255, .13);
+    background: none;
+    border: 1px solid #ffffff9c;
+  }
+  .genres {
+    font-size: 1.3rem;
+    font-weight: 550;
+    line-height: 1.45;
+    margin-bottom: .45rem;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .title-hovercard-player {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    iframe { transition: opacity .25s ease; }
   }
   .description { font-size: 1.3rem; color: #e5e5e8; line-height: 1.42; }
 
@@ -94,39 +113,48 @@ const style = css`
   }
 `
 
-function Trailer({ url, failed }: { url: string, failed: () => void }) {
-  const [ready, setReady] = useState(false)
-  useEffect(() => {
-    // Wait for the artwork to expand before loading a player for a passing pointer.
-    const timer = setTimeout(() => setReady(true), 320)
-    return () => clearTimeout(timer)
-  }, [])
-  return ready ? <YoutubeMinimalPlayer volume={0} waitForPlayback url={url} onError={failed}/> : null
+type PreviewProps = HTMLAttributes<HTMLDivElement> & {
+  ref?: Ref<HTMLDivElement>
+  destination?: string
+  media: Pick<Media, '_id' | 'uri' | 'titles' | 'shortDescriptions' | 'trailers' | 'covers' | 'episodeCount' | 'chapterCount' | 'volumeCount'>
+    & CoverOwner & Kinded & Partial<Pick<Media, 'banners' | 'genres' | 'studios' | 'ratings' | 'duration'>>
+  details?: DetailsMedia
+  play?: boolean
 }
 
-/**
- * A listing card's hover card: the title's trailer or its cover, its title, its count and kind, and its description. A
- * book plays no trailer and counts its chapters, a novel its volumes, once AniList counts them.
- */
-export const MediaPreview = ({ ref, media, destination, ...rest }: HTMLAttributes<HTMLDivElement> & { ref?: Ref<HTMLDivElement>, destination?: string, media: Pick<Media, '_id' | 'uri' | 'titles' | 'shortDescriptions' | 'trailers' | 'covers' | 'episodeCount' | 'chapterCount' | 'volumeCount'> & CoverOwner & Kinded & { banners?: Media['banners'] } }) => {
+/** Keep the shelf's link and artwork while a sparse entry gains its title details. */
+export const MediaPreview = ({ ref, media, destination, details, play = true, ...rest }: PreviewProps) => {
   const intl = useIntl()
-  const title = media.titles[0]?.title || intl.formatMessage({ id: 'Unknown title', defaultMessage: 'Unknown title' })
+  const title = media.titles[0]?.title || details?.titles[0]?.title || intl.formatMessage({ id: 'Unknown title', defaultMessage: 'Unknown title' })
   const to = destination ?? getRoutePath(Route.MEDIA, { uri: media.uri, name: title })
   const shortDescription = media.shortDescriptions[0]?.shortDescription
-  const banner = useCoverUrl(media.banners, media)
-  const book = Boolean(bookCategoryOf(media.type))
-  const count = book ? bookCount({ ...media, type: media.type as MediaType }) : undefined
-
+  const banner = useCoverUrl(details?.banners?.length ? details.banners : media.banners, media)
+  const work = {
+    type: (details?.type ?? media.type) as MediaType,
+    categories: details?.categories?.length ? details.categories : media.categories,
+    episodeCount: details?.episodeCount ?? media.episodeCount,
+    chapterCount: details?.chapterCount ?? media.chapterCount,
+    volumeCount: details?.volumeCount ?? media.volumeCount,
+  }
+  const book = Boolean(bookCategoryOf(work.type))
+  const count = book ? bookCount(work) : episodesLabel(work)
+  const genres = categories(details?.genres?.length ? details.genres : media.genres ?? []).genres
   const [failed, setFailed] = useState<string[]>([])
+  const [playing, pin] = useState<string>()
   const reduced = useMediaQuery('(prefers-reduced-motion: reduce)')
   const slow = slowConnection((globalThis.navigator as { connection?: ConnectionReading })?.connection)
-  const trailer = book || slow || reduced ? undefined : media.trailers.find(item => item.url && !failed.includes(item.uri))
+  const clips = book || slow || reduced || !play ? [] : [...media.trailers, ...(details?.trailers ?? [])]
+    .filter(clip => clip.url && !failed.includes(clip.url))
+  // A later catalogue can reorder trailers while one is already playing.
+  const trailer = clips.find(clip => clip.url === playing)?.url ?? clips[0]?.url
+  useEffect(() => { if (trailer) pin(trailer) }, [trailer])
   return (
     <div ref={ref} className="title-hovercard" css={style}
       style={{ backgroundImage: banner && `url("${banner}")` }} {...rest}>
-      {trailer?.url && (
+      {trailer && (
         <div className="title-hovercard-player">
-          <Trailer key={trailer.uri} url={trailer.url} failed={() => setFailed(list => [...list, trailer.uri])}/>
+          <YoutubeMinimalPlayer key={trailer} url={trailer} volume={0} waitForPlayback
+            onError={() => setFailed(list => [...list, trailer])}/>
         </div>
       )}
       <Link to={to} tabIndex={-1}>
@@ -135,20 +163,10 @@ export const MediaPreview = ({ ref, media, destination, ...rest }: HTMLAttribute
             {title}
           </div>
           <div className="top">
-            {
-              book ? count && <span className="episodes">{count}</span>
-              : isMovieMedia(media) ? undefined : (
-                <span className="episodes">
-                  {
-                    media.episodeCount != null
-                      ? intl.formatMessage({ id: '{count, plural, one {{count} Episode} other {{count} Episodes}}', defaultMessage: '{count, plural, one {{count} Episode} other {{count} Episodes}}' }, { count: media.episodeCount })
-                      : intl.formatMessage({ id: '? Episodes', defaultMessage: '? Episodes' })
-                  }
-                </span>
-              )
-            }
-            <KindTag media={media}/>
+            {count && <span className="episodes">{count}</span>}
+            <KindTag media={{ ...media, ...work }}/>
           </div>
+          {genres.length > 0 && <div className="genres">{joinFacts(genres.map(genreLabel))}</div>}
           {shortDescription && <div className="description">{shortDescription}</div>}
           <MediaFriends uri={media.uri} medium={book ? 'BOOK' : 'VIDEO'} view="preview"/>
         </div>
