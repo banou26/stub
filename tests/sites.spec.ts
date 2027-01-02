@@ -1375,6 +1375,28 @@ const resize = async (page: Page, width: number) => {
 // past a fallback's, DejaVu Sans being the widest measured (the wordmark about 49 px at 360 against 46, 2026-11-01).
 const WIDER_FONT = 'header { letter-spacing: 0.06em } header .logo { letter-spacing: 0.12em !important }'
 
+test('the wider Menu button leaves Search clear when history controls appear on a phone', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('stub.navigation.buttons', 'on'))
+  await page.goto(at('127.0.0.1', '/settings#appearance'))
+  await expect(page.locator('header .history')).toBeVisible()
+  for (const dir of ['ltr', 'rtl']) {
+    await page.evaluate(value => { document.documentElement.dir = value }, dir)
+    for (const width of [389, 390, 396, 400, 408, 430]) {
+      await resize(page, width)
+      await expect(page.locator('header .menu-button')).toBeVisible()
+      await expect(page.locator('header .history')).toHaveCount(width < 390 ? 0 : 1)
+      const start = (await page.locator('header .start').boundingBox())!
+      const button = (await searchButton(page).boundingBox())!
+      const gap = dir === 'rtl' ? start.x - button.x - button.width : button.x - start.x - start.width
+      expect(gap, `${dir} at ${width}px`).toBeGreaterThanOrEqual(4)
+    }
+    await resize(page, 390)
+    await searchButton(page).click()
+    await expect(searchField(page)).toBeFocused()
+    await page.keyboard.press('Escape')
+  }
+})
+
 test('the header keeps its floors in a wider font, on every site', async ({ page }) => {
   for (const host of ['stub.localhost', 'anime.localhost', 'series.localhost', 'movies.localhost', '127.0.0.1']) {
     await page.setViewportSize({ width: 1024, height: 800 })

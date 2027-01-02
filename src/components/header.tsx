@@ -581,6 +581,13 @@ const style = css`
   }
   &:has(.menu-button) {
     .logo { display: flex; align-items: center; justify-content: center; min-height: 4rem; }
+    /* The installed app uses a wider Menu button in place of the sites arrow. */
+    @media (max-width: 407px) {
+      &:has(.history) {
+        padding-inline: .4rem;
+        .start { gap: .2rem; }
+      }
+    }
     @media (max-width: 339px) {
       padding-inline: 0.2rem;
       .menu-button { width: 3.2rem; }
