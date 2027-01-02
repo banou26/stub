@@ -1,14 +1,22 @@
 import { mount, unmount, withIntl } from '../components/dom'
 
-import type { NotificationState } from '@fkn/lib/contract'
+import type { NotificationState, PlannedNotification } from '@fkn/lib/contract'
 import { useContext } from 'preact/hooks'
 import { act } from 'preact/test-utils'
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
+
+import { setSite } from '../../../src/site'
+import { askedOfStore } from '../../../src/router/home/new-episodes'
 
 const broker = vi.hoisted(() => ({
   allowed: vi.fn<(category: string) => Promise<NotificationState>>(),
   request: vi.fn<() => Promise<NotificationState>>(),
   notify: vi.fn(async () => 'shown'),
+  schedule: vi.fn<(category: string, list: PlannedNotification[]) => Promise<NotificationState>>(),
+  device: vi.fn<() => Promise<string>>(),
+  availability: vi.fn<() => Promise<string>>(),
+  unlocked: vi.fn<() => Promise<boolean>>(),
+  files: vi.fn(),
   changed: (_event: { switched: boolean }) => {},
   stop: vi.fn(),
   list: vi.fn(),
@@ -21,6 +29,10 @@ const extension = vi.hoisted(() => ({
 }))
 vi.mock('@fkn/lib/extension', () => extension)
 vi.mock('@fkn/lib', () => ({ notifications: broker }))
+vi.mock('../../../src/worker', () => ({ trackingDevice: broker.device }))
+vi.mock('../../../src/tracking/fkn-cloud-live', () => ({
+  trackerCloud: { availability: broker.availability, unlocked: broker.unlocked, list: broker.files },
+}))
 vi.mock('@fkn/lib/account', () => ({
   onChange: async (changed: typeof broker.changed) => { broker.changed = changed; return broker.stop },
 }))
@@ -42,6 +54,11 @@ beforeEach(() => {
   Object.assign(window, { parent: {} })
   broker.allowed.mockReset().mockResolvedValue('ask')
   broker.request.mockReset().mockResolvedValue('off')
+  broker.schedule.mockReset().mockResolvedValue('on')
+  broker.device.mockReset().mockResolvedValue('stub-device')
+  broker.availability.mockReset().mockResolvedValue('disconnected')
+  broker.unlocked.mockReset().mockResolvedValue(true)
+  broker.files.mockReset().mockResolvedValue({ ok: [{ path: 'tracking/v1/joined/stub-device' }] })
   broker.list.mockReturnValue({ rows: [], stored: {}, now: 5, listsReady: true, asks: null })
   extension.readExtensionHandshake.mockReturnValue({ status: 'ok', operations: ['backgroundRun'] })
   extension.getBackgroundRun.mockResolvedValue(false)
@@ -52,6 +69,7 @@ afterEach(() => {
   host = undefined
   Object.assign(window, { parent: window })
   vi.unstubAllGlobals()
+  setSite('stub')
   vi.clearAllMocks()
 })
 
@@ -116,6 +134,132 @@ test('website permission, background scheduling and Stop each take a separate pr
   expect(button()?.textContent).toBe('Notify me')
   expect(broker.allowed).not.toHaveBeenCalled()
   expect(broker.notify).not.toHaveBeenCalled()
+})
+
+const phone = (host = 'stub.fkn.app') => {
+  website()
+  vi.stubGlobal('location', new URL('https://' + host + '/'))
+  vi.stubGlobal('Notification', undefined)
+}
+
+const trackers = ['stub', 'anilist', 'mal', 'trakt', 'simkl'].map(id => ({
+  tracker: { id, signedIn: id === 'stub' }, state: id === 'stub' ? 'LISTED' : 'SIGNED_OUT',
+  stubDevice: id === 'stub' ? 'stub-device' : undefined,
+}))
+const full = { lists: trackers, rows: [], listsReady: true, now: 5, asking: false, stored: {}, asks: null }
+
+test('a phone asks once in the click, then clears a complete, empty list through FKN alone', async () => {
+  phone()
+  broker.list.mockReturnValue(full)
+  await show()
+  expect(button()?.textContent).toBe('Notify me')
+  expect(broker.list).not.toHaveBeenCalled()
+  expect(broker.schedule).not.toHaveBeenCalled()
+  broker.allowed.mockResolvedValue('on')
+  await press('Notify me', () => expect(broker.request).toHaveBeenCalledOnce())
+  await vi.waitFor(() => expect(broker.schedule).toHaveBeenCalledExactlyOnceWith('new-episodes', []))
+  expect(broker.device).toHaveBeenCalledWith({ deviceOnly: true })
+  expect(button()).toBeNull()
+  expect(broker.notify).not.toHaveBeenCalled()
+  expect(extension.readExtensionHandshake).not.toHaveBeenCalled()
+})
+
+const timed = (uri: string) => ({
+  uri, type: 'TV', summary: { title: 'Watching', progress: 0, status: 'WATCHING' },
+  nextAiringEpisode: { episodeNumber: 1, airingAt: new Date(Date.now() + 600_000).toISOString() },
+})
+
+test('a phone checks the page account when the old worker and list still name the same device', async () => {
+  phone()
+  broker.allowed.mockResolvedValue('on')
+  broker.availability.mockResolvedValue('connected')
+  broker.files.mockResolvedValue({ ok: [{ path: 'tracking/v1/joined/other-device' }] })
+  broker.list.mockReturnValue({ ...full, rows: [timed('tvmaze:1')] })
+  await show()
+  await vi.waitFor(() => expect(broker.device).toHaveBeenCalledOnce())
+  await settle()
+  expect(broker.schedule).not.toHaveBeenCalled()
+  expect(broker.device).toHaveBeenCalledWith({ accountOnly: true })
+  expect(broker.files).toHaveBeenCalledOnce()
+})
+
+test('a connected phone can submit a list its own account recognizes', async () => {
+  phone()
+  broker.allowed.mockResolvedValue('on')
+  broker.availability.mockResolvedValue('connected')
+  broker.list.mockReturnValue({ ...full, rows: [timed('tvmaze:1')] })
+  await show()
+  await vi.waitFor(() => expect(broker.schedule).toHaveBeenCalledOnce())
+  expect(broker.device).toHaveBeenCalledWith({ accountOnly: true })
+  expect(broker.files).toHaveBeenCalledOnce()
+})
+
+test.each(['unknown', 'locked', 'failed', 'signed in during a guest check'])('no phone replacement while identity is uncertain (%s)', async cause => {
+  phone()
+  broker.allowed.mockResolvedValue('on')
+  broker.availability.mockResolvedValue(cause === 'unknown' ? 'unknown' : 'connected')
+  if (cause === 'locked') broker.unlocked.mockResolvedValue(false)
+  if (cause === 'failed') broker.files.mockResolvedValue({ error: 'offline' })
+  if (cause === 'signed in during a guest check') broker.availability.mockResolvedValueOnce('disconnected')
+  broker.list.mockReturnValue(full)
+  await show()
+  await vi.waitFor(() => expect(broker.availability).toHaveBeenCalled())
+  await settle()
+  expect(broker.schedule).not.toHaveBeenCalled()
+})
+
+test.each([
+  ['series', 'tvmaze:1', 'mal:30', null],
+  ['anime', 'kitsu:30', 'tvmaze:1', 'TV'],
+] as const)('a null result outside %s does not hold back this site’s episode', async (site, here, elsewhere, type) => {
+  setSite(site)
+  phone(site + '.fkn.app')
+  broker.allowed.mockResolvedValue('on')
+  const other = { ...timed(elsewhere), type, nextAiringEpisode: null, mediaStatus: 'RELEASING' }
+  broker.list.mockImplementation((_pause, include) => {
+    const rows = [timed(here), other].filter(include)
+    return { ...full, rows, asking: askedOfStore(rows, new Date()).length > 0 }
+  })
+  await show()
+  await vi.waitFor(() => expect(broker.schedule).toHaveBeenCalledOnce())
+  expect(broker.schedule.mock.calls[0]![1].map(notice => notice.path)).toEqual(['/title/' + here])
+})
+
+test.each(['movies.fkn.app', 'stub.localhost', 'stub.fkn.app:8080', 'elsewhere.example'])('a phone never asks on %s', async name => {
+  phone(name)
+  await show()
+  expect(broker.allowed).not.toHaveBeenCalled()
+  expect(button()).toBeNull()
+})
+
+test.each([
+  { lists: undefined }, { lists: trackers.slice(0, -1) }, { listsReady: false }, { asking: true }, { error: Error('offline') },
+  ...['LOADING', 'ERROR', 'PAUSED'].map(state => ({ lists: [...trackers.slice(0, -1), { ...trackers.at(-1), state }] })),
+])('an incomplete phone snapshot leaves earlier alarms in place (%#)', async partial => {
+  phone()
+  broker.allowed.mockResolvedValue('on')
+  broker.list.mockReturnValue({ ...full, ...partial })
+  await show()
+  await settle()
+  expect(broker.list).toHaveBeenCalled()
+  expect(broker.schedule).not.toHaveBeenCalled()
+})
+
+test.each(['account', 'permission', 'unmount'])('a late device check cannot submit after a change of %s', async event => {
+  phone()
+  const pending = Promise.withResolvers<string>()
+  broker.device.mockReturnValueOnce(pending.promise)
+  broker.allowed.mockResolvedValue('on')
+  broker.list.mockReturnValue(full)
+  await show()
+  await vi.waitFor(() => expect(broker.device).toHaveBeenCalledOnce())
+  broker.allowed.mockResolvedValue('off')
+  if (event === 'account') await act(async () => { broker.changed({ switched: true }) })
+  if (event === 'permission') await focus()
+  if (event === 'unmount') { unmount(host!); host = undefined }
+  pending.resolve('stub-device')
+  await settle()
+  expect(broker.schedule).not.toHaveBeenCalled()
 })
 
 test('permission in the browser by itself does not sign the viewer up, even if a background grant exists', async () => {

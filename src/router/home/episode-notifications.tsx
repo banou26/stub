@@ -9,23 +9,59 @@ import { createContext } from 'preact'
 import { useContext, useEffect, useMemo, useState } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 
+import { isSiteHost, siteOf } from '../../site'
+import { readDisabledSources, watchDisabledSources } from '../../sources/disabled-sources'
+import { joinedPath } from '../../tracking/account-link'
+import { trackerCloud } from '../../tracking/fkn-cloud-live'
 import { episodeAlerts, EPISODE_CATEGORY, followsSeries } from './episode-alerts'
 import { listedIn } from './continue-watching'
 import { watchWebsiteOffer, type Offer } from './episode-permissions'
+import { phoneAlerts, phoneSeries } from './phone-alerts'
+import { listsComplete } from './sequels'
 import { websiteAlerts } from './website-alerts'
 import { useListedStore } from './listed-store'
 import RowTitle from './row-title'
 
 export const EpisodeOffer = createContext<Offer | undefined>(undefined)
 
+// A replayed list and the worker may still agree on the previous account after the page switches.
+const phoneDevice = async (signal: AbortSignal) => {
+  const { trackingDevice } = await import('../../worker')
+  const state = await trackerCloud.availability()
+  if (signal.aborted) return
+  if (state === 'disconnected') {
+    const device = await trackingDevice({ deviceOnly: true })
+    return !signal.aborted && await trackerCloud.availability() === 'disconnected' ? device : undefined
+  }
+  if (state !== 'connected') return
+  const device = await trackingDevice({ accountOnly: true })
+  if (signal.aborted || !await trackerCloud.unlocked() || signal.aborted) return
+  const files = await trackerCloud.list()
+  if ('ok' in files && files.ok.some(file => file.path === joinedPath(device))) return device
+}
+
 // The same subscriptions are shared with Home. Keep them alive across route changes
 // only after permission, including while this document is in the background.
-const Schedule = ({ alerts }: { alerts: ReturnType<typeof episodeAlerts> | ReturnType<typeof websiteAlerts> }) => {
-  const { rows, stored, listsReady, asks, error, now, asking, lists } = useListedStore(false, followsSeries)
+const Schedule = ({ alerts }: { alerts: ReturnType<typeof episodeAlerts | typeof websiteAlerts | typeof phoneAlerts> }) => {
+  const { rows, stored, listsReady, asks, error, now, asking, lists } = useListedStore(false, 'cancel' in alerts ? phoneSeries : followsSeries)
   useEffect(() => {
     if (error || !listsReady) return
     const matching = window.parent === window ? rows.filter(row => listedIn(row, stored[row.uri], null)) : rows
-    void alerts.update(matching, stored, now, asking || lists?.some(list => list.state === 'ERROR' || list.state === 'PAUSED'))
+    const partial = asking || lists?.some(list => list.state === 'ERROR' || list.state === 'PAUSED')
+    if ('cancel' in alerts) {
+      if (partial || !lists) return
+      const device = lists.find(list => list.tracker.id === 'stub')?.stubDevice
+      if (!device) return
+      const update = () => {
+        const disabled = readDisabledSources()
+        if (!listsComplete(lists, disabled)) return alerts.cancel()
+        void alerts.update(matching, stored, device, disabled)
+      }
+      update()
+      const unsubscribe = watchDisabledSources(update)
+      return () => { alerts.cancel(); unsubscribe() }
+    }
+    void alerts.update(matching, stored, now, partial)
   }, [alerts, rows, stored, listsReady, error, now, asking, lists])
   return <>{asks}</>
 }
@@ -34,15 +70,22 @@ export const EpisodeNotifications = ({ children }: { children: ComponentChildren
   const intl = useIntl()
   const [offer, setOffer] = useState<Offer>()
   const [active, setActive] = useState(false)
+  const phone = window.parent === window && typeof Notification === 'undefined'
+    && globalThis.location?.protocol === 'https:' && !location.port && location.hostname.endsWith('.fkn.app')
+    && isSiteHost(location.hostname) && siteOf(location.hostname) !== 'movie'
   const alerts = useMemo(() => {
     const format = (number: number) => intl.formatMessage({ id: 'Episode {number}', defaultMessage: 'Episode {number}' }, { number })
+    if (phone) return phoneAlerts({
+      schedule: notifications.schedule, format, stop: () => setActive(false),
+      currentDevice: phoneDevice,
+    })
     return window.parent === window
       ? websiteAlerts(format, async () => Notification.permission === 'granted')
       : episodeAlerts(notice => notifications.notify(notice), format, () => setActive(false))
-  }, [intl])
+  }, [intl, phone])
 
   useEffect(() => {
-    if (window.parent === window) {
+    if (window.parent === window && !phone) {
       const stop = watchWebsiteOffer(next => {
         if (!next?.stop) alerts.clear()
         setActive(!!next?.stop)
@@ -56,7 +99,7 @@ export const EpisodeNotifications = ({ children }: { children: ComponentChildren
     const apply = (state: NotificationState) => {
       if (state !== 'on') alerts.clear()
       setActive(state === 'on')
-      setOffer(state === 'ask' ? { request, busy: false } : undefined)
+      setOffer(state === 'ask' ? { request, busy: false, website: phone } : undefined)
     }
     const refresh = () => {
       if (closed || asking) return
@@ -68,15 +111,22 @@ export const EpisodeNotifications = ({ children }: { children: ComponentChildren
     const request = () => {
       if (asking || closed) return
       asking = true
-      generation++
-      setOffer({ request, busy: true })
+      const mine = ++generation
+      setOffer({ request, busy: true, website: phone })
       // The broker must still see the original button press.
-      const done = () => { asking = false; refresh() }
+      const done = () => {
+        if (mine !== generation) return
+        asking = false
+        refresh()
+      }
       void notifications.request().then(done, done)
     }
     const changed = onChange(({ switched }) => {
       if (closed) return
-      if (switched) apply('unsupported')
+      if (switched) {
+        asking = false
+        apply('unsupported')
+      }
       refresh()
     }).catch(() => undefined)
     refresh()
@@ -90,7 +140,7 @@ export const EpisodeNotifications = ({ children }: { children: ComponentChildren
       document.removeEventListener('visibilitychange', refresh)
       void changed.then(stop => stop?.())
     }
-  }, [alerts, intl])
+  }, [alerts, intl, phone])
 
   return (
     <EpisodeOffer.Provider value={offer}>

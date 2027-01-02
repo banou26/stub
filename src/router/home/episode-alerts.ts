@@ -12,6 +12,7 @@ export const EPISODE_CATEGORY = 'new-episodes'
 export type Work = ListedWork & { type?: string | null, summary: { title?: string | null } }
 type Media = StoredWork & { type?: string | null }
 export type Schedule = Readonly<Record<string, Media | undefined>>
+export type Broadcasts = { handle: string, times: Map<number, number>, progress: number }
 type Alarm = { at: number, episode: number, sending: boolean, retry: number }
 type Send = (message: AppNotification) => Promise<NotificationResult>
 
@@ -43,19 +44,27 @@ export const deviceKey = async (id: string) => {
 }
 
 /** Every candidate comes from the current viewer's lists, even after a scheduled page starts cold. */
-export function* episodeCandidates(rows: readonly Work[], stored: Schedule, now: number) {
+export function* episodeCandidates(
+  rows: readonly Work[], stored: Schedule, now: number, broadcasts?: ReadonlyMap<string, Broadcasts>,
+) {
   for (const row of rows) {
     const title = row.summary.title?.trim()
     if (!title || !followsSeries(row)) continue
     const handles = videoKeys(row.uri).sort()
-    const handle = handles.find(id => id.startsWith('anilist:')) ?? handles[0]
+    const airings = broadcasts?.get(row.uri)
+    const handle = airings?.handle ?? handles.find(id => id.startsWith('anilist:')) ?? handles[0]
     if (!handle) continue
     const media = stored[row.uri]
     if (media?.type === 'MOVIE') continue
     const times = timesOf(row, media)
+    // The public schedule supplies the whole run and corrects a stale next-episode time.
+    for (const [episode, at] of airings?.times ?? []) {
+      if (episode <= (row.summary.episodeCount ?? row.episodeCount ?? Infinity)) times.set(episode, at)
+    }
     const out = releasedOf(row, media, new Date(now))
     const uri = encodeURI(row.uri).length <= 1800 ? row.uri : handle
     for (const [episode, at] of times) {
+      if (airings && episode <= airings.progress) continue
       if (now - at < DAY_MS) yield { id: `${handle}:${episode}`, episode, at, uri, title, released: !!out && out.count >= episode }
     }
     // The source may already name next week's episode, or mark the season finished.
