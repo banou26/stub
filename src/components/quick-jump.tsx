@@ -50,6 +50,7 @@ const style = css`
 `
 
 const slash = '/'
+const editing = 'input:not([type=checkbox],[type=radio],[type=button],[type=submit],[type=reset]), textarea, select, [role="textbox"], [role="combobox"]'
 const occupied = () => fullscreenElement(document)
   || document.querySelector('dialog[open], [role="dialog"], [role="menu"], [role="listbox"]')
 
@@ -61,7 +62,7 @@ const shortcut = (event: KeyboardEvent) => {
     && !(key.toLowerCase() === 'k' && event.ctrlKey !== event.metaKey && !event.shiftKey)) return false
   return !occupied()
     && !event.composedPath().some(target => target instanceof HTMLElement &&
-      (target.isContentEditable || target.matches('input, textarea, select, [role="textbox"], [role="combobox"]')))
+      (target.isContentEditable || target.matches(editing)))
 }
 
 type Choice = { label: string, href: string, icon: typeof Search, uri?: string, cover?: string, year?: number | null }
