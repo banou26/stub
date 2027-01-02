@@ -5,6 +5,7 @@ import { offersCalendar } from '../../site'
 import { useSetting } from '../../utils/use-setting'
 import { Switch } from '../settings/playback'
 import { readHomeDiscovery, setHomeDiscovery, watchHomeDiscovery } from './discovery-setting'
+import { missedSequels } from './sequels-setting'
 
 const standalone = css`
   display: flex;
@@ -35,12 +36,20 @@ const standalone = css`
 export const DiscoverySwitch = ({ grouped = false }: { grouped?: boolean }) => {
   const intl = useIntl()
   const enabled = useSetting(readHomeDiscovery, watchHomeDiscovery)
+  const sequels = useSetting(missedSequels.read, missedSequels.watch)
   if (!offersCalendar()) return null
   return (
-    <div css={grouped ? undefined : standalone} data-setting="home-discovery">
-      <Switch on={enabled} set={setHomeDiscovery}>
-        {intl.formatMessage({ id: 'Show Coming up and For you on Home', defaultMessage: 'Show Coming up and For you on Home' })}
-      </Switch>
-    </div>
+    <>
+      <div css={grouped ? undefined : standalone} data-setting="home-discovery">
+        <Switch on={enabled} set={setHomeDiscovery}>
+          {intl.formatMessage({ id: 'Show Coming up and For you on Home', defaultMessage: 'Show Coming up and For you on Home' })}
+        </Switch>
+      </div>
+      {grouped && (
+        <Switch on={sequels} set={missedSequels.set}>
+          {intl.formatMessage({ id: 'Show Sequels You Missed on Home', defaultMessage: 'Show Sequels You Missed on Home' })}
+        </Switch>
+      )}
+    </>
   )
 }

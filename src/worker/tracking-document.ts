@@ -64,6 +64,7 @@ export const LISTS_DOCUMENT = `
       _id
       lists {
         _id
+        stubDevice
         state
         tracker { ${TRACKER} }
         items {

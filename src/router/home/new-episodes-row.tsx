@@ -27,8 +27,10 @@ import { kindOf } from '../../components/kind-tag'
 import { HomeMediaCard } from './media-section'
 import RowTitle from './row-title'
 import CardRow from './card-row'
+import { DiscoveryPosters } from './discovery-posters'
 import { DiscoveryRow } from './discovery-row'
 import { useListedStore } from './listed-store'
+import { useSequels } from './use-sequels'
 import { MOST } from './new-episodes'
 
 /** A home row of cards of the viewer's lists: its heading over its cards, at the gutter of home's other rows. */
@@ -49,14 +51,14 @@ export const rowStyle = css`
  */
 export const useNewEpisodes = (category: HomeTab = null) => {
   const includeOlder = useSetting(readAutoPause, watchAutoPause)
-  const { rows, stored, asks, reading, listsReady, now } = useListedStore(false, undefined, includeOlder)
+  const { rows, stored, asks, reading, listsReady, now, lists, error } = useListedStore(false, undefined, includeOlder)
   const cards = useWatchCards()
   const points = usePositions()
   return {
     episodes: continueWatching(rows, stored, cards, points, new Date(now), category, listsReady, includeOlder),
     asks,
     reading,
-    schedule: { rows, stored, reading, now },
+    schedule: { rows, stored, reading, now, lists: error ? undefined : lists },
   }
 }
 
@@ -145,6 +147,7 @@ const Cell = ({ style, columnIndex, card, episodes }: RowCellProps<{ episodes: N
 const NewEpisodes = ({ category, season }: { category?: HomeTab, season?: readonly SeasonWork[] }) => {
   const intl = useIntl()
   const { episodes, asks, schedule } = useNewEpisodes(category)
+  const sequels = useSequels(category ?? null, schedule)
   const ask = useContext(EpisodeOffer)
   const offer = ask && schedule.rows.some(row => followsSeries(row) && listedIn(row, schedule.stored[row.uri], category ?? null))
     ? ask : undefined
@@ -164,6 +167,12 @@ const NewEpisodes = ({ category, season }: { category?: HomeTab, season?: readon
           : undefined
       }
       {season && <DiscoveryRow season={season} {...schedule}/>}
+      {sequels.length > 0 && (
+        <section css={rowStyle} className="home-row" data-missed-sequels>
+          <RowTitle title={intl.formatMessage({ id: 'Sequels You Missed', defaultMessage: 'Sequels You Missed' })}/>
+          <DiscoveryPosters name="missed-sequels" posters={sequels}/>
+        </section>
+      )}
     </>
   )
 }

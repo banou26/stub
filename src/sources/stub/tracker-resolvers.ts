@@ -185,8 +185,13 @@ export const stubTrackerResolvers = (open: () => Promise<Journal>, where: () => 
           yield ownList(stubTracker, 'ERROR', [], medium)
           return
         }
-        const list = async () => ownList(stubTrackerAt(await where().catch(() => 'device' as const)), 'LISTED', listItemsOf(journal, mediumOrVideo(medium)), medium)
-        for await (const _ of journalReads(journal, ctx.request.signal)) yield await list()
+        for await (const _ of journalReads(journal, ctx.request.signal)) {
+          const tracker = stubTrackerAt(await where().catch(() => 'device' as const))
+          const answer = ownList(tracker, 'LISTED', listItemsOf(journal, mediumOrVideo(medium)), medium)
+          // Read the device in the same turn as its rows. Other trackers can publish during an account switch.
+          answer.viewerLists.lists[0]!.stubDevice = journal.device
+          yield answer
+        }
       }
     }
   },

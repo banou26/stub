@@ -63,14 +63,17 @@ export const resolvers = stubTrackerResolvers(
 )
 
 /** The current list's device changes on sign-in and sign-out. A pending import or clear belongs to that list only. */
-export const trackingDevice = async (options?: { accountOnly: boolean }) => {
-  const { journal, link } = await open()
-  await link.check()
-  if (link.status().locked) throw new Error('Tracker locked')
-  const { signedIn, where, error } = link.status()
-  if (options?.accountOnly && (!signedIn || where !== 'account' || error)) throw new Error('No verified account')
+export const trackingDevice = async (options?: { accountOnly?: boolean, deviceOnly?: boolean }) => {
+  const { journal, link, disk } = await open()
+  if (!options?.deviceOnly) await link.check()
   await journal.reload()
-  return journal.device
+  const { id, scope } = await disk.session()
+  const { signedIn, where, error, locked } = link.status()
+  if (locked) throw new Error('Tracker locked')
+  if (id !== journal.device || scope !== where) throw new Error('Tracker changed')
+  if (options?.accountOnly && (!signedIn || where !== 'account' || error)) throw new Error('No verified account')
+  if (options?.deviceOnly && (signedIn || where !== 'device' || error)) throw new Error('Not a device list')
+  return id
 }
 
 /** Clear dated history without sending changes to any external tracker. */

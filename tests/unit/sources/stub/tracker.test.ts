@@ -325,7 +325,7 @@ describe("the stub tracker's whole list", () => {
     ] }])
 
     const list = (await lists(target).next()).data.viewerLists.lists[0]
-    expect(list).toMatchObject({ state: 'LISTED', tracker: { id: 'stub' } })
+    expect(list).toMatchObject({ state: 'LISTED', stubDevice: journal.device, tracker: { id: 'stub' } })
     expect(list.items).toMatchObject([
       {
         entry: { tracker: 'stub', mediaUri: 'anilist:1', status: 'WATCHING', progress: 9, title: 'Frieren', cover: 'https://example.test/frieren.jpg', episodeCount: null },

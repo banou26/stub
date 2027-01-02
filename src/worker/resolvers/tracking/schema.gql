@@ -282,6 +282,8 @@ type ListItem {
 """One tracker's whole list, or where it stands when it has none to give."""
 type TrackerList {
   _id: ID!
+  """Local journal that supplied this snapshot. Only Stub sets it. Never forward it to a catalogue."""
+  stubDevice: ID
   tracker: Tracker!
   """LISTED once the list is read, whatever it holds; SIGNED_OUT, PAUSED, ERROR or LOADING otherwise."""
   state: TrackerState!

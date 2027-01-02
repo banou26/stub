@@ -11,6 +11,7 @@ export const VIEWER_LISTS = gql(`
       _id
       lists {
         _id
+        stubDevice
         state
         tracker { id name icon signedIn account }
       }

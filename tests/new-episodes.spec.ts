@@ -750,3 +750,48 @@ test('Check now previews an old anime before changing the device list and works 
   expect(await status()).toEqual({ 1: 'PAUSED', 154587: 'WATCHING' })
   await expect(page.getByRole('switch', { name: /Pause inactive/ })).not.toBeChecked()
 })
+
+test('Sequels You Missed waits for opt-in, shows released unlisted sequels and keeps Home working without AniList', async ({ page }) => {
+  test.setTimeout(120_000)
+  const requests: number[][] = []
+  let fail = false
+  await page.route('https://graphql.anilist.co/', route => {
+    const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type' }
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers })
+    const { query, variables } = route.request().postDataJSON()
+    if (!query.includes('MissedSequels')) return route.abort()
+    requests.push(variables.ids)
+    if (fail) return route.fulfill({ status: 503, headers })
+    const sequel = (id: number, status = 'FINISHED') => ({
+      relationType: 'SEQUEL', node: {
+        type: 'ANIME', id, isAdult: false, format: 'TV', status, episodes: 12,
+        title: { english: 'Another season ' + id }, coverImage: { large: 'https://example.org/cover.jpg' },
+      },
+    })
+    const edges = [sequel(900001), sequel(900001), sequel(154587), sequel(900002, 'NOT_YET_RELEASED')]
+    return route.fulfill({ json: { data: { Page: { media: [{ id: 154587, relations: { edges } }] } } }, headers })
+  })
+  expect(await watch(page, 'anilist:154587')).toBe(true)
+  const row = page.locator('[data-missed-sequels]')
+  await page.goto(origin)
+  await expect(heading(page)).toBeVisible({ timeout: 30_000 })
+  await expect(row).toHaveCount(0)
+  expect(requests).toEqual([])
+  await page.goto(origin + '/settings#tracking')
+  const toggle = page.getByRole('switch', { name: 'Show Sequels You Missed on Home' })
+  await expect(toggle).not.toBeChecked()
+  await toggle.check()
+  await page.goto(origin)
+  await expect(row.locator('.category-item')).toHaveCount(1, { timeout: 30_000 })
+  await expect(row.locator('.title-text')).toHaveText('Another season 900001')
+  await expect(row.locator('a.link')).toHaveAttribute('href', /anilist:900001/)
+  expect(requests).toEqual([[154587]])
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(row.locator('.title-text')).toBeVisible()
+  expect(await overflowX(page)).toBe(0)
+  fail = true
+  await page.reload()
+  await expect(heading(page)).toBeVisible({ timeout: 30_000 })
+  await expect.poll(() => requests.length, { timeout: 30_000 }).toBe(2)
+  await expect(row).toHaveCount(0)
+})
