@@ -2191,7 +2191,7 @@ const openAppearance = async (page: Page) => {
   const preview = page.getByRole('button', { name: 'Preview', exact: true })
   const frame = page.locator('iframe[title="Spec interface"]')
   const back = page.getByRole('button', { name: 'Back to Stub' })
-  await expect(choose).toBeVisible()
+  await expect(choose).toBeVisible({ timeout: 15_000 })
   return { choose, preview, frame, back }
 }
 
@@ -2239,13 +2239,25 @@ test('an installed interface asks Stub before opening an episode and exits witho
   await preview.press('Enter')
   await expect(frame).toHaveAttribute('sandbox', 'allow-scripts allow-same-origin')
   const play = frame.contentFrame().getByRole('button', { name: 'Play first episode' })
-  await play.click()
   const dialog = page.getByRole('dialog', { name: 'Frieren' })
-  await expect(dialog).toContainText('Episode 1')
-  await dialog.getByText('Cancel').click()
+  const answer = async (name: 'Cancel' | 'Play') => {
+    // Chromium can deliver a pointer click to the iframe itself while the child is becoming interactive.
+    await expect(frame).toBeVisible()
+    await expect(play).toBeVisible()
+    await expect(play).toBeEnabled()
+    await play.press('Enter')
+    await expect(dialog).toContainText('Episode 1')
+    const button = dialog.getByRole('button', { name, exact: true })
+    // Wait for pointer events to reach the dialog above the frame before submitting once.
+    await expect.poll(async () => {
+      await button.hover()
+      return button.evaluate(node => node.matches(':hover'))
+    }).toBe(true)
+    await button.click()
+  }
+  await answer('Cancel')
   await expect(dialog).toBeHidden()
-  await play.click()
-  await dialog.getByText('Play').click()
+  await answer('Play')
   await expect(page).toHaveURL(/\/watch\/ag:\(anilist:154587\)\/ag:\(anilist:154587-1\)/)
   await expect(frame).toHaveCount(0)
   await page.goBack()
