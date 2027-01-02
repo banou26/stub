@@ -329,8 +329,8 @@ describe('FKN-managed tracker sign-ins', () => {
     stored.set('stub.sessions', JSON.stringify(['mal']))
     const { sessionResolvers, switchAccount } = await trial(['anilist', 'mal'])
     const signals: (AbortSignal | undefined)[] = []
-    sessionResolvers.watch('anilist', () => {}, scope => signals.push(scope))
-    sessionResolvers.watch('mal', () => {}, scope => signals.push(scope))
+    sessionResolvers.watch('anilist', () => {}, scope => signals.push(scope?.signal))
+    sessionResolvers.watch('mal', () => {}, scope => signals.push(scope?.signal))
     expect(signals[0]?.aborted).toBe(false)
     expect(signals[1]).toBeUndefined()
     switchAccount()
@@ -343,7 +343,7 @@ describe('FKN-managed tracker sign-ins', () => {
     const { sessionResolvers, signInToAniList, isSiteConnected } = await trial(['anilist'])
     const { viewerPrefs } = await import('../../../src/tracking/compact-prefs')
     const signals: (AbortSignal | undefined)[] = []
-    sessionResolvers.watch('anilist', () => {}, scope => signals.push(scope))
+    sessionResolvers.watch('anilist', () => {}, scope => signals.push(scope?.signal))
     expect(signals[0]?.aborted).toBe(false)
     viewerPrefs.write({ targets: { stub: false } })
     expect(signals[0]?.aborted).toBe(true)
@@ -374,8 +374,8 @@ describe('FKN-managed tracker sign-ins', () => {
     const connecting = signInToAniList()
     expect(attach).toHaveBeenCalledWith(expect.objectContaining({ cookies: 'synced', domains: ['anilist.co'] }))
     expect(await connecting).toBe('authed')
-    await vi.waitFor(() => expect(importTrackerList).toHaveBeenCalledExactlyOnceWith('anilist', expect.any(AbortSignal)))
-    const pendingCopy = importTrackerList.mock.calls[0]![1] as AbortSignal
+    await vi.waitFor(() => expect(importTrackerList).toHaveBeenCalledExactlyOnceWith('anilist', expect.objectContaining({ signal: expect.any(AbortSignal), ownsDevice: expect.any(Function) })))
+    const pendingCopy = importTrackerList.mock.calls[0]![1].signal as AbortSignal
     expect(pendingCopy.aborted).toBe(false)
     expect(checking).toBeDefined()
     await checking

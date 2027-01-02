@@ -1,5 +1,6 @@
 import type { Medium, TrackerList } from '../generated/schema/types.generated'
 import type { CatalogLookup } from './identity'
+import type { ListSession } from './site-session'
 import type { ImportedListEntry } from './import-list'
 
 import { isCalendarTracker } from './account-trackers'
@@ -13,38 +14,50 @@ const listed = (list: TrackerList | undefined, origin: string): list is TrackerL
 
 /** Only a new answer from a linked tracker can start a copy. A Stub journal update cannot trigger another one. */
 export const automaticImport = (
-  prepare: () => Promise<ListWriter | undefined>,
+  prepare: (ownsDevice: ListSession['ownsDevice']) => Promise<ListWriter | undefined>,
   catalog: () => Promise<CatalogLookup>,
-  scopeOf: (origin: string) => AbortSignal | undefined,
+  scopeOf: (origin: string) => ListSession | undefined | Promise<ListSession | undefined>,
 ) => {
-  const readers = new Set<{ medium: Medium, signal: AbortSignal }>()
+  const readers = new Set<{ medium: Medium, signal: AbortSignal, table?: Promise<CatalogLookup | undefined> }>()
+  const reading = (medium: Medium) => [...readers].find(reader => reader.medium === medium && !reader.signal.aborted)
   return {
     observe(medium: Medium, signal: AbortSignal, table?: Promise<CatalogLookup | undefined>) {
-      const reader = { medium, signal }
+      const reader = { medium, signal, table }
       readers.add(reader)
-      const latest = new Map<string, TrackerList | undefined>()
-      return {
-        close: () => readers.delete(reader),
-        async receive(origin: string, list?: TrackerList) {
-          if (!isCalendarTracker(origin) || latest.get(origin) === list) return
-          latest.set(origin, list)
-          const scope = scopeOf(origin)
-          if (!scope || scope.aborted || signal.aborted || !listed(list, origin)) return
-          const current = () => !scope.aborted && scope === scopeOf(origin) && latest.get(origin) === list
-          const [write, lookup] = await Promise.all([prepare(), table])
-          if (write && current()) await write(listBackfill([list], medium, lookup), current)
-        },
+      return () => readers.delete(reader)
+    },
+
+    // The page can hear about a switch later than the worker, or vice versa. Pin the
+    // source session and the journal before asking the provider, never on its reply.
+    begin(origin: string, medium: Medium) {
+      const reader = reading(medium)
+      if (!reader || !isCalendarTracker(origin)) return
+      const source = scopeOf(origin)
+      if (!source) return
+      const bind = async (scope?: ListSession) => {
+        if (!scope || scope.signal.aborted) return
+        const write = await prepare(scope.ownsDevice)
+        if (write) return { scope, write }
+      }
+      const ready = (source instanceof Promise ? source.then(bind) : bind(source)).catch(() => undefined)
+      return async (list: TrackerList) => {
+        if (!listed(list, origin)) return
+        const [bound, lookup] = await Promise.all([ready, reader.table])
+        if (!bound) return
+        const { scope, write } = bound
+        const current = () => !scope.signal.aborted && scopeOf(origin) === scope
+        if (current()) await write(listBackfill([list], medium, lookup), current)
       }
     },
 
     // Settings and a title's sign-in can run without My list or Home being mounted. Only ask the
     // newly connected tracker, and only for the media that have no live list subscription.
-    async connected(provider: ListProvider, signal: AbortSignal) {
+    async connected(provider: ListProvider, { signal, ownsDevice }: ListSession) {
       const { origin, media = ['VIDEO'] as const } = provider.extractor
       if (signal.aborted || !isCalendarTracker(origin)) return
-      const missing = media.filter(medium => ![...readers].some(reader => reader.medium === medium && !reader.signal.aborted))
+      const missing = media.filter(medium => !reading(medium))
       if (!missing.length) return
-      const write = await prepare()
+      const write = await prepare(ownsDevice)
       if (!write || signal.aborted) return
       const current = () => !signal.aborted
       for (const medium of missing) {

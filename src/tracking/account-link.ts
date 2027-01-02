@@ -71,6 +71,29 @@ export const cloudPath = (id: string) => `${CLOUD_ROOT}${deviceFile(id)}`
  * marker in that account's own listing.
  */
 export const joinedPath = (id: string) => `${CLOUD_ROOT}joined/${id}`
+
+/**
+ * The tracker page and the storage worker hear account switches separately. The page
+ * must recognize the worker's joined device in its own account before sharing a list.
+ * Reuse only a positive answer for the same account connection and device.
+ */
+export const confirmTrackerDevice = (cloud: Pick<TrackerCloud, 'list'>, owner: () => AbortSignal) => {
+  let known: { account: AbortSignal, device: string, matched: Promise<boolean> } | undefined
+  return async (device: string) => {
+    const account = owner()
+    if (account.aborted) return false
+    if (known?.account !== account || known.device !== device) {
+      const matched = cloud.list().then(result =>
+        'ok' in result && result.ok.some(entry => entry.path === joinedPath(device)), () => false)
+      known = { account, device, matched }
+    }
+    const check = known
+    const ok = await check.matched
+    if (!ok && known === check) known = undefined
+    return ok && !account.aborted && owner() === account
+  }
+}
+
 const DEVICES = `${CLOUD_ROOT}devices/`
 const deviceOf = (path: string) =>
   path.startsWith(DEVICES) && path.endsWith('.json') ? path.slice(DEVICES.length, -'.json'.length) : undefined
@@ -433,18 +456,21 @@ export const accountLink = ({
     /** Check which account this device's list is: at start, back online, or once the viewer unlocked it. */
     check: () => lock(check),
     /** A slow tracker read belongs to the account that started it, even if another tab changes the session. */
-    prepareListImport: async (): Promise<ListWriter | undefined> => {
+    prepareListImport: async (ownsDevice: (id: string) => Promise<boolean>): Promise<ListWriter | undefined> => {
       const { current } = account.begin()
       return lock(async () => {
         if (!current()) return
         if (!verified) await check()
         const device = verified
         if (!current() || !device || device !== journal.device) return
-        return (entries, connected) => lock(async () => {
-          const valid = () => current() && connected() && verified === device && journal.device === device
-          if (!entries.length || !valid() || !await cloud.unlocked() || !valid()) return 0
-          return journal.importList(device, entries, valid)
-        })
+        return async (entries, connected) => {
+          const valid = () => current() && connected() && journal.device === device
+          if (!entries.length || !valid() || !await ownsDevice(device)) return 0
+          return lock(async () => {
+            if (verified !== device || !valid() || !await cloud.unlocked() || !valid()) return 0
+            return journal.importList(device, entries, valid)
+          })
+        }
       })
     },
     /**

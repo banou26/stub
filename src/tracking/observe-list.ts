@@ -8,7 +8,7 @@ export const LIST_FRESH_MS = 10 * 60_000
 
 type List = ReturnType<typeof ownList>
 type Options = {
-  session: Pick<SiteSession<PageApi>, 'onChange'>
+  session: Pick<SiteSession<PageApi>, 'onChange' | 'beginListCopy'>
   signal: AbortSignal
   read: () => Promise<List>
   tracker: () => Tracker
@@ -63,6 +63,7 @@ export async function* observeList({
       staleAt = Infinity
       const started = version
       const retired = new Promise<void>(resolve => { retire = resolve })
+      const copy = session.beginListCopy?.(medium ?? 'VIDEO')
       const result = await Promise.race([read(), retired])
       retire = undefined
       if (signal.aborted) return
@@ -71,6 +72,7 @@ export async function* observeList({
         continue
       }
       const list = result.viewerLists.lists[0]!
+      void copy?.(list).catch(() => {})
       last = list.state
       shown.viewer = typeof list.tracker.account === 'string' ? list.tracker.account : undefined
       // Another reader can renew the shared index while this view still shows the old rows.

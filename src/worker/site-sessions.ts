@@ -1,4 +1,4 @@
-import type { PageApi, SiteSession, SiteSessionResolvers } from '../tracking/site-session'
+import type { ListSession, PageApi, SiteSession, SiteSessionResolvers } from '../tracking/site-session'
 
 import { expose } from 'osra'
 
@@ -12,7 +12,7 @@ const main = expose<SiteSessionResolvers>(
 
 type Listener = Parameters<SiteSessionResolvers['watch']>[1]
 const listeners = new Map<string, Set<Listener>>()
-const linked = new Map<string, AbortSignal>()
+const linked = new Map<string, ListSession | Promise<ListSession | undefined>>()
 
 export const trackerListScope = (site: string) => linked.get(site)
 
@@ -29,10 +29,15 @@ export const siteSession = <Api extends PageApi>(site: string): SiteSession<Api>
     if (!own) {
       const created = new Set<Listener>()
       listeners.set(site, created)
+      // The first read can start before the page has returned its session. Capture its
+      // first answer only, even if a second viewer connects before the list arrives.
+      const first = Promise.withResolvers<ListSession | undefined>()
+      linked.set(site, first.promise)
       void main.then(({ watch }) => watch(site, event => { for (const each of created) each(event) }, scope => {
+        first.resolve(scope)
         if (scope) linked.set(site, scope)
         else linked.delete(site)
-      }))
+      })).catch(() => first.resolve(undefined))
       own = created
     }
     const receive: Listener = event => event === 'refresh' ? refresh?.() : listener()

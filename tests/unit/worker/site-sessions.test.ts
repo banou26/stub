@@ -18,8 +18,11 @@ test('a list refresh only reaches interested subscribers and cannot retire a tit
   const send = watch.mock.calls[0]![1]
   const linked = watch.mock.calls[0]![2]!
   const scope = new AbortController()
-  linked(scope.signal)
-  expect(trackerListScope('anilist')).toBe(scope.signal)
+  const permission = { signal: scope.signal, ownsDevice: async () => true }
+  const first = trackerListScope('anilist')
+  linked(permission)
+  expect(await first).toBe(permission)
+  expect(trackerListScope('anilist')).toBe(permission)
   send('refresh')
   expect(refresh).toHaveBeenCalledOnce()
   expect(changed).not.toHaveBeenCalled()

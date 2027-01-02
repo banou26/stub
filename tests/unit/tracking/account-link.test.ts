@@ -7,7 +7,9 @@ import { join } from 'node:path'
 
 import { describe, expect, test } from 'vite-plus/test'
 
-import { accountLink, cloudPath, deviceFile, HELD_FILE, joinedPath, journalStoreOver, REFRESH_MS } from '../../../src/tracking/account-link'
+import { accountLink, cloudPath, confirmTrackerDevice, deviceFile, HELD_FILE, joinedPath, journalStoreOver, REFRESH_MS } from '../../../src/tracking/account-link'
+import { automaticImport } from '../../../src/tracking/automatic-import'
+import { ownList } from '../../../src/tracking/lists'
 import { fknTrackerCloud, PIN_UNSUPPORTED_TEXT, type FknStorage } from '../../../src/tracking/fkn-cloud'
 import { identify, type MediaIdentity } from '../../../src/tracking/identity'
 import { openJournal } from '../../../src/tracking/journal'
@@ -49,12 +51,81 @@ const valuesOf = (found: ReturnType<Awaited<ReturnType<typeof device>>['journal'
   found.state === 'LISTED' ? found.values : found.state
 
 describe('automatic tracker copies', () => {
+  const samePage = async () => true
   const rows = [{ identity: FRIEREN, values: { status: 'WATCHING' as const, progress: 7, score: 80 }, updatedAt: 1_600_000_000_000 }]
+
+  test.each(['control', 'worker first', 'page first', 'saving restarted'] as const)('an active list belongs to the original viewer and saving choice: %s', async step => {
+    const world = fknWorld()
+    const shared = await device(world, { account: 'alice' })
+    await shared.link.check()
+    const account = world.browser({ account: 'alice' })
+    let page = new AbortController()
+    const ownsDevice = confirmTrackerDevice(fknTrackerCloud(account.lib), () => page.signal)
+    let linked = { signal: page.signal, ownsDevice }
+    const copies = automaticImport(shared.link.prepareListImport, async () => ({ lookup: () => undefined }), () => linked)
+    const close = copies.observe('VIDEO', new AbortController().signal)
+    const pending = copies.begin('anilist', 'VIDEO')!
+    const answer = ownList({
+      id: 'anilist', name: 'AniList', signedIn: true, canWrite: true, scoreScale: 'POINT_100',
+    }, 'LISTED', [{ entry: { _id: 'one', tracker: 'anilist', mediaUri: 'anilist:1', progress: 7 } }]).viewerLists.lists[0]!
+    const switchPage = () => {
+      page.abort()
+      page = new AbortController()
+      linked = { signal: page.signal, ownsDevice }
+      if (step !== 'saving restarted') account.account.signIn('bob')
+    }
+    if (step === 'worker first') {
+      // The page has not yet received its own account change notification.
+      shared.browser.account.signIn('bob')
+      await shared.link.idle()
+    } else if (step !== 'control') switchPage()
+    await pending(answer)
+    await shared.link.idle()
+    close()
+    if (step === 'worker first' || step === 'page first') {
+      // Reopening the list can return a cached answer with no website request.
+      const stop = copies.observe('VIDEO', new AbortController().signal)
+      await copies.begin('anilist', 'VIDEO')!(answer)
+      await shared.link.idle()
+      stop()
+      expect(world.entriesIn('alice')).toEqual([])
+      expect(world.entriesIn('bob')).toEqual([])
+      if (step === 'worker first') switchPage()
+      else shared.browser.account.signIn('bob')
+      await shared.link.idle()
+      const end = copies.observe('VIDEO', new AbortController().signal)
+      const fresh = { ...answer, items: [{ entry: { ...answer.items[0]!.entry, progress: 9 } }] }
+      await copies.begin('anilist', 'VIDEO')!(fresh)
+      await shared.link.idle()
+      end()
+    }
+    expect(world.entriesIn('bob').map(e => e.fields.progress?.value)).toEqual(step.endsWith('first') ? [9] : [])
+    expect(world.entriesIn('alice').map(e => e.fields.progress?.value)).toEqual(step === 'control' ? [7] : [])
+  })
+
+  test('only a positive ownership check is reused and it expires with the page account', async () => {
+    let session = new AbortController()
+    let reads = 0
+    const owns = confirmTrackerDevice({
+      list: async () => ++reads === 1 ? { changed: true } : { ok: [{ path: joinedPath('ours'), updatedAt: '1' }] },
+    }, () => session.signal)
+    expect(await owns('ours')).toBe(false)
+    expect(await Promise.all([owns('ours'), owns('ours')])).toEqual([true, true])
+    expect(await owns('ours')).toBe(true)
+    expect(reads).toBe(2)
+    const pending = owns('ours')
+    session.abort()
+    session = new AbortController()
+    expect(await pending).toBe(false)
+    expect(await owns('ours')).toBe(true)
+    expect(await owns('other')).toBe(false)
+    expect(reads).toBe(4)
+  })
 
   test('one list import reaches another device, survives a tracker outage and leaves real activity alone', async () => {
     const world = fknWorld()
     const phone = await device(world, { account: 'alice' })
-    const write = await phone.link.prepareListImport()
+    const write = await phone.link.prepareListImport(samePage)
     expect(await write!(rows, () => true)).toBe(1)
     await phone.link.idle()
     const laptop = await device(world, { account: 'alice' })
@@ -75,11 +146,11 @@ describe('automatic tracker copies', () => {
   test('a late tracker response cannot follow sign-out or a switch to a different account', async () => {
     const world = fknWorld()
     const shared = await device(world, { account: 'alice' })
-    const write = await shared.link.prepareListImport()
+    const write = await shared.link.prepareListImport(samePage)
     shared.browser.account.signIn('bob')
     await shared.link.idle()
     expect(await write!(rows, () => true)).toBe(0)
-    const bob = await shared.link.prepareListImport()
+    const bob = await shared.link.prepareListImport(samePage)
     expect(await bob!(rows, () => false)).toBe(0)
     await shared.link.idle()
     expect(shared.journal.entries()).toHaveLength(0)
@@ -89,7 +160,7 @@ describe('automatic tracker copies', () => {
   test('signed out, locked or unable to check account ownership never creates a copy or prompts', async () => {
     for (const options of [{}, { account: 'alice', unlocked: false }, { account: 'alice', pins: false }]) {
       const shared = await device(fknWorld(), options)
-      expect(await shared.link.prepareListImport()).toBeUndefined()
+      expect(await shared.link.prepareListImport(samePage)).toBeUndefined()
       expect(shared.journal.entries()).toHaveLength(0)
       expect(shared.browser.state.cards).toBe(0)
     }

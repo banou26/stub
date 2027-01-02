@@ -1,9 +1,18 @@
-import type { Tracker } from '../generated/schema/types.generated'
+import type { Medium, Tracker } from '../generated/schema/types.generated'
+import type { PageApi } from '../tracking/site-session'
 
+import { automaticImport } from '../tracking/automatic-import'
+import { stubTrackerLink } from '../sources/stub/tracker'
 import * as trackerDefinitions from '../sources/trackers'
 import { loadCatalog } from '../sources/offline/catalog'
 import { makeExtractor } from './extractor'
-import { siteSession } from './site-sessions'
+import { siteSession, trackerListScope } from './site-sessions'
+
+export const copies = automaticImport(async ownsDevice => (await stubTrackerLink())?.prepareListImport(ownsDevice), loadCatalog, trackerListScope)
+const session = <Api extends PageApi>(site: string) => ({
+  ...siteSession<Api>(site),
+  beginListCopy: (medium: Medium) => copies.begin(site, medium),
+})
 
 /**
  * Every tracking provider, each on its own server built exactly as a media source's is, less the two
@@ -11,7 +20,7 @@ import { siteSession } from './site-sessions'
  * write) and the ingest hook (a list entry never enters the metadata graph).
  */
 export const trackers = Object.values(trackerDefinitions).map(definition =>
-  makeExtractor(definition, { responseCache: false, ingest: false, context: () => ({ catalog: loadCatalog, session: siteSession }) }))
+  makeExtractor(definition, { responseCache: false, ingest: false, context: () => ({ catalog: loadCatalog, session }) }))
 
 export type TrackerEntry = (typeof trackers)[number]
 

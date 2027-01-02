@@ -48,6 +48,8 @@ import { attachCookies, detectBackend, hasNativeWindow, type FknBackend } from '
 import { mountHiddenFrame } from '../utils/hidden-frame'
 import { accountTrackers, ACCOUNT_TRACKERS, CALENDAR_TRACKERS, isAccountTracker, type AccountTracker, isCalendarTracker, statusSite } from './account-trackers'
 import { trackerLinkStorage } from './account-trackers-live'
+import { confirmTrackerDevice } from './account-link'
+import { trackerCloud } from './fkn-cloud-live'
 import { REFRESH_MS, watchTrackerAccount } from './account-watch'
 import { calendarViewer } from './calendar-viewer'
 import { viewerPrefs, watchCompactPrefs } from './compact-prefs'
@@ -229,10 +231,13 @@ watchCompactPrefs(() => {
   for (const publish of copyListeners) publish()
 })
 
+const matchesAccount = confirmTrackerDevice(trackerCloud, () => links.signal)
 const copyScope = (site: string) => {
   const scope = accountScope(site)
   if (!scope || !saving || scheduled || turnedOff(site)) return
-  return AbortSignal.any([scope, saving.signal])
+  const signal = AbortSignal.any([scope, saving.signal])
+  const ownsDevice = async (id: string) => !signal.aborted && await matchesAccount(id) && !signal.aborted
+  return { signal, ownsDevice }
 }
 
 // FKN restores a saved sign-in when attaching. The tracker name can arrive
@@ -509,9 +514,9 @@ const connectAccountTracker = async (site: AccountTracker): Promise<WindowSignIn
   const scope = copyScope(site)
   if (scope && isCalendarTracker(site) && !firstPermissions.deferred(site)) {
     // Settings can be the only view open. Let the login finish while the worker fills in the list.
-    const current = AbortSignal.any([scope, signal, AbortSignal.timeout(120_000)])
+    const current = AbortSignal.any([scope.signal, signal, AbortSignal.timeout(120_000)])
     void import('../worker').then(({ importTrackerList }) => {
-      if (!current.aborted) return importTrackerList(site, current)
+      if (!current.aborted) return importTrackerList(site, { ...scope, signal: current })
     }).catch(() => {})
   }
   return outcome

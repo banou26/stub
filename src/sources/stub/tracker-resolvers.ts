@@ -145,6 +145,14 @@ const leavesBook = (journal: Journal, identity: Writable, patch: Patch) => {
   return entryMedium({ ...stored, ids }, { ...target && liveValues(target).values, ...patch }) === 'BOOK'
 }
 
+// An import can finish between building the initial answer and GraphQL asking for
+// the next one. Subscribe first so the new journal entry cannot go unnoticed.
+const journalReads = (journal: Journal, signal: AbortSignal) => changes(notify => {
+  const stop = journal.onChange(notify)
+  notify()
+  return stop
+}, { signal })
+
 export const stubTrackerResolvers = (open: () => Promise<Journal>, where: () => Promise<SessionScope> = async () => 'device') => ({
   Subscription: {
     tracking: {
@@ -163,8 +171,7 @@ export const stubTrackerResolvers = (open: () => Promise<Journal>, where: () => 
           const tracker = stubTrackerAt(await where().catch(() => 'device' as const))
           return answerFor(uri, journal.find(identity), tracker, medium)
         }
-        yield { tracking: trackingOf(uri, await answer(), medium) }
-        for await (const _ of changes(journal.onChange, { signal: ctx.request.signal })) {
+        for await (const _ of journalReads(journal, ctx.request.signal)) {
           yield { tracking: trackingOf(uri, await answer(), medium) }
         }
       }
@@ -179,8 +186,7 @@ export const stubTrackerResolvers = (open: () => Promise<Journal>, where: () => 
           return
         }
         const list = async () => ownList(stubTrackerAt(await where().catch(() => 'device' as const)), 'LISTED', listItemsOf(journal, mediumOrVideo(medium)), medium)
-        yield await list()
-        for await (const _ of changes(journal.onChange, { signal: ctx.request.signal })) yield await list()
+        for await (const _ of journalReads(journal, ctx.request.signal)) yield await list()
       }
     }
   },

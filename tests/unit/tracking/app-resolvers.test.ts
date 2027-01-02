@@ -8,6 +8,7 @@ import type { Tracker } from '../../../src/generated/schema/types.generated'
 import { trackingResolvers, type TrackerProvider } from '../../../src/tracking/app-resolvers'
 import { automaticImport, type ListWriter } from '../../../src/tracking/automatic-import'
 import { ownList } from '../../../src/tracking/lists'
+import { observeList } from '../../../src/tracking/observe-list'
 import { stubTrackerResolvers } from '../../../src/sources/stub/tracker-resolvers'
 import { openJournal, type Journal } from '../../../src/tracking/journal'
 import { memoryStore } from './memory-store'
@@ -346,17 +347,20 @@ test('a book list never loads the bundled anime table, and a video list does', a
 test('the active subscription copies the raw list once and Stub serves it while the provider is unavailable', async () => {
   const catalog = async () => ({ lookup: () => undefined })
   const journal = await openJournal(memoryStore(), { now: Date.now, uuid: () => crypto.randomUUID() })
-  const scope = new AbortController()
+  const scope = { signal: new AbortController().signal, ownsDevice: async () => true }
   const copy = vi.fn<ListWriter>((rows, current) => journal.importList(journal.device, rows, current))
-  const copies = automaticImport(async () => copy, catalog, () => scope.signal)
+  const copies = automaticImport(async () => copy, catalog, () => scope)
   const write = vi.fn()
   const source = providerServer('anilist', {
-    Subscription: { viewerLists: { subscribe: async function* () {
-      yield ownList({ ...OTHER, id: 'anilist' }, 'LISTED', [{
+    Subscription: { viewerLists: { subscribe: (_: unknown, _args: unknown, { request }: { request: Request }) => observeList({
+      signal: request.signal, now: Date.now, wait: async () => {}, onWrite: () => () => {},
+      session: { onChange: () => () => {}, beginListCopy: medium => copies.begin('anilist', medium) },
+      tracker: () => ({ ...OTHER, id: 'anilist' }),
+      read: async () => ownList({ ...OTHER, id: 'anilist' }, 'LISTED', [{
         entry: { _id: 'private', tracker: 'anilist', mediaUri: 'anilist:2', title: 'A title', progress: 3, score: 80, status: 'WATCHING' },
         episodeCount: 12, type: 'TV',
-      }])
-    } } },
+      }]),
+    }) } },
     Mutation: { saveListEntry: write, deleteListEntry: write },
   })
   const own = providerServer('stub', stubTrackerResolvers(async () => journal), { catalog })

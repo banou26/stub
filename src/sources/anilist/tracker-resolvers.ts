@@ -3,12 +3,12 @@
 
 import type { AutoPauseGuard, ListItem, Medium, Resolvers, TrackerAnswer, TrackerState, Tracking, WriteOutcome } from '../../generated/schema/types.generated'
 import type { CatalogLookup, CatalogueTarget } from '../../tracking/identity'
-import type { PageApi, SiteSession, SiteSessionResult } from '../../tracking/site-session'
+import type { CopyList, PageApi, SiteSession, SiteSessionResult } from '../../tracking/site-session'
 import type { SessionPageApi, SessionRequest, SessionResponse } from './session-page'
 
 import { unchangedForPause } from '../../tracking/auto-pause-guard'
 import { forPage, saidOf, type Said } from '../../i18n/said'
-import { trackingId } from '../../tracking/aggregate'
+import { mediumOrVideo, trackingId } from '../../tracking/aggregate'
 import { answerId, changes, errorAnswer, failedReadAnswer, rereads } from '../../tracking/collect'
 import { catalogFor, catalogueTargetOf } from '../../tracking/identity'
 import { ownList } from '../../tracking/lists'
@@ -403,15 +403,21 @@ export const anilistTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?
           // Another reader can renew the shared cache while this view still
           // shows an older list. Check the age of the answer this view received.
           let displayedAt: number | undefined
+          let copy: CopyList | undefined
           const lists = observe(
             ctx, type,
-            session => readList(session, type),
+            session => {
+              copy = session.page.beginListCopy?.(mediumOrVideo(medium))
+              return readList(session, type)
+            },
             state => ({ tracker: anilistTracker(viewer), state, items: [] }),
             () => displayedAt !== undefined && now() - displayedAt >= LIST_MEMORY_MS,
           )
           for await (const list of lists) {
             displayedAt = list.state === 'LISTED' ? listed.get(type)?.at : undefined
-            yield ownList(list.tracker, list.state, list.items, medium)
+            const result = ownList(list.tracker, list.state, list.items, medium)
+            if (list.state === 'LISTED') void copy?.(result.viewerLists.lists[0]!).catch(() => {})
+            yield result
           }
         },
       },

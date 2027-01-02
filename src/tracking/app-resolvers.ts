@@ -96,12 +96,8 @@ export const trackingResolvers = <E extends TrackerProvider>(
             listener()
             return stop
           }, { signal: ctx.request.signal, debounceMs: 30 })
-          const copy = copies?.observe(mediumOrVideo(medium), ctx.request.signal, table)
-          const fanout = openFanout({ entries: asked, query: LISTS_DOCUMENT, variables: { medium }, onResult: (entry, result) => {
-            collected.onResult(entry, result)
-            const list = result?.error ? undefined : result?.data?.viewerLists?.lists?.[0]
-            void copy?.receive(entry.extractor.origin, list).catch(() => {})
-          } })
+          const stopCopy = copies?.observe(mediumOrVideo(medium), ctx.request.signal, table)
+          const fanout = openFanout({ entries: asked, query: LISTS_DOCUMENT, variables: { medium }, onResult: collected.onResult })
           try {
             for await (const _ of wakes) {
               const lookup = await table
@@ -109,7 +105,7 @@ export const trackingResolvers = <E extends TrackerProvider>(
               yield { _id: viewerListsId(medium), lists, rows: joinLists(lists, lookup, medium) }
             }
           } finally {
-            copy?.close()
+            stopCopy?.()
             await Promise.allSettled(fanout.subscriptions.map(subscription => subscription.unsubscribe()))
           }
         }

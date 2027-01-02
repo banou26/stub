@@ -2,6 +2,16 @@
 // (./session-frames.ts), over the `sessions` osra channel. Types only, so both threads share them
 // without either bundling the other, and no site's own types.
 
+import type { Medium, TrackerList } from '../generated/schema/types.generated'
+
+export type ListSession = {
+  signal: AbortSignal
+  /** Check the journal's device marker in the account that supplied this tracker session. */
+  ownsDevice: (device: string) => Promise<boolean>
+}
+
+export type CopyList = (list: TrackerList) => Promise<void>
+
 /**
  * What a site's page script serves over its port: named methods, each taking ONE argument (an object
  * when it needs several values) and answering with something structured clone carries.
@@ -36,6 +46,8 @@ export type SiteSession<Api extends PageApi> = {
     arg: Parameters<Api[M]>[0],
     options?: CallOptions,
   ) => Promise<SiteSessionResult<Awaited<ReturnType<Api[M]>>>>
+  /** Capture the destination before reading. Only a settled, still-current list can be copied. */
+  beginListCopy?: (medium: Medium) => CopyList | undefined
   /** A session change invalidates all reads. A visible list can refresh when stale without interrupting the session. */
   onChange: (listener: () => void, refresh?: () => void) => () => void
   /**
@@ -49,6 +61,6 @@ export type SiteSession<Api extends PageApi> = {
 /** The main thread's half, exposed to the worker on the `sessions` osra key. */
 export type SiteSessionResolvers = {
   call: (site: string, method: string, arg: unknown, options?: CallOptions) => Promise<SiteSessionResult<unknown>>
-  watch: (site: string, listener: (event?: 'refresh') => void, linked?: (scope?: AbortSignal) => void) => void
+  watch: (site: string, listener: (event?: 'refresh') => void, linked?: (scope?: ListSession) => void) => void
   reattach: (site: string) => Promise<void>
 }
