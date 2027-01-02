@@ -20,6 +20,7 @@ import YoutubeMinimalPlayer from './yt-minimal-player'
 import { useCoverUrl } from '../utils/use-cover-url'
 import { slowConnection, type ConnectionReading } from '../utils/theater'
 import { useMediaQuery } from '../utils/use-media-query'
+import { useDisplayTitle } from '../utils/use-title-preference'
 import ShareButton from './share-button'
 import { MediaFriends } from './media-friends'
 import KindTag, { type Kinded } from './kind-tag'
@@ -125,8 +126,9 @@ type PreviewProps = HTMLAttributes<HTMLDivElement> & {
 /** Keep the shelf's link and artwork while a sparse entry gains its title details. */
 export const MediaPreview = ({ ref, media, destination, details, play = true, ...rest }: PreviewProps) => {
   const intl = useIntl()
-  const title = media.titles[0]?.title || details?.titles[0]?.title || intl.formatMessage({ id: 'Unknown title', defaultMessage: 'Unknown title' })
-  const to = destination ?? getRoutePath(Route.MEDIA, { uri: media.uri, name: title })
+  const title = useDisplayTitle(media.titles, details?.titles)?.title || intl.formatMessage({ id: 'Unknown title', defaultMessage: 'Unknown title' })
+  const name = media.titles[0]?.title || details?.titles[0]?.title || title
+  const to = destination ?? getRoutePath(Route.MEDIA, { uri: media.uri, name })
   const shortDescription = media.shortDescriptions[0]?.shortDescription
   const banner = useCoverUrl(details?.banners?.length ? details.banners : media.banners, media)
   const work = {
@@ -171,7 +173,7 @@ export const MediaPreview = ({ ref, media, destination, details, play = true, ..
           <MediaFriends uri={media.uri} medium={book ? 'BOOK' : 'VIDEO'} view="preview"/>
         </div>
       </Link>
-      <ShareButton className="share" path={getRoutePath(Route.TITLE, { uri: media.uri, name: title })} title={title}/>
+      <ShareButton className="share" path={getRoutePath(Route.TITLE, { uri: media.uri, name })} title={title}/>
     </div>
   )
 }

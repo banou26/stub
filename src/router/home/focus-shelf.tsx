@@ -13,6 +13,7 @@ import { PosterLabel, posterStyle } from '../../components/poster'
 import { isRightToLeft } from '../../i18n'
 import { isSameShow, standsInFor } from '../../utils/theater'
 import { useCoverUrl } from '../../utils/use-cover-url'
+import { useDisplayTitle } from '../../utils/use-title-preference'
 import { getRoutePath, Route } from '../path'
 import { rowLeft, showRow } from '../scroll-reset'
 import { episodesLabel } from '../title/facts'
@@ -37,7 +38,7 @@ const ShowCard = ({ media, featured, load, pick, hover, cancel }: {
 }) => {
   const intl = useIntl()
   const title = media.titles?.[0]?.title
-  const label = title || intl.formatMessage({ id: 'Unknown title', defaultMessage: 'Unknown title' })
+  const label = useDisplayTitle(media.titles)?.title || intl.formatMessage({ id: 'Unknown title', defaultMessage: 'Unknown title' })
   const images = featured || load ? posterImages(media.covers ?? [], media.banners) : []
   const poster = useCoverUrl(images, media, { standIn: true, ...CARD_COVER, portraitCount: media.covers.length })
   const synopsis = featured && media.shortDescriptions?.[0]?.shortDescription

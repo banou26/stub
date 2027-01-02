@@ -11,6 +11,9 @@ import { memoryLocation } from 'wouter/memory-location'
 import { getRouterRoutePath, Route as AppRoute } from '../../../src/router/path'
 import { releaseDateLabel } from '../../../src/utils/release-date'
 import { share } from '../components/share'
+import { memoryStorage } from '../party/fake-room'
+import { TitlePreferenceProvider } from '../../../src/utils/use-title-preference'
+import { setTitlePreference } from '../../../src/utils/title-preference'
 
 // The preview and the title page against the details the worker has answered for each uri, the origins `origins`
 // answers for each list of ids (undefined while that answer is out), and nothing for every other subscription. As urql
@@ -188,6 +191,28 @@ const facts = (root: Element) => [...root.querySelectorAll('.facts > div')]
 // each pill's words and where it leads, nothing for one that is no link
 const pills = (root: Element) => [...root.querySelectorAll('.chips > .chip')].map(pill => [pill.textContent, pill.getAttribute('href')])
 const click = (element: Element) => act(() => { element.dispatchEvent(Object.assign(new Event('click', { bubbles: true, cancelable: true }), { button: 0 })) })
+
+test.each(['title', 'media'])('the %s heading changes language without changing the canonical or the work', route => {
+  vi.stubGlobal('localStorage', memoryStorage())
+  const media = { ...work(1, 'Frieren'), titles: [
+    { language: 'en', title: 'Frieren' }, { language: 'jp-en', title: 'Sousou no Frieren' }, { language: 'jp', title: '葬送のフリーレン' },
+  ] }
+  const { host, answer, history } = open(`/${route}/${media.uri}`, () =>
+    <TitlePreferenceProvider>{route === 'media' ? <MediaModal mediaNodes={[]}/> : <TitlePage/>}</TitlePreferenceProvider>)
+  answer(media)
+  const heading = () => route === 'media' ? modal().querySelector('.hero .stack > .title')! : host.querySelector('h1')!
+  expect(heading().textContent).toBe('Frieren')
+  act(() => setTitlePreference('jp'))
+  expect(heading().textContent).toBe('葬送のフリーレン')
+  if (route === 'title') {
+    expect(heading().getAttribute('lang')).toBe('ja')
+    expect(host.querySelector('.second')?.textContent).toBe('Frieren')
+    expect(facts(host)).toContain('Also known as: Sousou no Frieren')
+  }
+  expect(history).toEqual([`/${route}/${media.uri}/frieren`])
+  expect(document.head.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe('https://anime.fkn.app/title/ag:(anilist:1)/frieren')
+  expect(media.titles[0]?.title).toBe('Frieren')
+})
 
 describe('the preview', () => {
   test('offers Browse sources once the current video settles with no episodes, never for the next book', () => {

@@ -8,6 +8,7 @@ import { useIntl } from 'react-intl'
 import { Link } from 'wouter'
 
 import { getRoutePath, Route } from '../path'
+import { useDisplayTitle } from '../../utils/use-title-preference'
 import { dateOf, dayOf } from './model'
 
 /**
@@ -284,6 +285,7 @@ const Now = ({ now }: { now: number }) => {
 /** A release, which links to its preview on the page. */
 const Card = ({ release, aired }: { release: Release, aired: boolean }) => {
   const intl = useIntl()
+  const title = useDisplayTitle(release.titles)
   return (
     <Link href={getRoutePath(Route.MEDIA, { uri: release.uri, name: release.title })} className="card">
       <span className="cover" style={release.cover ? { backgroundImage: `url(${JSON.stringify(release.cover)})` } : undefined}>
@@ -293,7 +295,7 @@ const Card = ({ release, aired }: { release: Release, aired: boolean }) => {
         <time dateTime={new Date(release.at).toISOString()}>{timeOf(intl, release.at)}</time>
         {aired && <span className="aired">{intl.formatMessage({ id: 'Aired#an episode already out', defaultMessage: 'Aired', description: 'an episode already out' })}</span>}
       </span>}
-      <span className="title">{release.title}</span>
+      <span className="title">{title?.title ?? release.title}</span>
       <span className="episode">{release.subtitle ?? (release.kind === 'movie'
         ? intl.formatMessage({ id: 'Movie', defaultMessage: 'Movie' })
         : release.kind === 'chapter'

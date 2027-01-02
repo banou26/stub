@@ -384,7 +384,7 @@ test('every Settings select draws its own inset chevron and all six categories f
   for (const [dir, hash, count] of [
     ['ltr', '#sources', 1],
     ['ltr', '#playback', 3],
-    ['ltr', '#language', 1],
+    ['ltr', '#language', 2],
     ['rtl', '#playback', 3],
   ] as const) {
     await page.evaluate(value => localStorage.setItem('stub.language', value), dir === 'rtl' ? 'ar' : 'en')
@@ -2271,4 +2271,17 @@ test('a source change revokes a preview and leaves a usable retry and exit on a 
   await page.evaluate(() => sessionStorage.removeItem('stub.interface.candidate'))
   await back.click()
   await expect(choose).toBeFocused()
+})
+
+test('title language stays separate from the interface and can return to Automatic', async ({ page }) => {
+  await page.goto(origin + '/settings#language')
+  const titles = page.getByRole('combobox', { name: 'Title language', exact: true })
+  await expect(titles.locator('option')).toHaveText(['Automatic', 'English', 'Romaji', 'Native'])
+  await titles.selectOption({ label: 'Romaji' })
+  await expect(titles).toHaveValue('jp-en')
+  await page.reload()
+  await expect(titles).toHaveValue('jp-en')
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+  await titles.selectOption({ label: 'Automatic' })
+  expect(await page.evaluate(() => localStorage.getItem('stub.title-language'))).toBeNull()
 })

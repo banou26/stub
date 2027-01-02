@@ -2,10 +2,14 @@
 import { mount, unmount, withIntl } from './dom'
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test'
+import { act } from 'preact/test-utils'
 import { Router } from 'wouter'
 import { memoryLocation } from 'wouter/memory-location'
 
 import { share } from './share'
+import { memoryStorage } from '../party/fake-room'
+import { TitlePreferenceProvider } from '../../../src/utils/use-title-preference'
+import { setTitlePreference } from '../../../src/utils/title-preference'
 
 // lucide-react is CommonJS and requires react under node; the score's star keeps its label, read here
 vi.mock('lucide-react', async () => {
@@ -23,6 +27,7 @@ const { default: CategoryTabs } = await import('../../../src/components/category
 const { MediaCategory } = await import('../../../src/generated/graphql')
 const { default: MediaCard } = await import('../../../src/components/media-card')
 const { default: MediaRow } = await import('../../../src/components/media-row')
+const { default: MediaTitle } = await import('../../../src/components/media-title')
 const { MediaPreview } = await import('../../../src/components/media-preview')
 const { kindOf } = await import('../../../src/components/kind-tag')
 const { startLanguage } = await import('../../../src/i18n')
@@ -73,6 +78,33 @@ test('a card names the next airing, the score, the format and the episodes in En
   expect([finished.text('.airing-value'), finished.text('.meta')]).toEqual([['Finished'], ['TV Show • 1 episode']])
   const unknown = draw(<MediaCard media={{ ...FINISHED, status: null, type: null, episodeCount: null } as never} to="/media/anilist:21"/>)
   expect([unknown.text('.airing-value'), unknown.text('.meta')]).toEqual([[], []])
+})
+
+test('changing the title language updates the three search views, poster and lifted preview without changing links', () => {
+  vi.stubGlobal('localStorage', memoryStorage())
+  try {
+    const titles = [
+      { language: 'fr', title: 'Mon voisin Totoro' }, { language: 'en', title: 'My Neighbor Totoro' },
+      { language: 'jp-en', title: 'Tonari no Totoro' }, { language: 'jp', title: 'となりのトトロ' },
+    ]
+    const media = { ...AIRING, titles, genres: [], trailers: [] }
+    const props = { media: media as never, to: '/media/anilist:21/totoro' }
+    const { host, text } = draw(<TitlePreferenceProvider>
+      <MediaTitle {...props} ellipsis={false}/><MediaCard {...props}/><MediaRow {...props}/>
+      <MediaTitle {...props} layout="poster"/>
+      <MediaPreview media={{ ...media, titles: titles.slice(0, 1) } as never} details={media as never}/>
+    </TitlePreferenceProvider>)
+    const links = () => [...host.querySelectorAll('a')].map(link => link.getAttribute('href'))
+    const original = links()
+    for (const { language, title } of [...titles.slice(1), { language: '', title: titles[0]!.title }]) {
+      act(() => setTitlePreference(language))
+      expect(text('.title')).toEqual(Array(5).fill(title))
+      expect(links()).toEqual(original)
+    }
+    expect(media.titles[0]!.language).toBe('fr')
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })
 
 // STUB-382: no live-action source gives a status or a season, only a start, so every film and series card read Unknown status

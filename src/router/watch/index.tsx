@@ -54,6 +54,7 @@ import { embedTracks, type TracksLink } from '../../embed-tracks'
 import { entryLabel, entryLabelParts, isSingleFilm } from '../../utils/episode-label'
 import { useNow } from '../../utils/use-now'
 import { useDocumentTitle } from '../../utils/use-document-title'
+import { useDisplayTitle } from '../../utils/use-title-preference'
 import { declaredAccess, usePluginStatuses } from '../../utils/use-plugin-statuses'
 import { AggregatedUri, asAggregatedUri, extractAggregatedUriOrigin, fromAggregatedUri, fromUri, matchAggregatedUris, decodeRouteUri, routeMediaUri } from '../../utils/uri'
 import { Episodes, EpisodesPlaceholder, useTrackingSummary } from '../home/media-details'
@@ -101,6 +102,7 @@ const GET_WATCH_MEDIA = gql(`
       origin
       id
       titles {
+        language
         title
       }
       covers {
@@ -699,13 +701,13 @@ const Watch = () => {
     pause: !originIds
   })
 
-  const mediaTitle = media?.titles?.at(0)?.title
+  const mediaTitle = useDisplayTitle(media?.titles)?.title
   useDocumentTitle(mediaTitle)
   const film = Boolean(media && isMovieMedia(media))
   const singleFilm = isSingleFilm(media)
-  const titlePath = mediaTitle && getRoutePath(Route.TITLE, { uri: params.mediaUri, name: mediaTitle })
+  const titlePath = mediaTitle && getRoutePath(Route.TITLE, { uri: params.mediaUri, name: media?.titles.at(0)?.title })
   const episodeNumber = episode?.episodeNumber
-  const episodeName = entryLabel(media, episode)
+  const episodeName = singleFilm && mediaTitle ? mediaTitle : entryLabel(media, episode)
   const thumbnail = episode?.thumbnails?.at(0)?.url
 
   const [backend, setBackend] = useState<FknBackend>()

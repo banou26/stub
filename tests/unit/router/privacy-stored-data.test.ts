@@ -26,6 +26,7 @@ import { UPDATE_RELOADS_KEY } from '../../../src/update/gate'
 import { PLAYER_VOLUME_KEY } from '../../../src/utils/player-volume'
 import { ALWAYS_SUBTITLES_KEY, AUDIO_LANGUAGE_KEY, SUBTITLE_LANGUAGE_KEY } from '../../../src/utils/track-languages'
 import { AUTOPLAY_KEY } from '../../../src/utils/autoplay'
+import { TITLE_LANGUAGE_KEY } from '../../../src/utils/title-preference'
 import { BLUR_EPISODE_SCORES_KEY } from '../../../src/utils/blur-episode-scores'
 import { OPEN_IN_NEW_TAB_KEY } from '../../../src/utils/open-in-new-tab'
 import { WATCH_SOURCE_VIEW_KEY } from '../../../src/utils/watch-source-view'
@@ -68,7 +69,7 @@ describe('what stub keeps per viewer', () => {
     expect(byId('tab-source-settings').keys).toEqual({ store: 'session', names: [TAB_VALUES_KEY] })
     expect(byId('settings').keys).toEqual({
       store: 'local',
-      names: [DISABLED_SOURCES_KEY, HIDDEN_ICONS_KEY, COUNTRY_KEY, LANGUAGE_KEY, AUTOPLAY_KEY, OPEN_IN_NEW_TAB_KEY, BLUR_EPISODE_SCORES_KEY, WATCH_SOURCE_VIEW_KEY, CHAPTER_VIEW_KEY, READER_WIDTH_KEY, READER_DISPLAY_KEY, READER_MODE_KEY, READER_AMBIENT_KEY, DISPLAY_MODE_KEY, CALENDAR_FILTER_KEY, HOME_DISCOVERY_KEY, WIDGET_CALENDAR_KEY, COMPACT_PREFS_KEY, PLAY_ORDER_KEY, MERGE_ORDER_KEY, AUDIO_LANGUAGE_KEY, SUBTITLE_LANGUAGE_KEY, ALWAYS_SUBTITLES_KEY, SOCIAL_CATEGORIES_KEY, SOCIAL_NEVER_KEY, DISCORD_PARTY_KEY, ACCOUNT_SETTINGS_KEY],
+      names: [DISABLED_SOURCES_KEY, HIDDEN_ICONS_KEY, COUNTRY_KEY, LANGUAGE_KEY, TITLE_LANGUAGE_KEY, AUTOPLAY_KEY, OPEN_IN_NEW_TAB_KEY, BLUR_EPISODE_SCORES_KEY, WATCH_SOURCE_VIEW_KEY, CHAPTER_VIEW_KEY, READER_WIDTH_KEY, READER_DISPLAY_KEY, READER_MODE_KEY, READER_AMBIENT_KEY, DISPLAY_MODE_KEY, CALENDAR_FILTER_KEY, HOME_DISCOVERY_KEY, WIDGET_CALENDAR_KEY, COMPACT_PREFS_KEY, PLAY_ORDER_KEY, MERGE_ORDER_KEY, AUDIO_LANGUAGE_KEY, SUBTITLE_LANGUAGE_KEY, ALWAYS_SUBTITLES_KEY, SOCIAL_CATEGORIES_KEY, SOCIAL_NEVER_KEY, DISCORD_PARTY_KEY, ACCOUNT_SETTINGS_KEY],
     })
     expect(byId('connected-sites').keys).toEqual({ store: 'local', names: [CONNECTED_KEY, TRAKT_SESSION_GEN_KEY] })
     expect(byId('site-status').keys).toEqual({ store: 'local', names: [SITE_STATUS_KEY] })
@@ -150,7 +151,7 @@ describe('what stub keeps per viewer', () => {
 
   // HOR-1026 (stub in the viewer's language): the Language setting follows the account as the country does
   test('names the language picked in Settings among the settings', () => {
-    expect(byId('settings').what).toContain('the country and the language you picked')
+    expect(byId('settings').what).toContain('the country and the interface and title languages you picked')
   })
 
   test("says a removed entry stays in stub's list, with its title and last values", () => {

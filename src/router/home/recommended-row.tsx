@@ -9,6 +9,7 @@ import { getRoutePath, Route } from '../path'
 import MediaTitle from '../../components/media-title'
 import { kindLabel } from '../../components/kind-tag'
 import { VIEWER_LISTS } from '../../components/viewer-lists-query'
+import { anilistTitles } from '../../sources/anilist/titles'
 import { readDisabledSources, watchDisabledSources } from '../../sources/disabled-sources'
 import { useSetting } from '../../utils/use-setting'
 import { toAggregatedUri } from '../../utils/uri'
@@ -18,11 +19,12 @@ import { askRecommended, forgetKept, keep, readKept, seedsOf, shownPicks } from 
 
 const cardOf = (pick: Pick) => {
   const uri = toAggregatedUri([`anilist:${pick.id}`, ...pick.idMal ? [`mal:${pick.idMal}` as const] : []])
+  const titles = anilistTitles(pick.title)
   return {
     _id: uri,
     uri,
     type: pick.format,
-    titles: [{ title: pick.title?.english || pick.title?.romaji || pick.title?.native || uri, language: 'und' }],
+    titles: titles.length ? titles : [{ title: uri, language: 'und' }],
     covers: pick.coverImage?.large ? [{ url: pick.coverImage.large, color: pick.coverImage.color }] : [],
     shortDescriptions: [],
     trailers: [],

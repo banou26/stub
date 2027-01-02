@@ -78,6 +78,12 @@ describe('the days', () => {
 describe('the releases', () => {
   const at = '2026-12-17T14:30:00.000Z'
 
+  test('a release retains its alternative titles and keeps the original link name', () => {
+    const titles = [{ title: 'Frieren', language: 'en' }, { title: '葬送のフリーレン', language: 'jp' }]
+    const [item] = releasesOf([{ ...work('anilist:1', 'Frieren', airing(12, at)), titles }], [])
+    expect(item).toMatchObject({ title: 'Frieren', titles })
+  })
+
   test('a work in the season and on the lists is one release, matched on an id the two share, with its list status', () => {
     // an AniList list row names the same next episode the season does
     const releases = releasesOf(

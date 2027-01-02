@@ -16,6 +16,7 @@ import { relationLabel, workFormatLabel } from '../utils/relation-labels'
 import { workStatusLabel } from '../router/search/params'
 import { releaseDateLabel } from '../utils/release-date'
 import { useCoverUrl } from '../utils/use-cover-url'
+import { useDisplayTitle } from '../utils/use-title-preference'
 
 const ROW = 3
 
@@ -143,10 +144,10 @@ type Recommendation = { node: Card['node'] & { type?: string | null, status?: Me
 
 const WorkCard = ({ card, route }: { card: Card, route: Route.MEDIA | Route.TITLE }) => {
   const cover = useCoverUrl(card.node.covers, card.node)
-  const title = card.node.titles?.at(0)?.title
+  const title = useDisplayTitle(card.node.titles)?.title
 
   return (
-    <Link className="relation-card" css={cardStyle} to={getRoutePath(route, { uri: asAggregatedUri(card.node.uri), name: title })}>
+    <Link className="relation-card" css={cardStyle} to={getRoutePath(route, { uri: asAggregatedUri(card.node.uri), name: card.node.titles?.at(0)?.title })}>
       {cover ? <img className="cover" src={cover} alt=""/> : <div className="cover"/>}
       <div className="body">
         {card.label ? <div className="relation">{card.label}</div> : undefined}

@@ -86,7 +86,7 @@ test('picking Français in Settings reloads the tab in French, and Automatic bri
   test.setTimeout(120_000)
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto(`${origin}/settings#language`)
-  const select = page.getByRole('combobox', { name: 'Language' })
+  const select = page.locator('[data-setting="language"]').getByRole('combobox', { name: 'Language' })
   await expect(select).toHaveValue('')
   await expect(select.locator('option').first()).toHaveText('Automatic (English)')
   await expect(page.locator('html')).toHaveAttribute('lang', 'en')
@@ -104,9 +104,9 @@ test('picking Français in Settings reloads the tab in French, and Automatic bri
   expect(words).toContain(fr.Settings)
   expect(englishIn(words, code, fr)).toEqual([])
   expect(await page.evaluate(key => localStorage.getItem(key), LANGUAGE_KEY)).toBe('fr')
-  await expect(page.getByRole('combobox', { name: fr.Language })).toHaveValue('fr')
+  await expect(page.locator('[data-setting="language"]').getByRole('combobox', { name: fr.Language })).toHaveValue('fr')
 
-  await Promise.all([page.waitForEvent('load', { timeout: 30_000 }), page.getByRole('combobox', { name: fr.Language }).selectOption('')])
+  await Promise.all([page.waitForEvent('load', { timeout: 30_000 }), page.locator('[data-setting="language"]').getByRole('combobox', { name: fr.Language }).selectOption('')])
   await expect(page.locator('html')).toHaveAttribute('lang', 'en')
   await expect(page.locator('header input:not([type="file"])')).toHaveAttribute('placeholder', 'Search anime, shows, movies…')
   expect(await page.evaluate(key => localStorage.getItem(key), LANGUAGE_KEY)).toBeNull()
@@ -119,7 +119,7 @@ test('a browser asking for French gets stub in French with nothing picked, Autom
     const page = await context.newPage()
     await page.goto(`${origin}/settings#language`)
     const fr = catalogues().fr!
-    const select = page.getByRole('combobox', { name: fr.Language })
+    const select = page.locator('[data-setting="language"]').getByRole('combobox', { name: fr.Language })
     await expect(select).toHaveValue('', { timeout: 30_000 })
     await expect(page.locator('html')).toHaveAttribute('lang', 'fr')
     await expect(select.locator('option').first()).toHaveText('Automatique (Français)')
@@ -138,7 +138,7 @@ for (const [locale, language, automatic] of [['uk-UA', 'uk', 'Автоматич
       const page = await context.newPage()
       await page.goto(`${origin}/settings#language`)
       const catalogue = catalogues()[language]!
-      const select = page.getByRole('combobox', { name: catalogue.Language })
+      const select = page.locator('[data-setting="language"]').getByRole('combobox', { name: catalogue.Language })
       await expect(select).toHaveValue('', { timeout: 30_000 })
       await expect(page.locator('html')).toHaveAttribute('lang', language)
       await expect(select.locator('option').first()).toHaveText(automatic)

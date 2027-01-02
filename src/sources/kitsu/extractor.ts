@@ -128,7 +128,11 @@ const resourceMappings = (resource: KitsuResource<unknown>, map: Map<string, Kit
 
 const buildTitles = (attr: KitsuAnime) => {
   const t = attr.titles ?? {}
-  const entries: [string | undefined, string][] = [[t.en, 'en'], [attr.canonicalTitle ?? undefined, 'en'], [t.ja_jp, 'ja']]
+  const canonical = attr.canonicalTitle ?? undefined
+  const language = canonical === t.ja_jp ? 'ja' : canonical === t.en_jp ? 'jp-en' : 'en'
+  const entries: [string | undefined, string][] = [
+    [t.en, 'en'], [canonical, language], [t.ja_jp, 'ja'], [t.en_jp, 'jp-en'],
+  ]
   const titles: { language: string, title: string, score: number }[] = []
   const seen = new Set<string>()
   for (const [title, language] of entries) {

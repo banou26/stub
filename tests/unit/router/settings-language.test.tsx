@@ -5,6 +5,7 @@ import { act } from 'preact/test-utils'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vite-plus/test'
 
 import { LANGUAGE_KEY, startLanguage } from '../../../src/i18n'
+import { TitlePreferenceProvider } from '../../../src/utils/use-title-preference'
 
 const { LanguageSection } = await import('../../../src/router/settings/language')
 
@@ -31,7 +32,9 @@ afterEach(() => {
 const render = () => {
   const saved = vi.fn(async () => {})
   const reload = vi.fn()
-  const host = mount(withIntl(<><h2 id="settings-section-title">Language</h2><LanguageSection saved={saved} reload={reload}/></>))
+  const host = mount(withIntl(<TitlePreferenceProvider>
+    <h2 id="settings-section-title">Language</h2><LanguageSection saved={saved} reload={reload}/>
+  </TitlePreferenceProvider>))
   hosts.push(host)
   const select = host.querySelector('[data-setting="language"] select')!
   // linkedom's select reads `value` off a `selected` attribute and cannot be set, so a pick is the change event alone
@@ -83,6 +86,26 @@ test('Automatic names the browser\'s language, then every language offered, each
 test('a browser asking for no offered language reads Automatic (English)', () => {
   vi.stubGlobal('navigator', { languages: ['da-DK'] })
   expect(render().options()[0]!.text).toBe('Automatic (English)')
+})
+
+test('title language changes independently of the interface, without a reload', () => {
+  stored.set(LANGUAGE_KEY, 'fr')
+  const { host, reload } = render()
+  const select = host.querySelector<HTMLSelectElement>('[data-setting="title-language"] select')!
+  expect(select).toBeTruthy()
+  expect(host.querySelector(`label[for="${select.id}"]`)?.textContent).toBe('Title language')
+  expect([...select.querySelectorAll('option')].map(option => [option.value, option.textContent])).toEqual([
+    ['', 'Automatic'], ['en', 'English'], ['jp-en', 'Romaji'], ['jp', 'Native'],
+  ])
+  for (const value of ['jp-en', 'jp', 'en', '']) {
+    act(() => {
+      Object.defineProperty(select, 'value', { configurable: true, writable: true, value })
+      select.dispatchEvent(new Event('change'))
+    })
+    expect(stored.get('stub.title-language')).toBe(value || undefined)
+    expect(stored.get(LANGUAGE_KEY)).toBe('fr')
+    expect(reload).not.toHaveBeenCalled()
+  }
 })
 
 test('a pick writes the setting, waits on the account, then reloads the tab', async () => {

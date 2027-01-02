@@ -7,6 +7,8 @@ import { Router } from 'wouter'
 import { memoryLocation } from 'wouter/memory-location'
 
 import { memoryStorage } from '../party/fake-room'
+import { TitlePreferenceProvider } from '../../../src/utils/use-title-preference'
+import { setTitlePreference } from '../../../src/utils/title-preference'
 import { fakeAnilist } from './recommended-fakes'
 
 // HOR-1087 (home's Recommended for you, from the viewer's list): the row over the joined lists, with urql faked as
@@ -59,7 +61,9 @@ const listsOf = (rows: unknown[], state: string) =>
 const show = async (rows: unknown[], state = 'LISTED') => {
   fake.lists = listsOf(rows, state)
   const location = memoryLocation({ path: '/' })
-  const host = mount(withIntl(<Router hook={location.hook} searchHook={location.searchHook}><Recommended/></Router>))
+  const host = mount(withIntl(<Router hook={location.hook} searchHook={location.searchHook}>
+    <TitlePreferenceProvider><Recommended/></TitlePreferenceProvider>
+  </Router>))
   hosts.push(host)
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)) })
   return host
@@ -95,6 +99,16 @@ test('serves the kept answer for the same shows, and asks again for others', asy
   expect(anilist.asked, 'one request for both').toHaveLength(1)
   await show([FRIEREN, VIOLET, MUSHOKU])
   expect(anilist.asked).toHaveLength(2)
+})
+
+test('the same recommendations can switch spelling without another query', async () => {
+  const host = await show([FRIEREN, VIOLET])
+  const path = '/media/ag:(anilist:20954,mal:28851)/a-silent-voice'
+  act(() => setTitlePreference('jp-en'))
+  expect(cards(host)[0]).toEqual([path, 'Koe no Katachi'])
+  act(() => setTitlePreference('jp'))
+  expect(cards(host)[0]).toEqual([path, '聲の形'])
+  expect(anilist.asked).toHaveLength(1)
 })
 
 test('asks nothing and draws nothing while AniList is turned off in Settings', async () => {

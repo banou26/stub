@@ -33,6 +33,7 @@ import { chapterOf } from '../../sources/webtoon/address'
 import { readingLogIns } from '../../tracking/site-sessions'
 import { READER_MODES, READER_WIDTHS, readReaderAmbient, readReaderDisplay, readReaderMode, readReaderWidth, setReaderAmbient, setReaderDisplay, setReaderMode, setReaderWidth, watchReaderAmbient, watchReaderDisplay, watchReaderMode, watchReaderWidth } from '../../utils/reader-view'
 import { useDocumentTitle } from '../../utils/use-document-title'
+import { useDisplayTitle } from '../../utils/use-title-preference'
 import { useSetting } from '../../utils/use-setting'
 import { decodeRouteUri, routeMediaUri } from '../../utils/uri'
 import { READER_POSITIONS_KEY } from '../../utils/watch-positions'
@@ -1075,7 +1076,7 @@ const Chapter = () => {
     pause: !asked.uri,
   })
   const book = currentMedia({ data, operation }, asked.uri)
-  const bookTitle = book?.titles.at(0)?.title
+  const bookTitle = useDisplayTitle(book?.titles)?.title
   const tracked = useTrackingSummary(book?.uri, book?.categories)
   const { rows, settled } = useChapterList(asked, tracked, true)
   const refused = useRef(new Set<string>())
@@ -1561,7 +1562,7 @@ const Chapter = () => {
         // named by the book's title alone, so drawn once that is known
         bookTitle
           ? (
-            <Link className="book" href={getRoutePath(Route.TITLE, { uri: params.bookUri, name: bookTitle })}>
+            <Link className="book" href={getRoutePath(Route.TITLE, { uri: params.bookUri, name: book?.titles.at(0)?.title })}>
               <ArrowLeft size={24} aria-hidden="true"/><span>{bookTitle}</span>
             </Link>
           )

@@ -8,6 +8,9 @@ import { Router } from 'wouter'
 import { memoryLocation } from 'wouter/memory-location'
 
 import { MediaCategory } from '../../../src/generated/graphql'
+import { memoryStorage } from '../party/fake-room'
+import { TitlePreferenceProvider } from '../../../src/utils/use-title-preference'
+import { setTitlePreference } from '../../../src/utils/title-preference'
 
 vi.mock('lucide-react', () => Object.fromEntries(
   ['BookOpen', 'Info', 'LayoutList', 'List', 'LucidePause', 'LucidePlay', 'Volume', 'Volume1', 'Volume2', 'VolumeX'].map(name => [name, () => null])))
@@ -125,7 +128,9 @@ type Row = object[] | { nodes: object[], final: boolean }
 const hero = (...listings: Row[]) => {
   const { hook } = memoryLocation({ path: '/' })
   const tree = (next: Row[], tab: HomeTab = null) => withIntl(
-    <Router hook={hook}><HomeHeader listings={next.map(row => Array.isArray(row) ? { nodes: row } : row) as Listings} tab={tab}/></Router>
+    <Router hook={hook}><TitlePreferenceProvider>
+      <HomeHeader listings={next.map(row => Array.isArray(row) ? { nodes: row } : row) as Listings} tab={tab}/>
+    </TitlePreferenceProvider></Router>
   )
   const host = mount(tree(listings))
   hosts.push(host)
@@ -164,6 +169,20 @@ const details = (id: string, { title = `${id} details title`, episodes = 2, aire
   })),
 })
 const uriOf = (id: string) => show(id).uri
+
+test('a held theater pick can gain a preferred title without changing the trailer or synopsis', () => {
+  vi.stubGlobal('localStorage', memoryStorage())
+  const item = show('1')
+  const { shown, update } = hero([item])
+  const initial = shown()
+  expect(initial.title).toBe('1 title')
+  act(() => setTitlePreference('jp-en'))
+  expect(shown()).toEqual(initial)
+  update([{ ...item, titles: [...item.titles, { title: 'Ichi', language: 'jp-en', score: .8 }] }])
+  expect(shown()).toEqual({ ...initial, title: 'Ichi' })
+  act(() => setTitlePreference(''))
+  expect(shown()).toEqual(initial)
+})
 
 test('the hero holds its title and lines while it has no show, and draws the show in their place', () => {
   vi.spyOn(Math, 'random').mockReturnValue(0)

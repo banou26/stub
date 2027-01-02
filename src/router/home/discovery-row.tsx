@@ -48,9 +48,10 @@ const ComingUp = ({ now, season, rows, stored, reading }: Schedule) => {
       {reading ? intl.formatMessage({ id: 'Loading...', defaultMessage: 'Loading...' }) : intl.formatMessage({ id: 'No releases', defaultMessage: 'No releases' })}
     </div>
   )
-  return <DiscoveryPosters name="coming-up" posters={upcoming.map(({ uri, title, cover, at, episode }) => ({
+  return <DiscoveryPosters name="coming-up" posters={upcoming.map(({ uri, title, titles, cover, at, episode }) => ({
     media: {
-      _id: uri, uri, titles: [{ title, language: 'und' }], covers: cover ? [{ url: cover }] : [],
+      _id: uri, uri, covers: cover ? [{ url: cover }] : [],
+      titles: titles?.map(item => ({ title: item.title, language: item.language ?? 'und' })) ?? [{ title, language: 'und' }],
       shortDescriptions: [], trailers: [],
     },
     detail: (

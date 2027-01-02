@@ -12,6 +12,7 @@ import { MEDIA_SEASONS, MediaSeasonName } from '../season'
 import { createAnilistFrontendSession } from './frontend'
 import { FRANCHISE_EDGES, foldFranchises, franchiseDate, publishedDate, recommendedPicks } from './franchise'
 import { ANILIST_KINDS, scheduledEpisodes, type AnilistType } from './kinds'
+import { anilistTitles } from './titles'
 import { languageCode, type SourceCredits, type SourcePerson } from '../credits'
 import { readingHandles } from '../reading/links'
 import { BOOK_CATEGORIES, BOOK_CATEGORY_OF, bookCategoryOf } from '../../worker/graph/plugins/origins'
@@ -620,11 +621,7 @@ const snapshotOf = (node: Media) => ({
   score: SCORE,
   episodeCount: node.episodes ?? undefined,
   startDate: franchiseDate(node.startDate),
-  titles: [
-    ...node.title?.english ? [{ language: 'en', title: node.title.english, score: SCORE }] : [],
-    ...node.title?.romaji ? [{ language: 'jp-en', title: node.title.romaji, score: SCORE }] : [],
-    ...node.title?.native ? [{ language: 'jp', title: node.title.native, score: SCORE }] : [],
-  ],
+  titles: anilistTitles(node.title, SCORE),
   covers:
     hasCoverImage(node.coverImage?.large)
       ? [{ language: 'jp', url: node.coverImage.large, color: node.coverImage.color ?? undefined, score: SCORE }]
@@ -715,10 +712,7 @@ const franchiseNode = (node: { id?: number | null, format?: string | null, statu
     : node.status === MediaStatus.Releasing ? GQLMediaStatus.Releasing
     : node.status === MediaStatus.Finished ? GQLMediaStatus.Finished
     : undefined,
-  titles: [
-    ...node.title?.english ? [{ language: 'en', title: node.title.english, score: SCORE }] : [],
-    ...node.title?.romaji ? [{ language: 'jp-en', title: node.title.romaji, score: SCORE }] : [],
-  ],
+  titles: anilistTitles(node.title, SCORE),
   covers:
     hasCoverImage(node.coverImage?.large)
       ? [{ language: 'jp', url: node.coverImage.large, color: node.coverImage.color ?? undefined, score: SCORE }]
@@ -845,11 +839,7 @@ const normalizeMedia = (media: Media & { upcoming?: Media['airingSchedule'] }, e
       ? { airingSchedule: (media.upcoming.nodes ?? []).flatMap(node => node ? [{ episodeNumber: node.episode, airingAt: new Date(node.airingAt * 1000).toUTCString() }] : []) }
       : {},
     ...desc(media.description, SCORE),
-    titles: [
-      ...media.title?.english ? [{ language: 'en', title: media.title.english, score: SCORE }] : [],
-      ...media.title?.romaji ? [{ language: 'jp-en', title: media.title.romaji, score: SCORE }] : [],
-      ...media.title?.native ? [{ language: 'jp', title: media.title.native, score: SCORE }] : []
-    ],
+    titles: anilistTitles(media.title, SCORE),
     covers:
       hasCoverImage(media.coverImage?.extraLarge)
         ? [{ language: 'jp', url: media.coverImage.extraLarge, color: media.coverImage.color ?? undefined, score: SCORE }]

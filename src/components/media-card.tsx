@@ -13,6 +13,7 @@ import { formatCountdown } from '../utils/countdown'
 import { releaseDateLabel } from '../utils/release-date'
 import { useCoverUrl } from '../utils/use-cover-url'
 import { useNow } from '../utils/use-now'
+import { useDisplayTitle } from '../utils/use-title-preference'
 import KindTag, { kindLabel } from './kind-tag'
 import MediaCategories, { categoriesStyle } from './media-categories'
 import { MediaFriends } from './media-friends'
@@ -148,6 +149,7 @@ const style = css`
 const MediaCard = ({ media, to }: { media: ListedMedia, to: Path }) => {
   const intl = useIntl()
   const now = useNow()
+  const title = useDisplayTitle(media.titles)
   const coverUrl = useCoverUrl(media.covers, media, CARD_COVER)
   const accent = media.covers?.find(cover => cover.color)?.color
 
@@ -164,7 +166,7 @@ const MediaCard = ({ media, to }: { media: ListedMedia, to: Path }) => {
       <div className="cover" style={coverUrl ? { backgroundImage: `url(${coverUrl})` } : undefined}>
         <KindTag media={media}/>
         <div className="cover-text">
-          <div className="title" dir="auto">{media.titles?.at(0)?.title}</div>
+          <div className="title" dir="auto">{title?.title}</div>
           {season && <div className="season">{season}</div>}
         </div>
       </div>

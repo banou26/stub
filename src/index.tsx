@@ -24,6 +24,7 @@ import { autoPauseAccountChanged } from './tracking/auto-pause-setting'
 import { onTrackerAccountChange } from './tracking/fkn-cloud-live'
 import { trackerCheck, trackerFocused } from './worker'
 import { baseText } from './base-text'
+import { TitlePreferenceProvider } from './utils/use-title-preference'
 
 forgetApiKeys()
 prepareSitePermissions()
@@ -140,7 +141,7 @@ render(
       {/* outside the boundary, so the base styles the fallback renders against survive a caught error */}
       <Global styles={[baseText, style]}/>
       <ErrorBoundary>
-        <Router/>
+        <TitlePreferenceProvider><Router/></TitlePreferenceProvider>
       </ErrorBoundary>
     </Provider>
   </RawIntlProvider>,

@@ -19,6 +19,7 @@ import { firstPermissions } from '../../tracking/permission-batch'
 import { useSetting } from '../../utils/use-setting'
 import { useMediaQuery } from '../../utils/use-media-query'
 import { useDocumentTitle } from '../../utils/use-document-title'
+import { useDisplayTitle } from '../../utils/use-title-preference'
 import { decodeRouteUri, routeMediaUri } from '../../utils/uri'
 import { chapterName, useBookChapter, useChapterList } from '../home/chapters'
 import { GET_MEDIA_DETAILS, useAskedAddress, useTracking } from '../home/media-details'
@@ -116,7 +117,8 @@ const Book = ({ retry }: { retry: () => void }) => {
     pause: !asked.uri,
   })
   const book = currentMedia({ data, operation }, asked.uri)
-  const bookTitle = book?.titles.at(0)?.title
+  const bookTitle = useDisplayTitle(book?.titles)?.title
+  const name = book?.titles.at(0)?.title
   useDocumentTitle(bookTitle)
   const tracking = useTracking(book?.uri, book?.categories)
   const { rows, settled, connecting } = useChapterList(asked, tracking?.summary, true)
@@ -194,7 +196,7 @@ const Book = ({ retry }: { retry: () => void }) => {
             // named by the book's title alone, so drawn once that is known
             bookTitle
               ? (
-                <Link className="book" href={getRoutePath(Route.TITLE, { uri: params.bookUri, name: bookTitle })}>
+                <Link className="book" href={getRoutePath(Route.TITLE, { uri: params.bookUri, name })}>
                   <ArrowLeft size={24} aria-hidden="true"/><span>{bookTitle}</span>
                 </Link>
               )
@@ -213,7 +215,7 @@ const Book = ({ retry }: { retry: () => void }) => {
                 <p>{intl.formatMessage({ id: 'Could not load this chapter', defaultMessage: 'Could not load this chapter' })}</p>
                 <div>
                   <button type="button" className="button primary" onClick={retryChapter}><RotateCw size={18} aria-hidden="true"/>{intl.formatMessage({ id: 'Retry', defaultMessage: 'Retry' })}</button>
-                  {bookTitle && <Link className="button" href={getRoutePath(Route.TITLE, { uri: params.bookUri, name: bookTitle })}>
+                  {bookTitle && <Link className="button" href={getRoutePath(Route.TITLE, { uri: params.bookUri, name })}>
                     {intl.formatMessage({ id: 'More details', defaultMessage: 'More details' })}
                   </Link>}
                 </div>

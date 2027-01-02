@@ -38,6 +38,7 @@ import { titleLanguage } from '../../utils/title-language'
 import { useCoverUrl } from '../../utils/use-cover-url'
 import { useCanonical } from '../../utils/use-canonical'
 import { useDocumentTitle } from '../../utils/use-document-title'
+import { useDisplayTitle } from '../../utils/use-title-preference'
 import { castIn, characterFacts, creditLanguages, enrichTitleCredits, filterCast, languageLabel, roleLabel } from './credits'
 import { bookChips, bookFacts, ratingChips, readOn, secondTitle, titleChips, titleFacts } from './facts'
 
@@ -751,19 +752,23 @@ const TitlePage = () => {
   // page again before the router moves on, which runs the waiting effect first, and it would grow the address over the
   // entry Back landed on
   const written = useRef<string | undefined>(undefined)
-  const title = media?.titles.at(0)
+  const name = media?.titles.at(0)?.title
+  const title = useDisplayTitle(media?.titles)
   useLayoutEffect(() => {
-    const moved = movedAddress(Route.TITLE, rawParams, media && { uri: media.uri, name: title?.title }, written.current)
+    const moved = movedAddress(Route.TITLE, rawParams, media && { uri: media.uri, name }, written.current)
     if (!moved || firstSeasonRedirect(media?.seasons, currentUris)) return
     if (moved.grown) written.current = media!.uri
     navigate(`${moved.path}${location.search}`, { replace: true })
-  }, [media?.uri, routeUri, title?.title, rawParams.slug])
+  }, [media?.uri, routeUri, name, rawParams.slug])
 
   const bannerUrl = useCoverUrl(media?.banners, media)
   const coverUrl = useCoverUrl(media?.covers, media)
   useDocumentTitle(title?.title)
-  useCanonical(media?.uri, title?.title)
-  const second = secondTitle(media?.titles)
+  useCanonical(media?.uri, name)
+  const shown = media && title && title !== media.titles[0]
+    ? { ...media, titles: [title, ...media.titles.filter(other => other !== title)] }
+    : media
+  const second = secondTitle(shown?.titles)
   // drawn as HTML as it comes: the worker answers the HTML form sanitized (src/worker/resolvers/utils.ts)
   const description = media?.descriptions.map(({ description }) => description).sort((a, b) => b.length - a.length).at(0)
   const isMovie = Boolean(media && isMovieMedia(media))
@@ -777,8 +782,8 @@ const TitlePage = () => {
   const upcoming = isMovie && filmRelease({ startDate: media!.startDate, status: media!.status, episode: media!.episodes.at(0) }).upcoming
   // AniList alone describes a book, so its facts are all in once a source has filed it
   const facts = book
-    ? bookFacts(media ?? {}, { locale: intl.locale }, anime && !settled && !current?.categories.length)
-    : titleFacts(media ?? {}, { locale: intl.locale }, anime && !settled, upcoming)
+    ? bookFacts(shown ?? {}, { locale: intl.locale }, anime && !settled && !current?.categories.length)
+    : titleFacts(shown ?? {}, { locale: intl.locale }, anime && !settled, upcoming)
   const chips = media ? book ? bookChips(media) : titleChips(media) : []
   const reading = book ? readOn(media?.streamingLinks ?? [], intl.locale) : undefined
   const reader = reading?.reader ?? addedReader
@@ -876,10 +881,10 @@ const TitlePage = () => {
               ? (
                 <div className="buttons">
                   {reading ? reader && <ReadOn link={reader} links={media.streamingLinks} book={novel ? undefined : uri} chapters={novel ? undefined : chapters} settled={listed} tracking={counted}/> : <MediaPlay media={media}/>}
-                  <ShareButton className="icon" path={getRoutePath(Route.TITLE, { uri: media.uri, name: title?.title })} title={title?.title}/>
+                  <ShareButton className="icon" path={getRoutePath(Route.TITLE, { uri: media.uri, name })} title={title?.title}/>
                   {
                     trailer
-                      ? <Link className="icon" href={getRoutePath(Route.MEDIA, { uri: media.uri, name: title?.title })} aria-label={trailerLabel} title={trailerLabel}><Clapperboard size={20}/></Link>
+                      ? <Link className="icon" href={getRoutePath(Route.MEDIA, { uri: media.uri, name })} aria-label={trailerLabel} title={trailerLabel}><Clapperboard size={20}/></Link>
                       : undefined
                   }
                   <SourceLinks uri={media.uri} handles={media.handles} links={reading?.icons.filter(link => !link.reads) ?? media.streamingLinks} except={serviceIds} taken={reading?.reader ? [reading.reader.url] : []}/>
@@ -918,7 +923,7 @@ const TitlePage = () => {
           <MediaSeasons
             seasons={media?.seasons}
             currentUris={currentUris}
-            href={uri => getRoutePath(Route.TITLE, { uri, name: title?.title })}
+            href={uri => getRoutePath(Route.TITLE, { uri, name })}
           />
           {
             !media || isMovie ? undefined

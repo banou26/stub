@@ -4,9 +4,11 @@
 // that says the same thing twice, a graph with a cycle in it, and a column of works that must not
 // overlap. None of that needs a browser to be wrong.
 
+import type { DisplayTitle } from './title-preference'
+
 export type FranchiseNode = {
   uri: string
-  titles: readonly { title: string }[]
+  titles: readonly DisplayTitle[]
   format?: string | null
   status?: string | null
   episodeCount?: number | null

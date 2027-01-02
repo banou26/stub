@@ -13,6 +13,7 @@ import type { HoverTarget } from '../utils/franchise-layout'
 import { franchiseFlowGraph, NODE_H, NODE_W } from '../utils/franchise-flow'
 import type { FranchiseFlowEdge, FranchiseFlowNode } from '../utils/franchise-flow'
 import { workFormatLabel } from '../utils/relation-labels'
+import { useTitlePreference } from '../utils/use-title-preference'
 import '@xyflow/react/dist/style.css'
 
 /**
@@ -212,8 +213,7 @@ const WorkNode = ({ data }: NodeProps<FranchiseFlowNode>) => {
   return (
     <Link
       className={`work-node${data.current ? ' current' : ''}${data.lit ? ' lit' : ''}`}
-      // a work with no title is drawn by its uri, which names nothing
-      to={href(data.uri, data.title === data.uri ? undefined : data.title)}
+      to={href(data.uri, data.name)}
       title={data.title}
     >
       <Handle type="target" position={Position.Left}/>
@@ -317,9 +317,10 @@ const Graph = (
 
   const [hover, setHover] = useState<HoverTarget>(undefined)
   const current = useMemo(() => new Set(currentUris), [currentUris])
+  const preference = useTitlePreference()
   const { nodes, edges } = useMemo(
-    () => franchiseFlowGraph(layout, { current, hover }),
-    [layout, current, hover],
+    () => franchiseFlowGraph(layout, { current, hover, preference }),
+    [layout, current, hover, preference],
   )
 
   const onNodeEnter = useCallback((_: unknown, node: { id: string }) => setHover({ kind: 'node', uri: node.id }), [])

@@ -5,6 +5,7 @@ import type { Layout } from './franchise-layout'
 import { intl, joinFacts } from '../i18n'
 import { edgeKey, highlightFor, nodeTitle } from './franchise-layout'
 import { relationLabel, workFormatLabel } from './relation-labels'
+import { preferredTitle, type TitlePreference } from './title-preference'
 
 import type { HoverTarget } from './franchise-layout'
 
@@ -64,6 +65,7 @@ export const titleLines = (title: string): string[] => {
 
 export type FranchiseNodeData = {
   uri: string
+  name?: string
   lines: string[]
   title: string
   meta: string
@@ -119,14 +121,15 @@ const HORIZONTAL_OFFSETS = [0, -40, 40, -80, 80]
 
 export const franchiseFlowGraph = (
   layout: Layout,
-  options: { current: ReadonlySet<string>, hover: HoverTarget },
+  options: { current: ReadonlySet<string>, hover: HoverTarget, preference?: TitlePreference },
 ): { nodes: FranchiseFlowNode[], edges: FranchiseFlowEdge[] } => {
   const lit = highlightFor(options.hover, layout.edges)
   const drawn = new Set(layout.nodes.map(node => node.uri))
 
   const geom = new Map<string, NodeGeom>()
   const nodes: FranchiseFlowNode[] = layout.nodes.map(node => {
-    const title = nodeTitle(node)
+    const name = nodeTitle(node)
+    const title = preferredTitle(node.titles, options.preference ?? '')?.title || name
     const x = PAD + node.column * COL_W
     const y = PAD + node.row * ROW_H
     geom.set(node.uri, {
@@ -152,6 +155,7 @@ export const franchiseFlowGraph = (
       selectable: false,
       data: {
         uri: node.uri,
+        name: name === node.uri ? undefined : name,
         title,
         lines: titleLines(title),
         meta: joinFacts([workFormatLabel(node.format), node.episodeCount ? intl.formatMessage({ id: '{count} ep', defaultMessage: '{count} ep' }, { count: node.episodeCount }) : undefined]),

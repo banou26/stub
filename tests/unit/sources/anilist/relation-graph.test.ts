@@ -4,6 +4,7 @@ import { describe, expect, test } from 'vite-plus/test'
 
 import { resolvers } from '../../../../src/sources/anilist/extractor'
 import { initiallyShown, isVideoFormat, layoutFranchise, onlyFormats } from '../../../../src/utils/franchise-layout'
+import { franchiseFlowGraph } from '../../../../src/utils/franchise-flow'
 import type { Franchise, Layout } from '../../../../src/utils/franchise-layout'
 import BOYS from '../../../fixtures/anilist/relations/20th-century-boys-30003.json'
 import FULLMETAL from '../../../fixtures/anilist/relations/fullmetal-alchemist-121.json'
@@ -53,6 +54,15 @@ const notForward = (layout: Layout) => {
 
 describe('Fullmetal Alchemist, from the 2003 series', () => {
   const [ORIGINAL, BROTHERHOOD, SHAMBALLA, REFLECTIONS, PREMIUM, FOUR_KOMA] = [121, 5114, 430, 664, 908, 7902]
+
+  test('native titles reach the graph without changing the names used for navigation', async () => {
+    const data = { Media: { ...FULLMETAL.data.Media, title: { ...FULLMETAL.data.Media.title, native: '鋼の錬金術師' } } }
+    const layout = firstView(await franchiseOf({ data }), ORIGINAL)
+    const graph = franchiseFlowGraph(layout, { current: new Set([uri(ORIGINAL)]), hover: undefined, preference: 'jp' })
+    expect(graph.nodes.find(node => node.id === uri(ORIGINAL))?.data).toMatchObject({
+      title: '鋼の錬金術師', lines: ['鋼の錬金術師'], name: 'Fullmetal Alchemist',
+    })
+  })
 
   test('the series and Brotherhood are joined by one Alternative arrow, from the 2003 one', async () => {
     const layout = firstView(await franchiseOf(FULLMETAL), ORIGINAL)

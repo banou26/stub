@@ -9,9 +9,24 @@
 // cluster's evidence (worker/similar-consumer.ts). Nothing here asks, and nothing here claims.
 import { expect, test } from 'vite-plus/test'
 
-import { resolvers } from '../../../../src/sources/kitsu/extractor'
+import { normalizeMedia, resolvers } from '../../../../src/sources/kitsu/extractor'
+import { preferredTitle } from '../../../../src/utils/title-preference'
+import season from './__fixtures__/kitsu-season-summer-2026.json'
 
 const API = 'https://kitsu.io/api/edge'
+
+test('Kitsu keeps the three available spellings even when its canonical title repeats one', () => {
+  const { id, attributes } = season[0]!.data[0]!
+  const { en, en_jp, ja_jp } = attributes.titles
+  const titles = { en: en!, en_jp: en_jp!, ja_jp: ja_jp! }
+  for (const canonicalTitle of [attributes.canonicalTitle, en, ja_jp]) {
+    const media = normalizeMedia({ id, attributes: { titles, canonicalTitle } })
+    expect(media.titles).toHaveLength(3)
+    expect(preferredTitle(media.titles, '')?.title).toBe('Saga of Tanya the Evil II')
+    expect(preferredTitle(media.titles, 'jp-en')?.title).toBe('Youjo Senki II')
+    expect(preferredTitle(media.titles, 'jp')?.title).toBe('幼女戦記 II')
+  }
+})
 
 // the real links, verbatim, because the whole defect is what these urls' paths say
 const CR_SHOW_URL = 'https://www.crunchyroll.com/series/G24H1N3MP/mushoku-tensei-jobless-reincarnation'

@@ -16,6 +16,7 @@ import Placeholder, { PlaceholderLines } from '../../components/placeholder'
 import { SOURCES_WAIT_MS, THEATER_WAIT_MS, fromGoodSource, holdTheaterPick, isSameShow, mixedCandidates, slowConnection, theaterCandidates, theaterKey, type ConnectionReading, type TheaterListing } from '../../utils/theater'
 import { headerImages, useCoverUrl } from '../../utils/use-cover-url'
 import { useMediaQuery } from '../../utils/use-media-query'
+import { useDisplayTitle } from '../../utils/use-title-preference'
 import { asAggregatedUri } from '../../utils/uri'
 import { bookCategoryOf } from '../../worker/graph/plugins/origins'
 import { onPluginsChange, pluginStatuses } from '../../plugins'
@@ -304,7 +305,6 @@ const HomeHeader = ({ listings, tab = null, readingHome = false }: {
   // a pick held while a tab's listings fill is shown only where the tab lists its kind, so an empty Reads tab shows none
   const media = held.current && tabLists(tab, held.current.categories) ? held.current : undefined
 
-  const title = media?.titles?.at(0)?.title
   const shortDescription = media?.shortDescriptions?.at(0)?.shortDescription
   const slowLink = useSyncExternalStore(onConnectionChange, () => slowConnection(connection()))
   // a trailer playing while a source connects shares the link with the source's files: at 6 KB/s and
@@ -321,6 +321,7 @@ const HomeHeader = ({ listings, tab = null, readingHome = false }: {
   }, [starting])
   // the show as listed now, since banners and trailers merge in after the pick
   const listed = media && listing.find(node => isSameShow(node, media))
+  const title = useDisplayTitle(media?.titles, listed?.titles)?.title
   // a failed trailer gives way to the show's next one, or to none, never to another show: with YouTube
   // unreachable every embed fails, and re-picking on each one cycled the hero every 10 s (measured 2026-10-10).
   // The pick's own come first, then the listing's: in 2 of 8 loads the pick held only Kitsu's trailer,

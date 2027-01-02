@@ -99,6 +99,7 @@ export const GET_MEDIA_DETAILS = gql(`
           episodeCount
           startDate
           titles {
+            language
             title
           }
         }
@@ -121,6 +122,7 @@ export const GET_MEDIA_DETAILS = gql(`
           episodeCount
           startDate
           titles {
+            language
             title
           }
           covers {
@@ -245,6 +247,7 @@ export const GET_MEDIA_DETAILS = gql(`
           status
           startDate
           titles {
+            language
             title
           }
           covers {

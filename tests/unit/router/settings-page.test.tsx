@@ -162,11 +162,12 @@ test('#tracking keeps the Home row optional and Social switches off without Soci
   expect(host.querySelector('[data-section] p, [data-section] .line'), 'labels only').toBeNull()
 })
 
-test('#language shows Language and its one select, labelled by the heading', async () => {
+test('#language separates the interface from the title preference', async () => {
   const host = await open('#language')
   expect(shown(host)).toEqual({ panels: ['language'], heading: 'Language', current: ['Language'], accountRows: 0 })
   const selects = [...host.querySelectorAll('[data-section] select')]
-  expect(selects).toHaveLength(1)
+  expect(selects).toHaveLength(2)
+  expect(host.querySelector('[data-setting="title-language"] select')).toBe(selects[1])
   const labels = selects[0]!.getAttribute('aria-labelledby')!.split(' ')
   expect(labels.map(id => document.getElementById(id)?.textContent)).toEqual(['Interface', 'Language'])
   expect(host.querySelector('[data-section] p'), 'labels only').toBeNull()

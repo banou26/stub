@@ -10,6 +10,7 @@ import { accentVars } from '../utils/color'
 import { formatCountdown } from '../utils/countdown'
 import { useCoverUrl } from '../utils/use-cover-url'
 import { useNow } from '../utils/use-now'
+import { useDisplayTitle } from '../utils/use-title-preference'
 import { bookCategoryOf } from '../worker/graph/plugins/origins'
 import { kindLabel } from './kind-tag'
 import { MediaFriends } from './media-friends'
@@ -115,6 +116,7 @@ const style = css`
 const MediaRow = ({ media, to }: { media: ListedMedia, to: Path }) => {
   const intl = useIntl()
   const now = useNow()
+  const title = useDisplayTitle(media.titles)
   const coverUrl = useCoverUrl(media.covers, media, CARD_COVER)
   const accent = media.covers?.find(cover => cover.color)?.color
 
@@ -127,7 +129,7 @@ const MediaRow = ({ media, to }: { media: ListedMedia, to: Path }) => {
     <Link to={to} css={style} style={accentVars(accent)}>
       <div className="cover" style={coverUrl ? { backgroundImage: `url(${coverUrl})` } : undefined}/>
       <div className="heading">
-        <div className="title">{media.titles?.at(0)?.title}</div>
+        <div className="title">{title?.title}</div>
         <MediaFriends uri={media.uri} medium={bookCategoryOf(media.type) ? 'BOOK' : 'VIDEO'} view="compact"/>
         {kind ? <div className="kind">{kind}</div> : undefined}
         <MediaCategories genres={media.genres?.slice(0, 5)}/>

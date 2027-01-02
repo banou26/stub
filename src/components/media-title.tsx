@@ -18,6 +18,7 @@ import { MediaFriends } from './media-friends'
 import { PosterCaption, posterStyle } from './poster'
 import TextEllipsis from './text-ellipsis'
 import { headerImages, useCoverUrl } from '../utils/use-cover-url'
+import { useDisplayTitle } from '../utils/use-title-preference'
 
 /** All listing layouts judge sharpness at grid size. A cached fallback gives way to the merged AniList portrait. */
 export const CARD_COVER = { box: { width: 250, height: 350 }, preferred: isAniListCover }
@@ -171,7 +172,7 @@ const countOf = (media: Props['media']) => {
 
 /** Home supplies a layout and optional progress. The search grid supplies its kind as a line below the title. */
 const MediaTitle = ({ media, to, layout, posterBox, ellipsis = true, standIn = false, kind, children, ...rest }: Props) => {
-  const title = media.titles?.at(0)?.title
+  const title = useDisplayTitle(media.titles)?.title
   const { covers, banners } = media
   const images = useMemo(() => layout === 'landscape' ? headerImages({ covers, banners })
     : layout === 'poster' ? posterImages(covers, banners) : covers, [layout, covers, banners])

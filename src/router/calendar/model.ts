@@ -3,6 +3,7 @@
 // vitest.
 
 import type { Scheduled } from './schedule'
+import type { DisplayTitle } from '../../utils/title-preference'
 
 import { tabOf } from '../list/model'
 import { handleUrisOf } from '../../utils/uri'
@@ -14,6 +15,7 @@ export type Airing = { episodeNumber: number, airingAt: string }
 export type Release = {
   uri: string
   title: string
+  titles?: readonly DisplayTitle[]
   cover?: string
   episode: number
   episodeUri?: string
@@ -28,7 +30,7 @@ export type Release = {
 }
 
 /** A work of the season's listing, as the calendar asks it. */
-export type SeasonWork = { uri: string, titles: readonly { title: string }[], covers: readonly { url: string }[], nextAiringEpisode?: Airing | null }
+export type SeasonWork = { uri: string, titles: readonly DisplayTitle[], covers: readonly { url: string }[], nextAiringEpisode?: Airing | null }
 
 /** A work on the viewer's lists, as a `viewerLists` row reads. */
 export type ListedWork = { uri: string, nextAiringEpisode?: Airing | null, summary: { status?: string | null, title?: string | null, cover?: string | null } }
@@ -84,7 +86,10 @@ export const releasesOf = (
     const row = handles(work.uri).map(handle => byHandle.get(handle)).find(Boolean)
     if (row) matched.add(row)
     const cover = work.covers[0]?.url ?? row?.summary.cover ?? undefined
-    add({ uri: work.uri, title: work.titles[0]?.title ?? row?.summary.title ?? work.uri, ...cover ? { cover } : {}, ...listing(row) }, work.nextAiringEpisode ?? row?.nextAiringEpisode)
+    add({
+      uri: work.uri, title: work.titles[0]?.title ?? row?.summary.title ?? work.uri,
+      ...work.titles.length > 1 ? { titles: work.titles } : {}, ...cover ? { cover } : {}, ...listing(row),
+    }, work.nextAiringEpisode ?? row?.nextAiringEpisode)
   }
   for (const row of rows) {
     if (matched.has(row)) continue

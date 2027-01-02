@@ -46,6 +46,7 @@ import { useNow } from '../../utils/use-now'
 import { headerImages, useCoverUrl } from '../../utils/use-cover-url'
 import { useCanonical } from '../../utils/use-canonical'
 import { useDocumentTitle } from '../../utils/use-document-title'
+import { useDisplayTitle } from '../../utils/use-title-preference'
 import { layer } from '../../layers'
 
 const style = css`
@@ -944,9 +945,10 @@ const MediaModal = ({ mediaNodes, closeTo = '/' }: { mediaNodes: GetReleasingMed
   const book = pageMedium(current?.categories, uri) === 'BOOK'
   const novel = bookCategoryOf(data?.media?.type) === UNLISTED_CATEGORY
   const reading = book ? readOn(data?.media?.streamingLinks ?? [], intl.locale) : undefined
-  const title = useMemo(() => media?.titles?.at(0)?.title, [media])
+  const name = media?.titles?.at(0)?.title
+  const title = useDisplayTitle(media?.titles, current && foundMedia?.titles)?.title
   useDocumentTitle(title)
-  useCanonical(media?.uri ?? params.uri, title)
+  useCanonical(media?.uri ?? params.uri, name)
   useEffect(() => showBox(PREVIEW, scroller), [])
   const isMovie = Boolean(data?.media && isMovieMedia(data.media))
   const film = isMovie ? data?.media?.episodes.at(0) : undefined
@@ -1054,13 +1056,13 @@ const MediaModal = ({ mediaNodes, closeTo = '/' }: { mediaNodes: GetReleasingMed
   const written = useRef<string | undefined>(undefined)
   const seasonUris = data?.media?.handles.map(handle => handle.node.uri) ?? []
   useEffect(() => {
-    const moved = movedAddress(Route.MEDIA, rawParams, media && { uri: media.uri, name: title }, written.current)
+    const moved = movedAddress(Route.MEDIA, rawParams, media && { uri: media.uri, name }, written.current)
     if (moved && !firstSeasonRedirect(data?.media?.seasons, seasonUris)) {
       if (moved.grown) written.current = media!.uri
       // This is still the same work. Keep the original query when updating its address.
       navigate(`${moved.path}${location.search}`, { replace: true })
     }
-  }, [media?.uri, params.uri, title, rawParams.slug])
+  }, [media?.uri, params.uri, name, rawParams.slug])
 
   const tracking = (
     <MediaTracking
@@ -1085,8 +1087,8 @@ const MediaModal = ({ mediaNodes, closeTo = '/' }: { mediaNodes: GetReleasingMed
           address the store has grown to, which is the one the graph knows this work by. */}
       <TraceLink uri={media?.uri}/>
       <SourceLinks uri={data?.media?.uri} handles={media?.handles} links={reading?.icons.filter(link => !link.reads) ?? data?.media?.streamingLinks} except={serviceIds} taken={reading?.reader ? [reading.reader.url] : []}/>
-      <ShareButton path={getRoutePath(Route.TITLE, { uri: media?.uri ?? params.uri, name: title })} title={title}/>
-      <Link className="more" href={getRoutePath(Route.TITLE, { uri: media?.uri ?? params.uri, name: title })}>{intl.formatMessage({ id: 'More details', defaultMessage: 'More details' })}</Link>
+      <ShareButton path={getRoutePath(Route.TITLE, { uri: media?.uri ?? params.uri, name })} title={title}/>
+      <Link className="more" href={getRoutePath(Route.TITLE, { uri: media?.uri ?? params.uri, name })}>{intl.formatMessage({ id: 'More details', defaultMessage: 'More details' })}</Link>
       {current && settled && !book && <BrowseSources key={uri} media={current}/>}
     </div>
   )
@@ -1107,7 +1109,7 @@ const MediaModal = ({ mediaNodes, closeTo = '/' }: { mediaNodes: GetReleasingMed
     )
   }
 
-  const fallbackLabel = title ? undefined : (media?.titles?.at(0)?.title || 'Stub')
+  const fallbackLabel = title ? undefined : 'Stub'
   return (
     /* `data-party-scroll`: this overlay locks the body and scrolls inside itself, so the watch party
        has to follow THIS box rather than the frozen page (see components/party-sync.tsx). */
@@ -1225,7 +1227,7 @@ const MediaModal = ({ mediaNodes, closeTo = '/' }: { mediaNodes: GetReleasingMed
         <MediaSeasons
           seasons={data?.media?.seasons}
           currentUris={seasonUris}
-          href={uri => getRoutePath(Route.MEDIA, { uri, name: title })}
+          href={uri => getRoutePath(Route.MEDIA, { uri, name })}
         />
         {
           isMovie || !data?.media ? undefined
