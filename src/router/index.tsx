@@ -8,7 +8,10 @@ import { useEffect, useLayoutEffect } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 
 import { getRouterRoutePath, Route } from './path'
-import { observeHistory } from './history'
+import { goBack, observeHistory } from './history'
+import { startGamepadNavigation } from '../utils/gamepad'
+import { gamepad } from '../utils/navigation-preferences'
+import { useSetting } from '../utils/use-setting'
 import { useAppLocation, usePageLocation, usePageSearch, usePageUnder } from './page-under'
 import { legacySearchTerm, READING_CATEGORIES, searchPath } from './search/params'
 import { pluginHref } from '../plugin-url'
@@ -121,6 +124,8 @@ const Browsing = () => {
   const entry = useInterfaceEntry()
   useLayoutEffect(observeHistory, [])
   const tracking = useLocationProperty(showsTrackers)
+  const controller = useSetting(gamepad.read, gamepad.watch) && !entry
+  useEffect(() => controller ? startGamepadNavigation(goBack) : undefined, [controller])
   useLayoutEffect(() => setTrackerView(!entry && tracking), [entry, tracking])
   return entry ? <InterfaceBrowser key={entry.visit.id} entry={entry}/> : (
     <>

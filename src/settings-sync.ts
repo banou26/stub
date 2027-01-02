@@ -19,7 +19,7 @@ import { PLAY_ORDER_KEY } from './sources/play-order'
 import { COMPACT_PREFS_KEY } from './tracking/compact-prefs'
 import { AUTOPLAY_KEY } from './utils/autoplay'
 import { HIDE_EPISODE_SPOILERS_KEY } from './utils/episode-spoilers'
-import { HISTORY_BUTTONS_KEY } from './utils/navigation-preferences'
+import { GAMEPAD_KEY, HISTORY_BUTTONS_KEY } from './utils/navigation-preferences'
 import { TITLE_LANGUAGE_KEY } from './utils/title-preference'
 import { BLUR_EPISODE_SCORES_KEY } from './utils/blur-episode-scores'
 import { CHAPTER_VIEW_KEY } from './utils/chapter-view'
@@ -51,7 +51,7 @@ export const POSITIONS_PACE_MS = 30_000
 const LISTS = [DISABLED_SOURCES_KEY, HIDDEN_ICONS_KEY]
 
 /** Every setting that follows the account. The volume, the tracking sites' sessions and the party stay on the device. */
-export const SETTINGS_KEYS: readonly string[] = [...LISTS, COUNTRY_KEY, LANGUAGE_KEY, TITLE_LANGUAGE_KEY, HISTORY_BUTTONS_KEY, AUTOPLAY_KEY, OPEN_IN_NEW_TAB_KEY, BLUR_EPISODE_SCORES_KEY, HIDE_EPISODE_SPOILERS_KEY, WATCH_SOURCE_VIEW_KEY, CHAPTER_VIEW_KEY, READER_WIDTH_KEY, READER_DISPLAY_KEY, READER_MODE_KEY, READER_AMBIENT_KEY, DISPLAY_MODE_KEY, CALENDAR_FILTER_KEY, HOME_DISCOVERY_KEY, WIDGET_CALENDAR_KEY, COMPACT_PREFS_KEY, PLAY_ORDER_KEY, MERGE_ORDER_KEY, AUDIO_LANGUAGE_KEY, SUBTITLE_LANGUAGE_KEY, ALWAYS_SUBTITLES_KEY, SOCIAL_CATEGORIES_KEY, SOCIAL_NEVER_KEY, DISCORD_PARTY_KEY]
+export const SETTINGS_KEYS: readonly string[] = [...LISTS, COUNTRY_KEY, LANGUAGE_KEY, TITLE_LANGUAGE_KEY, GAMEPAD_KEY, HISTORY_BUTTONS_KEY, AUTOPLAY_KEY, OPEN_IN_NEW_TAB_KEY, BLUR_EPISODE_SCORES_KEY, HIDE_EPISODE_SPOILERS_KEY, WATCH_SOURCE_VIEW_KEY, CHAPTER_VIEW_KEY, READER_WIDTH_KEY, READER_DISPLAY_KEY, READER_MODE_KEY, READER_AMBIENT_KEY, DISPLAY_MODE_KEY, CALENDAR_FILTER_KEY, HOME_DISCOVERY_KEY, WIDGET_CALENDAR_KEY, COMPACT_PREFS_KEY, PLAY_ORDER_KEY, MERGE_ORDER_KEY, AUDIO_LANGUAGE_KEY, SUBTITLE_LANGUAGE_KEY, ALWAYS_SUBTITLES_KEY, SOCIAL_CATEGORIES_KEY, SOCIAL_NEVER_KEY, DISCORD_PARTY_KEY]
 
 const same = (a: SettingValues, b: SettingValues) => JSON.stringify(a) === JSON.stringify(b)
 
@@ -168,8 +168,9 @@ export const settingsSync = ({ settings, cloud, onAccountChange, lock, path = SE
     // false: the same account, its connection renewed, so an edit made here is still its own
     if (change?.switched !== false) {
       edits.clear()
-      // The next account can be locked or offline. Its predecessor's resume cards must leave immediately.
-      if (path === POSITIONS_PATH && raw(accountKey) !== null) {
+      // A different account may be locked or offline. Retire the previous viewer's copy
+      // immediately, without waiting for the next read or affecting a same-account renewal.
+      if (raw(accountKey) !== null) {
         try { write(accountKey, null) } catch {}
         for (const key of keys) tell(key)
       }

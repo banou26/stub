@@ -8,7 +8,7 @@ import { type Choice, CANDIDATE_KEY, permitted, samePin, savedChoice, setChoice 
 import { accountDevice, accountGeneration, preview } from '../../interfaces/navigation'
 import { STUB_UI_PROTOCOL } from '../../plugin-sdk'
 import { onTrackerAccountChange } from '../../tracking/fkn-cloud-live'
-import { historyButtons } from '../../utils/navigation-preferences'
+import { gamepad, historyButtons } from '../../utils/navigation-preferences'
 import { typedPluginUri } from '../../utils/plugin-links'
 import { useSetting } from '../../utils/use-setting'
 import { Switch } from './playback'
@@ -69,6 +69,7 @@ const Sample = () => (
 export function Appearance() {
   const intl = useIntl()
   const buttons = useSetting(historyButtons.read, historyButtons.watch)
+  const controller = useSetting(gamepad.read, gamepad.watch)
   const [address, setAddress] = useState('')
   const [chosen, choose] = useState<Choice>()
   const [device, setDevice] = useState('')
@@ -135,6 +136,9 @@ export function Appearance() {
       <div className="rows">
         <Switch on={buttons} set={historyButtons.set}>
           {intl.formatMessage({ id: 'Back and Forward buttons', defaultMessage: 'Back and Forward buttons' })}
+        </Switch>
+        <Switch on={controller} set={gamepad.set}>
+          {intl.formatMessage({ id: 'Gamepad navigation', defaultMessage: 'Gamepad navigation' })}
         </Switch>
       </div>
       <div className="part">

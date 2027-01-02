@@ -13,6 +13,9 @@ import { MERGE_ORDER_KEY as MERGE } from '../../src/sources/merge-order'
 import { PLAY_ORDER_KEY as PLAY, readPlayOrder } from '../../src/sources/play-order'
 import { AUTOPLAY_KEY as AUTOPLAY, readAutoplay, watchAutoplay } from '../../src/utils/autoplay'
 import { BLUR_EPISODE_SCORES_KEY as BLUR_EPISODE_SCORES, readBlurEpisodeScores, watchBlurEpisodeScores } from '../../src/utils/blur-episode-scores'
+import { TITLE_LANGUAGE_KEY } from '../../src/utils/title-preference'
+import { GAMEPAD_KEY, HISTORY_BUTTONS_KEY } from '../../src/utils/navigation-preferences'
+import { HIDE_EPISODE_SPOILERS_KEY } from '../../src/utils/episode-spoilers'
 import { OPEN_IN_NEW_TAB_KEY as OPEN_NEW_TAB, readOpenInNewTab, watchOpenInNewTab } from '../../src/utils/open-in-new-tab'
 import { readWatchSourceView, WATCH_SOURCE_VIEW_KEY as WATCH_SOURCE_VIEW, watchWatchSourceView } from '../../src/utils/watch-source-view'
 import { PLAYER_VOLUME_KEY as VOLUME } from '../../src/utils/player-volume'
@@ -70,6 +73,49 @@ const holds = (world: World, account: string, values: Record<string, string | nu
 const settle = () => new Promise(resolve => setTimeout(resolve, 50))
 
 describe('settings on the FKN account', () => {
+  test.each(['locked', 'offline'])('switching accounts while %s immediately drops the previous viewer’s preferences', async reason => {
+    const world = fknWorld()
+    holds(world, 'alice', { [TITLE_LANGUAGE_KEY]: 'jp', [GAMEPAD_KEY]: 'on', [HISTORY_BUTTONS_KEY]: 'on' })
+    holds(world, 'bob', { [TITLE_LANGUAGE_KEY]: 'jp-en' })
+    const browser = world.browser({ account: 'alice', locked: reason === 'locked' ? ['bob'] : [] })
+    const viewer = site(browser)
+    await viewer.sync.check()
+    expect(viewer.settings.getItem(TITLE_LANGUAGE_KEY)).toBe('jp')
+    viewer.heard.length = 0
+    if (reason === 'offline') browser.state.reachable = false
+    browser.account.signIn('bob')
+    expect(viewer.settings.getItem(TITLE_LANGUAGE_KEY)).toBeNull()
+    expect(viewer.settings.getItem(GAMEPAD_KEY)).toBeNull()
+    expect(viewer.heard).toContain(GAMEPAD_KEY)
+    await viewer.sync.check()
+    expect(viewer.settings.getItem(HISTORY_BUTTONS_KEY)).toBeNull()
+    expect(browser.state.cards).toBe(0)
+    browser.state.reachable = true
+    if (reason === 'locked') await browser.account.unlock()
+    await viewer.sync.check()
+    expect(viewer.settings.getItem(TITLE_LANGUAGE_KEY)).toBe('jp-en')
+    expect(browser.state.writes).toHaveLength(0)
+  })
+
+  test('title, spoiler and navigation choices follow the active account, including a return to defaults', async () => {
+    const world = fknWorld()
+    const from = site(world.browser({ account: 'alice' }))
+    const to = site(world.browser({ account: 'alice' }))
+    const other = site(world.browser({ account: 'bob' }))
+    await from.sync.check()
+    const preferences = { [TITLE_LANGUAGE_KEY]: 'jp', [HIDE_EPISODE_SPOILERS_KEY]: 'on', [HISTORY_BUTTONS_KEY]: 'on', [GAMEPAD_KEY]: 'on' }
+    for (const [key, value] of Object.entries(preferences)) await from.set(key, value)
+    await to.sync.check()
+    await other.sync.check()
+    for (const [key, value] of Object.entries(preferences)) {
+      expect(to.settings.getItem(key)).toBe(value)
+      expect(other.settings.getItem(key)).toBeNull()
+      await to.set(key, null)
+    }
+    await from.sync.check()
+    for (const key of Object.keys(preferences)) expect(from.settings.getItem(key)).toBeNull()
+  })
+
   test('a source turned off on one site is off on every other site and device signed in to the account', async () => {
     const world = fknWorld()
     const anime = site(world.browser({ account: 'alice' }))

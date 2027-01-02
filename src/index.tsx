@@ -85,6 +85,12 @@ const style = css`
     padding: 0;
   }
 
+  [data-gamepad-focus] {
+    outline: 3px solid white !important;
+    outline-offset: -3px !important;
+  }
+  [data-gamepad-focus][data-gamepad-edit] { outline-color: #ff9554 !important; }
+
   /* Keep the document background dark during overscroll. */
   html {
     font-size: 62.5%;
