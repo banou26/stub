@@ -185,7 +185,7 @@ const Palette = ({ filters, close, label }: { filters: SearchFilters, close: () 
         {choices.map(({ href, label, icon: Icon, cover, year }, index) => (
           <li key={href} role="option" id={list + index} aria-selected={active === index}
             onMouseMove={() => { if (index !== active) pick(choices[index]) }} onClick={() => go(href)}>
-            {cover ? <img src={cover} alt="" referrerPolicy="no-referrer"/> : <Icon size={18} aria-hidden="true"/>}
+            {cover ? <img referrerPolicy="no-referrer" src={cover} alt=""/> : <Icon size={18} aria-hidden="true"/>}
             <bdi>{label}</bdi>
             {year && <small>{year}</small>}
             {active === index && <ChevronRight size={17} aria-hidden="true"/>}

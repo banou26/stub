@@ -51,7 +51,8 @@ test('no picture writes anything but its key before its referrer policy', () => 
 test('the control: the pictures with a referrer policy are read, and anything written before the policy is found however the tag is written', () => {
   const read = sources(SOURCES).flatMap(file => policies(readFileSync(file, 'utf8')).some(({ name }) => name === 'img') ? [relative(ROOT, file)] : [])
   expect(read).toEqual(expect.arrayContaining([
-    'src/components/party-avatar.tsx', 'src/components/reader/index.tsx', 'src/router/home/chapters.tsx', 'src/router/read/index.tsx',
+    'src/components/party-avatar.tsx', 'src/components/quick-jump.tsx', 'src/components/reader/index.tsx',
+    'src/router/home/chapters.tsx', 'src/router/read/index.tsx',
   ]))
   expect([
     '<img src={picture} alt="" referrerPolicy="no-referrer"/>',
