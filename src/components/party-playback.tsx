@@ -41,9 +41,9 @@ import { partyPath } from '../party/path'
 // change made without one is not the person's.
 const byPerson = () => navigator.userActivation?.isActive ?? true
 
-const PartyPlayback = ({ link, tracks }: { link: PlaybackLink | undefined, tracks?: TracksLink }) => {
+const PartyPlayback = ({ link, tracks, dockedPath }: { link: PlaybackLink | undefined, tracks?: TracksLink, dockedPath?: string }) => {
   const state = useParty()
-  const here = () => partyPath(state, location.pathname, location.search)
+  const here = () => dockedPath ?? partyPath(state, location.pathname, location.search)
   const role = state.status === 'active' ? state.role : undefined
   const revision = state.status === 'active' ? state.revision : undefined
   const following = party.following()

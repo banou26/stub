@@ -55,6 +55,9 @@ addEventListener('message', event => {
   } else if (type === 'late') {
     state = { paused: false, time: 31.5, ended: false }
     report()
+  } else if (type === 'watched') {
+    state = { paused: false, time: 36, ended: false }
+    report()
   } else if (type === 'beat') {
     report()
   }

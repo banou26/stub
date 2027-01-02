@@ -45,6 +45,8 @@ describe('the layer order', () => {
    * that overlay is the modal's own dismiss target, the click that missed them closed the show.
    */
   test('what the header opens clears the modal, and stays with the bar', () => {
+    expect(layer.miniplayer).toBeGreaterThan(layer.mediaModal)
+    expect(layer.header).toBeGreaterThan(layer.miniplayer)
     expect(layer.header).toBeGreaterThan(layer.mediaModal)
     expect(layer.headerPopup).toBeGreaterThan(layer.header)
   })

@@ -52,6 +52,20 @@ test('a due update at a safe moment covers the page with Updating Stub alone and
 })
 
 describe('an update waits for its safe moment', () => {
+  test('a floating player keeps an update from interrupting browsing until closed', () => {
+    const { document, location, gate } = tab()
+    location.pathname = '/search'
+    const dock = document.createElement('div')
+    dock.setAttribute('data-miniplayer', '')
+    document.body.append(dock)
+    gate.due()
+    vi.advanceTimersByTime(5_000)
+    expect(location.reload).not.toHaveBeenCalled()
+    dock.remove()
+    vi.advanceTimersByTime(1_000)
+    expect(location.reload).toHaveBeenCalledOnce()
+  })
+
   test('on /watch, until the page leaves it', () => {
     const { document, location, gate } = tab()
     location.pathname = '/watch/anilist-154587/1'

@@ -36,7 +36,7 @@ import List from './list'
 import RewindPage from './rewind'
 import Continue from './continue'
 import Calendar from './calendar'
-import Watch from './watch'
+import { useWatchViewport } from './watch/viewport'
 import ReadBook from './read/book'
 import Party from './party'
 import NotFound from './not-found'
@@ -92,7 +92,7 @@ const Pages = () => {
           <WRoute path={getRouterRoutePath(Route.REWIND)} component={RewindPage}/>
           <WRoute path={getRouterRoutePath(Route.CONTINUE)} component={Continue}/>
           <WRoute path={getRouterRoutePath(Route.CALENDAR)} component={Calendar}/>
-          <WRoute path={getRouterRoutePath(Route.WATCH)} component={Watch}/>
+          <WRoute path={getRouterRoutePath(Route.WATCH)}>{null}</WRoute>
           <WRoute path={getRouterRoutePath(Route.READ)} component={ReadBook}/>
           <WRoute path={getRouterRoutePath(Route.READ_BOOK)} component={ReadBook}/>
           <WRoute path={getRouterRoutePath(Route.PARTY)} component={Party}/>
@@ -124,7 +124,8 @@ const showsTrackers = () => /^\/(list|calendar|continue|media|title|read|watch)(
 const Browsing = () => {
   const entry = useInterfaceEntry()
   useLayoutEffect(observeHistory, [])
-  const tracking = useLocationProperty(showsTrackers)
+  const { docked, player } = useWatchViewport(Boolean(entry))
+  const tracking = useLocationProperty(showsTrackers) || docked
   const controller = useSetting(gamepad.read, gamepad.watch) && !entry
   useEffect(() => controller ? startGamepadNavigation(goBack) : undefined, [controller])
   useLayoutEffect(() => setTrackerView(!entry && tracking), [entry, tracking])
@@ -133,6 +134,7 @@ const Browsing = () => {
       <BuiltinAppearance/>
       <Header/>
       <main className="content">
+        {player}
         <Pages/>
       </main>
       <Footer/>

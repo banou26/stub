@@ -37,6 +37,7 @@ export const layer = {
    * through it.
    */
   mediaModal: 1000,
+  miniplayer: 1050,
   /**
    * The bar, over the modal on purpose: a follower whose host opened a modal still has to reach the
    * party pill and stop following.

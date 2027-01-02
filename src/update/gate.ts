@@ -40,6 +40,7 @@ const safe = (party: { getState: () => PartyState }) => {
   return ![...holds].some(held => held())
     && navigator.onLine
     && !['/watch/', '/read/'].some(page => location.pathname.startsWith(page))
+    && !document.querySelector('[data-miniplayer]')
     && status !== 'joining' && status !== 'active'
     && !document.activeElement?.matches(TYPING)
     && ![...document.querySelectorAll('video')].some(video => !video.paused && !video.ended)

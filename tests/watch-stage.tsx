@@ -4,12 +4,14 @@ import { render } from 'preact'
 import { RawIntlProvider } from 'react-intl'
 import { Client, Provider } from 'urql'
 import { filter, fromPromise, fromValue, mergeMap, never, pipe } from 'wonka'
-import { Route, Router } from 'wouter'
+import { Link, Route, Router } from 'wouter'
 
 import { intl } from '../src/i18n'
-import Watch from '../src/router/watch'
+import { useWatchViewport } from '../src/router/watch/viewport'
 import Party from '../src/router/party'
 import PartySync from '../src/components/party-sync'
+import { party } from '../src/party'
+import { useDocumentTitle } from '../src/utils/use-document-title'
 import { getRouterRoutePath, Route as Routes } from '../src/router/path'
 import { CHAPTERLESS_ON_CRUNCHYROLL, CHAPTERLESS_PLUGIN, STAGE_MEDIA, PLUGIN_SOURCE_MEDIA, PLUGIN_SOURCE_ORIGIN, stageEpisode, pluginEpisode } from './watch-stage-media'
 
@@ -63,8 +65,16 @@ const answers: Exchange = () => operations => pipe(
     const definition = operation.query.definitions.find(node => node.kind === 'OperationDefinition')
     const name = definition && 'name' in definition ? definition.name?.value : undefined
     const media = name === 'GetWatchMedia' ? shows[operation.variables?.input?.uri] : undefined
+    const writes = (window as unknown as { stageMini?: unknown[] }).stageMini
+    if (writes && name === 'SaveListEntry') writes.push(operation.variables!.input.entry)
     const data = media ? { media }
       : name === 'GetWatchOrigins' ? origins
+      : writes && name === 'MediaTracking' ? { tracking: {
+          _id: 'tracking:' + operation.variables!.input.uri,
+          summary: null, disagreements: [],
+          answers: [{ state: 'LISTED', candidates: [], tracker: { id: 'stub', name: 'Stub', canWrite: true }, entry: { progress: 0, status: 'WATCHING' } }],
+        } }
+      : writes && name === 'SaveListEntry' ? { saveListEntry: [{ tracker: 'stub', outcome: 'SAVED' }] }
       : undefined
     const result = { operation, data, stale: false, hasNext: false }
     return !data ? never : media && held ? fromPromise(held.then(() => result)) : fromValue(result)
@@ -73,13 +83,34 @@ const answers: Exchange = () => operations => pipe(
 
 const client = new Client({ url: 'https://stage.test/graphql', exchanges: [answers] })
 
+const Browse = () => {
+  useDocumentTitle('Browse')
+  return <>
+    <input aria-label="Search"/>
+    <Link href="/list">Browse list</Link>
+    <Link href={`/watch/${STAGE_MEDIA}/${stageEpisode(2)}/cr:GSTAGE2`}>Another episode</Link>
+  </>
+}
+const Stage = () => {
+  const { player } = useWatchViewport()
+  return (
+    <>
+      {player}
+      <Route path="/search"><Browse/></Route>
+      <Route path="/list"><Link href="/read/one">Read</Link></Route>
+    </>
+  )
+}
+
+if ('stageMini' in window) Object.assign(window, { stageCreateParty: () => party.create() })
+
 render(
   <RawIntlProvider value={intl}>
     <Provider value={client}>
       <Router>
         <PartySync/>
         <Route path={getRouterRoutePath(Routes.PARTY)} component={Party}/>
-        <Route path={getRouterRoutePath(Routes.WATCH)} component={Watch}/>
+        <Stage/>
       </Router>
     </Provider>
   </RawIntlProvider>,

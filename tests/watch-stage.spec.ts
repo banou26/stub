@@ -23,7 +23,7 @@ import { PLAYER_ORIGIN, PLUGIN_ORIGIN, STAGE_PLUGIN, PLUGIN_SOURCE_ORIGIN, stage
 const ROOT = join(import.meta.dirname, '..')
 // a secure origin, as stub always has: the players' channels ask for crypto.randomUUID
 const ORIGIN = 'https://stage.test'
-const PAGE = '<!doctype html><html style="font-size: 62.5%"><meta name="viewport" content="width=device-width, initial-scale=1.0"><body style="margin: 0; background: #0f0f0f; color: #fff"><div id="root"></div><script type="module" src="/main.js"></script>'
+const PAGE = '<!doctype html><html style="font-size: 62.5%"><title>Stub</title><meta name="viewport" content="width=device-width, initial-scale=1.0"><body style="margin: 0; background: #0f0f0f; color: #fff"><div id="root"></div><script type="module" src="/main.js"></script>'
 // the app's own embed page, running the fixture
 const EMBED = readFileSync(join(ROOT, 'embed.html'), 'utf8').replace('/src/embed.tsx', '/embed.js')
 const framePage = (script: string) => `<!doctype html><html><body style="margin: 0"><script type="module" src="/${script}"></script>`
@@ -835,4 +835,165 @@ test('the built-in player asks only its own frame for a sample and honours a ref
   await expect(page.locator('html')).not.toHaveAttribute('data-music-connected', 'yes')
   await expect(control.getByRole('button', { name: 'Listen', exact: true })).toBeVisible()
   expect(await fullscreenElement(page)).toBe('stage')
+})
+
+for (const [kind, path] of [['built-in', stageWatchPath(1)], ['source package', pluginWatchPath(1)]] as const) {
+  test(`the miniplayer keeps one ${kind} frame through browsing, a drag, Back and Expand`, async ({ page }) => {
+    await serve(page)
+    await page.addInitScript(() => { Object.assign(window, { stageMini: [] }) })
+    await page.setViewportSize({ width: 1260, height: 760 })
+    const route = ORIGIN + path + '?t=12'
+    await page.goto(route)
+    const player = () => kind === 'built-in' ? page.frames().find(frame => frame.url().startsWith(ORIGIN + '/embed.html?')) : pluginPlayer(page)
+    await expect.poll(() => !!player()).toBe(true)
+    const frame = player()!
+    if (kind === 'source package') await playerSays(page, 'play')
+    const dock = page.getByRole('region', { name: 'Miniplayer' })
+    const shrink = page.getByRole('button', { name: 'Miniplayer', exact: true })
+    await expect(shrink).toBeEnabled()
+    await shrink.click()
+    await expect(page).toHaveURL(ORIGIN + '/search')
+    await expect(dock).toBeVisible()
+    await expect(page).toHaveTitle('Browse - Stub')
+    expect(player()).toBe(frame)
+    const drag = dock.getByRole('button', { name: 'Move miniplayer' })
+    const initial = (await dock.boundingBox())!
+    const grip = (await drag.boundingBox())!
+    await page.mouse.move(grip.x + 15, grip.y + 15)
+    await page.mouse.down()
+    await page.mouse.move(grip.x - 185, grip.y - 85, { steps: 4 })
+    await page.mouse.up()
+    expect((await dock.boundingBox())!.x).toBeCloseTo(initial.x - 200, 0)
+    await drag.press('ArrowRight')
+    expect((await dock.boundingBox())!.x).toBeGreaterThan(initial.x - 200)
+    const next = page.getByRole('link', { name: 'Browse list' })
+    await next.focus()
+    await page.keyboard.press('f')
+    expect(await fullscreenElement(page)).toBeNull()
+    await next.click()
+    await expect(page).toHaveURL(ORIGIN + '/list')
+    expect(player()).toBe(frame)
+    await page.setViewportSize({ width: 360, height: 650 })
+    await expect.poll(async () => {
+      const rect = (await dock.boundingBox())!
+      return rect.x >= 0 && rect.x + rect.width <= 360 && rect.y >= 0 && rect.y + rect.height <= 650
+    }).toBe(true)
+    const expand = dock.getByRole('button', { name: 'Expand miniplayer' })
+    if (kind === 'source package') {
+      await playerSays(page, 'watched')
+      await expect.poll(() => page.evaluate(() => (window as unknown as { stageMini: unknown[] }).stageMini)).toEqual([{ progress: 1 }])
+    }
+    await page.goBack()
+    await expect(page).toHaveURL(ORIGIN + '/search')
+    await expand.click()
+    await expect(page).toHaveURL(route)
+    await expect(dock).toHaveCount(0)
+    expect(player()).toBe(frame)
+    await shrink.click()
+    await expect(dock).toBeVisible()
+    if (kind === 'source package') {
+      await playerSays(page, 'beat')
+      expect(await page.evaluate(() => (window as unknown as { stageMini: unknown[] }).stageMini)).toEqual([{ progress: 1 }])
+    }
+    const search = page.getByRole('textbox', { name: 'Search' })
+    await search.fill('typing with a player')
+    await dock.getByRole('button', { name: 'Close', exact: true }).click()
+    await expect(search).toBeFocused()
+    await expect(page.locator('.stage iframe')).toHaveCount(0)
+    await expect.poll(() => frame.isDetached()).toBe(true)
+    await expect(page).toHaveURL(ORIGIN + '/search')
+  })
+}
+
+test('the miniplayer survives Back and Forward but releases the frame before reading', async ({ page }) => {
+  await serve(page)
+  await page.setViewportSize({ width: 390, height: 844 })
+  const path = ORIGIN + pluginWatchPath(1)
+  await page.goto(path)
+  await expect.poll(() => !!pluginPlayer(page)).toBe(true)
+  const frame = pluginPlayer(page)!
+  const shrink = page.getByRole('button', { name: 'Miniplayer', exact: true })
+  const dock = page.locator('[data-miniplayer]')
+  await page.evaluate(() => { document.documentElement.dir = 'rtl' })
+  await shrink.click()
+  await expect(dock).toBeVisible()
+  await page.goBack()
+  await expect(page).toHaveURL(path)
+  await expect(shrink).toBeVisible()
+  expect(pluginPlayer(page)).toBe(frame)
+  await page.goForward()
+  await expect(dock).toBeVisible()
+  expect(pluginPlayer(page)).toBe(frame)
+  await page.getByRole('link', { name: 'Browse list' }).click()
+  await page.getByRole('link', { name: 'Read', exact: true }).click()
+  await expect.poll(() => frame.isDetached()).toBe(true)
+  await expect(dock).toHaveCount(0)
+  await page.goBack()
+  await expect(dock).toHaveCount(0)
+})
+
+test('another episode replaces the miniplayer exactly once, without holding onto its old frame', async ({ page }) => {
+  await serve(page)
+  await page.goto(ORIGIN + pluginWatchPath(1))
+  await expect.poll(() => !!pluginPlayer(page)).toBe(true)
+  const frame = pluginPlayer(page)!
+  const shrink = page.getByRole('button', { name: 'Miniplayer', exact: true })
+  await shrink.click()
+  await page.getByRole('link', { name: 'Another episode' }).click()
+  await expect(page).toHaveURL(ORIGIN + stageWatchPath(2))
+  await expect.poll(() => frame.isDetached()).toBe(true)
+  await expect(page.locator('.stage iframe')).toHaveCount(1)
+  await expect(page.locator('.stage iframe')).toHaveAttribute('src', /GSTAGE2/)
+  await expect(page.locator('[data-miniplayer]')).toHaveCount(0)
+})
+
+test('a manual watch party cannot keep playing another episode under its browsing page', async ({ page }) => {
+  await serve(page)
+  await page.addInitScript(() => { Object.assign(window, { stageMini: [] }) })
+  await page.goto(ORIGIN + pluginWatchPath(1))
+  const shrink = page.getByRole('button', { name: 'Miniplayer', exact: true })
+  await expect(shrink).toBeEnabled()
+  await page.evaluate(() => (window as unknown as { stageCreateParty: () => Promise<void> }).stageCreateParty())
+  await expect(page.locator('body')).toHaveAttribute('data-party', 'host')
+  await expect(shrink).toHaveCount(0)
+  await expect(page.locator('.stage iframe')).toHaveCount(1)
+})
+
+test('Watch and the miniplayer bar follow the built-in palette while the player keeps light controls', async ({ page }) => {
+  await serve(page)
+  await page.goto(ORIGIN + stageWatchPath(1))
+  await page.addStyleTag({ content: ':root { --stub-text: #1c1c21; --stub-surface: #ffffff; --stub-muted: #555761; --stub-edge: #aaaab0; --stub-control: #f6f6f4; --stub-header-height: 6rem; }' })
+  const shrink = page.getByRole('button', { name: 'Miniplayer', exact: true })
+  await expect(shrink).toBeEnabled()
+  await expect(page.locator('.episode-title').first()).toHaveCSS('color', 'rgb(28, 28, 33)')
+  await expect(page.locator('.episode-info > .media-title')).toHaveCSS('color', 'rgb(85, 87, 97)')
+  await expect(page.locator('.episode-step.next')).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+  await expect(page.locator('.stage')).toHaveCSS('color', 'rgb(255, 255, 255)')
+  await expect(shrink).toHaveCSS('background-color', 'rgb(246, 246, 244)')
+  await shrink.click()
+  const dock = page.locator('[data-miniplayer]')
+  await expect(dock).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+  await expect(dock.getByRole('button', { name: 'Move miniplayer' })).toHaveCSS('color', 'rgb(28, 28, 33)')
+  await expect(dock.locator('.stage')).toHaveCSS('color', 'rgb(255, 255, 255)')
+})
+
+test('a larger interface cannot cover the miniplayer controls with the header', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 })
+  await serve(page)
+  await page.goto(ORIGIN + stageWatchPath(1))
+  await page.evaluate(() => {
+    const bar = document.createElement('header')
+    bar.style.cssText = 'position:fixed; inset:0 0 auto; height:48px;'
+    document.body.prepend(bar)
+  })
+  await page.getByRole('button', { name: 'Miniplayer', exact: true }).click()
+  const move = page.getByRole('button', { name: 'Move miniplayer' })
+  await move.waitFor()
+  await move.press('Shift+ArrowUp')
+  await move.evaluate(el => {
+    for (let i = 0; i < 50; i++) el.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }))
+  })
+  await expect.poll(async () => (await move.boundingBox())!.y).toBe(56)
+  await page.locator('header').first().evaluate(el => { el.style.height = '84px' })
+  await expect.poll(async () => (await move.boundingBox())!.y).toBe(92)
 })

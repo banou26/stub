@@ -535,14 +535,14 @@ describe('a follower not following playback', () => {
 })
 
 describe('the host', () => {
-  const host = async () => {
+  const host = async (dockedPath?: string) => {
     const fake = fakeRoom({ self: 'host', owner: 'host', members: ['host', 'ann'] })
     current.store = createPartyStore(api(fake.room), memoryStorage())
     await current.store.create()
     current.store.setGrants({ all: ['play'], by: {} })
     say(fake, 'host', decodePartyMessage(fake.sent.at(-1)!)!)
     const player = fakeLink()
-    hosts.push(mount(<PartyPlayback link={player.link}/>))
+    hosts.push(mount(<PartyPlayback link={player.link} dockedPath={dockedPath}/>))
     return { fake, player }
   }
   const ask = (pause: boolean) => ({ t: 'ask' as const, c: 'play' as const, path: PATH, s: { ...playing(10), paused: pause, at: Date.now() } })
@@ -552,6 +552,16 @@ describe('the host', () => {
     say(hosting.fake, 'host', decodePartyMessage(hosting.fake.sent.at(-1)!)!)
     return hosting
   }
+
+  test('a docked host applies granted requests for the playing episode alone', async () => {
+    Object.assign(globalThis, { location: { pathname: '/search', search: '?q=show' } })
+    const { fake, player } = await host(PATH)
+    player.report(playing(10))
+    say(fake, 'ann', { ...ask(true), path: '/search?q=show' })
+    expect(player.link.apply).not.toHaveBeenCalled()
+    say(fake, 'ann', ask(true))
+    expect(player.link.apply).toHaveBeenCalledOnce()
+  })
 
   test('a granted ask moves the host\'s player', async () => {
     const { fake, player } = await host()

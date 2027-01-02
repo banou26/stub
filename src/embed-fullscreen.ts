@@ -27,6 +27,8 @@ export const hearFullscreenKey = (document: Document, stage: HTMLElement, frame?
     const target = event.target as HTMLElement | null
     if (event.key !== 'f' || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return
     if (target?.isContentEditable || /^(input|textarea|select)$/i.test(target?.tagName ?? '')) return
+    const dock = stage.closest?.('[data-miniplayer]')
+    if (dock && !dock.contains(document.activeElement) && document.fullscreenElement !== stage) return
     if (document.fullscreenElement) {
       document.exitFullscreen().catch(() => {})
       return

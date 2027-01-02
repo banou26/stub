@@ -4,7 +4,7 @@ import type { WatchSource } from '../../components/source-selector'
 
 import { css } from '@emotion/react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 import { useSubscription } from 'urql'
 import { Link, useLocation, useParams, useSearch } from 'wouter'
@@ -42,6 +42,7 @@ import MediaSeasons, { firstSeasonRedirect } from '../../components/media-season
 import { attachPlaybackBridge, type PlaybackLink } from '../../party/bridge'
 import { useParty } from '../../party/use-party'
 import { MusicControl } from './music'
+import { Minimize, MiniplayerBar, miniplayerStyle, type WatchViewport } from './miniplayer'
 import { serveEmbedEpisodeNavigation } from '../../embed-episode'
 import { serveEmbedExternalSubtitles } from '../../embed-subtitles'
 import { serveEmbedSourceSwitch } from '../../embed-source-switch'
@@ -239,7 +240,7 @@ const style = css`
      under it. This one has to as well: without the reservation the header floats over the top strip
      of the player, which is exactly where the source puts its own title and controls. */
   padding-top: var(--stub-header-height);
-  color: rgb(255, 255, 255);
+  color: var(--stub-text, #fff);
 
   /* The player and the episode's row fill the first screen, the player giving up height to the row
      rather than going past 16:9, and the sources follow below, so a source never takes its height from
@@ -259,6 +260,8 @@ const style = css`
      WebKit 26.4, 2026-10-26, tests/watch-stage.spec.ts). */
   .stage {
     display: contents;
+    color: #fff;
+    color-scheme: dark;
   }
 
   .stage:fullscreen {
@@ -447,9 +450,9 @@ const style = css`
     /* Montserrat's own, set so that a line in a fallback font is as tall, and so is the 1lh of a line's placeholder */
     line-height: 1.22;
 
-    & > .share {
-      grid-area: 1 / 2 / span 2;
-    }
+    &:has(> .minimize) { grid-template-columns: minmax(0, 1fr) auto auto; }
+    & > .minimize { grid-area: 1 / 2 / span 2; align-self: center; }
+    & > .share { grid-area: 1 / -2 / span 2; }
 
     .episode-title {
       font-size: 1.8rem;
@@ -473,10 +476,10 @@ const style = css`
     .media-title {
       justify-self: start;
       font-size: 1.4rem;
-      color: rgba(255, 255, 255, 0.6);
+      color: var(--stub-muted, rgba(255, 255, 255, 0.6));
 
       &:hover {
-        color: #fff;
+        color: var(--stub-text, #fff);
         text-decoration: underline;
       }
     }
@@ -508,10 +511,10 @@ const style = css`
     min-width: 18rem;
     max-width: 24rem;
     padding: 1.2rem 2rem;
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    border: 1px solid var(--stub-edge, rgba(255, 255, 255, 0.08));
     border-radius: 1rem;
-    background: rgb(28, 28, 30);
-    color: #fff;
+    background: var(--stub-surface, rgb(28, 28, 30));
+    color: var(--stub-text, #fff);
     text-decoration: none;
     transition: background 0.15s ease;
 
@@ -522,7 +525,7 @@ const style = css`
     }
 
     &:hover {
-      background: rgb(34, 34, 37);
+      background: var(--stub-hover, rgb(34, 34, 37));
     }
 
     &.previous {
@@ -566,7 +569,7 @@ const style = css`
       min-width: 0;
       overflow: hidden;
       font-size: 1.2rem;
-      opacity: 0.6;
+      color: var(--stub-muted, rgba(255, 255, 255, 0.6));
       text-overflow: ellipsis;
       white-space: nowrap;
     }
@@ -632,8 +635,10 @@ const EpisodeStep = ({ link, previous = false }: { link: EpisodeLink, previous?:
   )
 }
 
-const Watch = () => {
+const Watch = ({ viewport }: { viewport?: WatchViewport, params?: unknown } = {}) => {
   const intl = useIntl()
+  const docked = viewport?.docked
+  const miniLabel = intl.formatMessage({ id: 'Miniplayer', defaultMessage: 'Miniplayer' })
   const rawParams = useParams<RouteParams['WATCH']>()
   // wouter hands the segments through undecoded, and an encoded uri is a page that never subscribes
   const params = {
@@ -708,7 +713,7 @@ const Watch = () => {
   })
 
   const mediaTitle = useDisplayTitle(media?.titles)?.title
-  useDocumentTitle(mediaTitle)
+  useDocumentTitle(mediaTitle, !docked)
   const film = Boolean(media && isMovieMedia(media))
   const singleFilm = isSingleFilm(media)
   const titlePath = mediaTitle && getRoutePath(Route.TITLE, { uri: params.mediaUri, name: media?.titles.at(0)?.title })
@@ -904,7 +909,7 @@ const Watch = () => {
     Boolean(element && ((element as HTMLElement).isContentEditable || /^(input|textarea|select)$/i.test(element.tagName)))
   useEffect(() => {
     const iframe = embedFrame.current
-    if (viaPlugin || !readyEmbedUrl || !iframe) return
+    if (docked || viaPlugin || !readyEmbedUrl || !iframe) return
     if (!framed.current) {
       framed.current = true
       return
@@ -917,14 +922,14 @@ const Watch = () => {
     }
     iframe.addEventListener('load', focus)
     return () => iframe.removeEventListener('load', focus)
-  }, [viaPlugin, readyEmbedUrl])
+  }, [docked, viaPlugin, readyEmbedUrl])
   // A source package's player takes them through the package, which holds it a frame further down, once it first
   // reports: in Chrome 155 a focus given while the player's frame still loads can leave the package's document again
   // at once (2026-10-26). The package's frame stays for its next release, so keys still on it, or on a button over it,
   // go on as well.
   const pluginLink = viaPlugin ? playbackLink : undefined
   useEffect(() => {
-    if (!pluginLink) return
+    if (docked || !pluginLink) return
     const replaced = framed.current
     framed.current = true
     if (!replaced) return
@@ -940,7 +945,7 @@ const Watch = () => {
       }
     })
     return stop
-  }, [pluginLink, params.episodeUri, selectedSourceUri])
+  }, [docked, pluginLink, params.episodeUri, selectedSourceUri])
 
   const [unplayable, setUnplayable] = useState<readonly string[]>([])
   useEffect(() => {
@@ -1196,7 +1201,7 @@ const Watch = () => {
   const playing = currentMedia(watchMedia, params.mediaUri)
   const playingEpisode = playing ? episode : undefined
   const playingUris = (playing?.handles ?? []).map(handle => handle.node.uri)
-  const bareSeason = !guest && playing
+  const bareSeason = !guest && !docked && playing
     ? firstSeasonRedirect(playing.seasons, [playing.uri, ...playingUris])
     : undefined
   const redirect = useMemo(() => {
@@ -1218,9 +1223,9 @@ const Watch = () => {
     })
   }, [bareSeason, guest, params.episodeUri, params.mediaUri, params.sourceUri, pending, playing])
   useEffect(() => {
-    if (redirect) navigate(search ? `${redirect}?${search}` : redirect, { replace: true })
-  }, [redirect, search, navigate])
-  useAutoPick(redirect ? undefined : pick, { ...params, sourceUri: selectedSourceUri, guest, cannotPlay, search }, navigate)
+    if (!docked && redirect) navigate(search ? `${redirect}?${search}` : redirect, { replace: true })
+  }, [docked, redirect, search, navigate])
+  useAutoPick(redirect || docked ? undefined : pick, { ...params, sourceUri: selectedSourceUri, guest, cannotPlay, search }, navigate)
   const playingTitle = playing?.titles?.at(0)?.title
   const playingNumber = playingEpisode?.episodeNumber ?? (singleFilm ? 1 : undefined)
   const resuming = useResume(playbackLink, selectedSourceUri, episodeHandles.map(handle => handle.uri), guest, startOf(search),
@@ -1318,16 +1323,16 @@ const Watch = () => {
   }
   const previousLink = linkTo(previous)
   const nextLink = linkTo(next)
-  const previousNav = guest || !previousLink
+  const previousNav = guest || docked || !previousLink
     ? undefined
     : (previousLink.title ?? intl.formatMessage({ id: 'Previous episode', defaultMessage: 'Previous episode' }))
-  const nextNav = guest || !nextLink
+  const nextNav = guest || docked || !nextLink
     ? undefined
     : (nextLink.title ?? intl.formatMessage({ id: 'Next episode', defaultMessage: 'Next episode' }))
   const stepEpisode = (direction: 'previous' | 'next') => {
     const link = direction === 'previous' ? previousLink : nextLink
     const target = direction === 'previous' ? previous : next
-    if (!link) return
+    if (docked || !link) return
     autoAdvanced.current = true
     autoplayTarget.current = target?.episode.uri
     const leaving = document.fullscreenElement && document.fullscreenElement !== stage.current
@@ -1357,7 +1362,7 @@ const Watch = () => {
       direction => latestStep.current(direction),
     )
   }, [viaPlugin, readyEmbedUrl, previousNav, nextNav])
-  const canSwitchSource = !guest && (sources.length > 1 || sources.some(source => (source.releases?.length ?? 0) > 1))
+  const canSwitchSource = !guest && !docked && (sources.length > 1 || sources.some(source => (source.releases?.length ?? 0) > 1))
   const [quickSwitcherOpen, setQuickSwitcherOpen] = useState(false)
   const [stagePicker, setStagePicker] = useState<WatchSource | null>(null)
   const [subtitleBrowserOpen, setSubtitleBrowserOpen] = useState(false)
@@ -1367,7 +1372,7 @@ const Watch = () => {
     setStagePicker(null)
     setSubtitleBrowserOpen(false)
     setSubtitlePluginPicker(null)
-  }, [params.episodeUri, params.sourceUri])
+  }, [params.episodeUri, params.sourceUri, docked])
   const currentWatchKey = `${params.episodeUri ?? ''}\0${params.sourceUri ?? ''}`
   const latestWatchKey = useRef(currentWatchKey)
   latestWatchKey.current = currentWatchKey
@@ -1382,6 +1387,7 @@ const Watch = () => {
   const latestToggleQuickSwitcher = useRef(toggleQuickSwitcher)
   latestToggleQuickSwitcher.current = toggleQuickSwitcher
   const toggleSubtitleBrowser = () => {
+    if (docked) return
     if (!subtitleBrowserOpen && document.fullscreenElement && document.fullscreenElement !== stage.current) {
       void document.exitFullscreen().catch(() => {})
     }
@@ -1457,29 +1463,43 @@ const Watch = () => {
     film,
     locale: intl.locale,
   })
+  const canBrowse = !docked && externalSubtitles.canBrowse
   const pluginBrowseSubtitles = useMemo(
-    () => viaPlugin && externalSubtitles.canBrowse ? { onRequest: () => latestToggleSubtitleBrowser.current() } : undefined,
-    [viaPlugin, externalSubtitles.canBrowse],
+    () => viaPlugin && canBrowse ? { onRequest: () => latestToggleSubtitleBrowser.current() } : undefined,
+    [viaPlugin, canBrowse],
   )
   useEffect(() => {
     const iframe = embedFrame.current
     if (viaPlugin || !readyEmbedUrl || !iframe) return
     return serveEmbedExternalSubtitles(iframe, externalSubtitles.bundle, {
-      browse: externalSubtitles.canBrowse,
+      browse: canBrowse,
       onBrowse: () => latestToggleSubtitleBrowser.current(),
       select: externalSubtitles.selectRequest,
     })
-  }, [viaPlugin, readyEmbedUrl, externalSubtitles.canBrowse, externalSubtitles.bundle, externalSubtitles.selectRequest])
+  }, [viaPlugin, readyEmbedUrl, canBrowse, externalSubtitles.bundle, externalSubtitles.selectRequest])
 
   // A different season may be listed while the original episode keeps playing. Its discussion always follows playback.
   const comments = useWatchComments({ uri: playing?.uri ?? '', film, episode: playingEpisode?.episodeNumber }, disabledSources)
 
   // an episode no source names ends there too, once every source has answered, unless the address names a source that
   // plays without it
-  if (!redirect && (notKept(watchMedia, params.mediaUri) || (playing?.settled && !pending && !episode && !selected))) return <NotFound/>
+  const missing = !redirect && (notKept(watchMedia, params.mediaUri) || (playing?.settled && !pending && !episode && !selected))
+  const soloNavigation = !guest && (party.status !== 'active' || party.automatic)
+  const playable = Boolean(playbackLink && (viaPlugin || readyEmbedUrl) && !noSource && !missing)
+  const wasDocked = useRef(false)
+  useLayoutEffect(() => {
+    if (docked && (!playable || !soloNavigation)) viewport?.close()
+    if (!docked && wasDocked.current && playable) {
+      if (pluginLink?.focus) pluginLink.focus()
+      else stage.current?.querySelector('iframe')?.focus({ preventScroll: true })
+    }
+    wasDocked.current = !!docked
+  }, [docked, playable, soloNavigation])
+  if (missing) return docked ? null : <NotFound/>
 
   return (
-    <div css={style}>
+    <div css={[style, miniplayerStyle]} data-miniplayer={docked ? '' : undefined}
+      role={docked ? 'region' : undefined} aria-label={docked ? miniLabel : undefined}>
       <div className="watch-container">
         <div className="stage" ref={stage}>
           <div className="episode-card">
@@ -1529,21 +1549,21 @@ const Watch = () => {
                       `}
                     />
                   )}
-                {!quickSwitcherOpen && !subtitleBrowserOpen && !stagePicker && (
+                {!docked && !quickSwitcherOpen && !subtitleBrowserOpen && !stagePicker && (
                   <>
                     {playbackLink && <PartyPositions link={playbackLink} embed={viaPlugin ? undefined : embedFrame.current ?? undefined}/>}
                     <MusicControl key={JSON.stringify([params.episodeUri, selectedSourceUri, viaPlugin])} embed={viaPlugin ? undefined : embedFrame.current}/>
                   </>
                 )}
                 {party.status === 'active' && party.role === 'host' && <PartyArrival id={party.arrival}/>}
-                <UpNext link={playbackLink} next={upNext} automatic={automatic}
+                {!docked && <UpNext link={playbackLink} next={upNext} automatic={automatic}
                   number={target !== next ? target?.episode.episodeNumber : undefined}
                   chapters={!viaPlugin && (markedEnding || !fallback.chapters.length) ? chapters : fallback.chapters}
                   stage={stage} episode={params.episodeUri} release={nextRelease}
                   onAdvance={href => {
                     autoAdvanced.current = true
                     autoplayTarget.current = href === automatic?.href ? target?.episode.uri : next?.episode.uri
-                  }}/>
+                  }}/>}
                 {quickSwitcherOpen && canSwitchSource
                   ? (
                     <QuickSourceSwitcher
@@ -1607,7 +1627,7 @@ const Watch = () => {
         {holding ? <Placeholder className="player-container holding"/>
           : empty ? <div key="still" className="player-container still">{thumbnail ? <img src={thumbnail} alt=""/> : undefined}</div>
           : undefined}
-        <PartyPlayback link={playbackLink} tracks={tracksLink}/>
+        <PartyPlayback link={playbackLink} tracks={tracksLink} dockedPath={docked ? viewport.path : undefined}/>
 
         <div className="watch-info">
           <div className="episode-row">
@@ -1616,6 +1636,7 @@ const Watch = () => {
               <div className="episode-info">
                 <div className="episode-title">{singleFilm && titlePath ? <Link href={titlePath}>{episodeName}</Link> : episodeName ?? (episode || media?.settled ? params.episodeUri : <Placeholder className="pending"/>)}</div>
                 {singleFilm ? undefined : titlePath ? <Link className="media-title" href={titlePath}>{mediaTitle}</Link> : media?.settled ? undefined : <Placeholder className="media-title pending"/>}
+                {viewport && soloNavigation && <Minimize label={miniLabel} onClick={viewport.minimize} disabled={!playable}/>}
                 <ShareButton className="share" path={getRoutePath(Route.WATCH, params)} title={mediaTitle}/>
               </div>
               <div className="tracking">
@@ -1695,6 +1716,7 @@ const Watch = () => {
               : undefined
         }
       </div>
+      {docked && <MiniplayerBar viewport={viewport} title={episodeName ?? mediaTitle ?? miniLabel}/>}
       {stagePicker?.picker
         ? (
           <SourcePopup
