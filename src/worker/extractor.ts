@@ -1046,10 +1046,10 @@ export const proxyRequestToExtractors = (
   bookOnly?: () => boolean,
 ) => {
   const input = ctx.params.variables?.input
-  const animeShelf = operation === 'MEDIA_PAGE' && input?.animeShelf
+  const anilistShelf = operation === 'MEDIA_PAGE' && (input?.animeShelf || input?.bookShelf)
   const availableSources = () => {
     const sources = askable(extractors)
-    if (animeShelf) return sources.filter(entry => entry.extractor.origin === 'anilist')
+    if (anilistShelf) return sources.filter(entry => entry.extractor.origin === 'anilist')
     return bookOnly?.() ? sources.filter(entry => !entry.videoOnly) : sources
   }
   const root = openRoot(operation)
@@ -1079,7 +1079,7 @@ export const proxyRequestToExtractors = (
     ? joinWithFallback(fanout, first, backup, hasCards, () => askable([backup]).length > 0, POPULAR_HEAD_START_MS)
     : undefined
   // A late plugin must not add unrelated titles to an AniList ranking.
-  if (!animeShelf) fanouts.add(fanout)
+  if (!anilistShelf) fanouts.add(fanout)
 
   /**
    * Ask a subset of the sources again, with a question they can actually answer.

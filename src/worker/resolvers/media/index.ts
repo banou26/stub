@@ -237,14 +237,14 @@ export const resolvers = {
               if (narrowed && uris?.length) iterator.wake()
               return uris
             },
-            searching || browsing
+            searching || browsing || args.input.bookShelf || args.input.animeShelf
               ? (settling = createSettling(() => {
                 queueMicrotask(() => {
                   if (closed) return
                   settles++
                   if (searching) {
                     if (!narrowed && insertedUris.size) narrowed = true
-                  } else if (!insertedUris.size && !fallback) {
+                  } else if (browsing && !insertedUris.size && !fallback) {
                     fallback = true
                   }
                   iterator.wake()

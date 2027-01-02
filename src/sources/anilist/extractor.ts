@@ -369,12 +369,8 @@ type AnilistResponse<T> = {
 }
 
 /**
- * How long the public API stays skipped after it has failed.
- *
- * It is either up or switched off wholesale rather than flaky per request, so once it has answered
- * 403 there is no point paying for a round trip on every call. The expiry is the half that matters:
- * it is what lets this source return to the public API on its own when AniList turns it back on,
- * with no deploy and nothing to remember.
+ * Use the frontend alone during an explicit service pause or when it answered in
+ * place of the public API. A network interruption affecting both must leave Retry usable.
  */
 const PUBLIC_API_RETRY_MS = 5 * 60 * 1000
 let publicApiDownUntil = 0
@@ -419,6 +415,13 @@ const fetchPublicAnilist = async <T>({ query, variables }: { query: string, vari
   }
   if (body?.data == null) {
     if (!body?.errors?.length) console.error(`AniList returned no data (HTTP ${response.status})`)
+    if (!optional) {
+      const now = Date.now()
+      const retry = response.headers?.get('retry-after')
+      const until = retry && !Number.isFinite(Number(retry)) ? Date.parse(retry) : now + Number(retry) * 1000
+      const paused = [response.status, ...body?.errors?.map(error => error.status) ?? []].some(status => status === 403 || status === 429)
+      if (until > now || paused) publicApiDownUntil = Math.max(publicApiDownUntil, until > now ? until : now + PUBLIC_API_RETRY_MS)
+    }
     return undefined
   }
   return body.data
@@ -433,12 +436,12 @@ const fetchPublicAnilist = async <T>({ query, variables }: { query: string, vari
  */
 const fetchAnilist = async <T>(request: { query: string, variables: any }, context: ExtractorServerContext): Promise<T | undefined> => {
   latestFetch = context.fetch
-  if (Date.now() >= publicApiDownUntil) {
-    const data = await fetchPublicAnilist<T>(request, context).catch(() => undefined)
-    if (data != null) return data
-    publicApiDownUntil = Date.now() + PUBLIC_API_RETRY_MS
-  }
-  return frontend.query<T>(request)
+  if (Date.now() < publicApiDownUntil) return frontend.query<T>(request)
+  const data = await fetchPublicAnilist<T>(request, context).catch(() => undefined)
+  if (data != null) return data
+  const fallback = await frontend.query<T>(request)
+  if (fallback != null && Date.now() >= publicApiDownUntil) publicApiDownUntil = Date.now() + PUBLIC_API_RETRY_MS
+  return fallback
 }
 
 const FALLBACK_EPISODE_SCORE = 0.1
@@ -520,20 +523,28 @@ const fetchBrowsePage = (type: AnilistType, variables: BrowseVariables, page: nu
     variables: { ...variables, page },
   }, context)
 
-// AniList mixes webtoons into the manga ranking. On 2027-01-02 only two of the
-// first 50 were manga with a banner. The carousel measures the actual images.
-const trendingManga = async (first: Page | undefined, variables: BrowseVariables, context: ExtractorServerContext) => {
+// AniList mixes both kinds of comics. The home carousel needs illustrated
+// manga. Search also includes books that have only portraits.
+const rankedBooks = async (first: Page | undefined, { variables, shelf, webtoons }: Browse, context: ExtractorServerContext) => {
+  const target = webtoons ? 1 : shelf === 'TRENDING' ? 7 : 0
   const books = new Map<number, Media>()
-  let illustrated = 0
+  let matches = 0
   let page = first
   for (let n = 1; page?.media?.length && n <= 3; n++) {
     for (const book of page.media) {
       if (!book?.id || book.isAdult || books.has(book.id)) continue
+      if (shelf === 'RECENT') {
+        const date = publishedDate(book.startDate)
+        if (!date || date.length !== 10 || book.status === MediaStatus.NotYetReleased) continue
+        const day = Number(date.replaceAll('-', ''))
+        if (!(day > variables.startDate_greater! && day < variables.startDate_lesser!)) continue
+      }
       books.set(book.id, book)
-      if (hasCoverImage(book.bannerImage) && !isWebtoon({ type: bookType(book.format), countryOfOrigin: book.countryOfOrigin })) illustrated++
+      const comic = isWebtoon({ type: bookType(book.format), countryOfOrigin: book.countryOfOrigin })
+      if (webtoons ? comic : !comic && hasCoverImage(book.bannerImage)) matches++
     }
     const more = page.pageInfo?.hasNextPage ?? (page.pageInfo?.lastPage ?? 1) > n
-    if (!more || n === 3 || illustrated >= 7 || context.request?.signal.aborted || Date.now() < publicApiDownUntil) break
+    if (!more || n === 3 || matches >= target || context.request?.signal.aborted || Date.now() < publicApiDownUntil) break
     const answer = await fetchPublicAnilist<{ Page: Page }>({
       query: BOOK_BROWSE_QUERY, variables: { ...variables, page: n + 1 },
     }, context, true).catch(() => undefined)
@@ -550,7 +561,7 @@ const trendingManga = async (first: Page | undefined, variables: BrowseVariables
  * spent more of it would starve every other call in the same minute. So a filtered browse takes 3
  * pages, which `sort` makes the 150 most popular rather than an arbitrary slice, and a search takes 1,
  * since its own ranking already puts the answer on the first page. Reading shelves use one page
- * each, except Manga Trending when it needs more candidates for the carousel.
+ * each unless Webtoons is empty or Manga Trending needs more candidates for the carousel.
  *
  * A season listed without a search leaves out what AniList marks adult, after the read, as the bundled
  * season does with the same 150 (scripts/season-popularity.mjs), and so does a listing of books without a search,
@@ -558,29 +569,22 @@ const trendingManga = async (first: Page | undefined, variables: BrowseVariables
  * own first row: a genre's or a format's most followed work is not the season's, and a share of it would overstate
  * every row.
  */
-const browse = async ({ type, variables, shelf }: Browse, context: ExtractorServerContext) => {
+const browse = async (request: Browse, context: ExtractorServerContext) => {
+  const { type, variables, shelf } = request
   const data = await fetchBrowsePage(type, type === 'ANIME' ? { ...variables, top: Boolean(variables.season && variables.seasonYear) } : variables, 1, context)
   const lastPage = data?.Page?.pageInfo?.lastPage
   const most = data?.top?.media?.[0]?.popularity
   const listing = !variables.search && (Boolean(variables.season) || type === 'MANGA')
 
-  const manga = shelf === 'TRENDING' && variables.format_in?.includes('MANGA') && variables.format_in.includes('ONE_SHOT')
   const rows = await normalizePage(
-    manga ? await trendingManga(data?.Page, variables, context) : [
+    shelf ? await rankedBooks(data?.Page, request, context) : [
       ...data?.Page?.media ?? [],
-      ...!variables.search && !shelf && lastPage
+      ...!variables.search && lastPage
         ? (await Promise.all(
           Array.from({ length: Math.min(2, lastPage - 1) }, (_, i) => fetchBrowsePage(type, variables, i + 2, context).then(data => data?.Page?.media ?? []))
         )).flat()
         : []
-    ].filter(media => {
-      if (listing && media?.isAdult) return false
-      if (shelf !== 'RECENT') return true
-      const date = publishedDate(media?.startDate)
-      if (!date || date.length !== 10 || media?.status === MediaStatus.NotYetReleased) return false
-      const day = Number(date.replaceAll('-', ''))
-      return day > variables.startDate_greater! && day < variables.startDate_lesser!
-    }),
+    ].filter(media => !listing || !media?.isAdult),
     media => normalizeMedia(media as Media),
     'AniList browse'
   )
@@ -922,7 +926,7 @@ type BrowseVariables = {
 }
 
 /** A browse: the AniList type it asks for, which picks its document (`BROWSE_QUERIES`), and its variables. */
-type Browse = { type: AnilistType, variables: BrowseVariables, shelf?: MediaPageInput['bookShelf'] }
+type Browse = { type: AnilistType, variables: BrowseVariables, shelf?: MediaPageInput['bookShelf'], webtoons: boolean }
 
 // The catalogue accepts exclusive YYYYMMDD bounds. The lower bound also keeps undated
 // titles out of the first page, where AniList otherwise puts them ahead of dated ones.
@@ -938,7 +942,7 @@ const publicationWindow = (now = Date.now()) => {
  * for the catalogue. A book format makes it a browse of MANGA, which the search page never pairs with a video format.
  */
 const browseOf = (
-  input: Pick<MediaPageInput, 'bookShelf' | 'search' | 'status' | 'season' | 'seasonYear' | 'formats' | 'genres' | 'tags'>
+  input: Pick<MediaPageInput, 'bookShelf' | 'categories' | 'search' | 'status' | 'season' | 'seasonYear' | 'formats' | 'genres' | 'tags'>
 ): Browse | undefined => {
   const search = input.search || undefined
   const namesABrowse =
@@ -968,6 +972,8 @@ const browseOf = (
   return {
     type,
     shelf,
+    // Search can explicitly narrow the Manga category to this same format.
+    webtoons: formats.length === 1 && formats[0] === 'MANGA' && !input.categories?.includes('MANGA'),
     variables: {
       search,
       ...shelf ? { isAdult: false } : {},

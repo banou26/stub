@@ -1013,7 +1013,7 @@ describe('a browse of books', () => {
     expect(requests[1]!.query).toContain('startDate_greater: $startDate_greater')
   })
 
-  const mangaRanking = async (pages: unknown[][], options: { formats?: string[], shelf?: string, more?: boolean } = {}) => {
+  const mangaRanking = async (pages: unknown[][], options: { formats?: string[], categories?: string[], shelf?: string, more?: boolean } = {}) => {
     const requests: { page: number, sort: string[], retry?: boolean }[] = []
     const fetch = async (url: string, init: { body: string, retry?: boolean }) => {
       if (url !== ANILIST) throw new Error('Unexpected request')
@@ -1024,7 +1024,7 @@ describe('a browse of books', () => {
       return Response.json({ data: { Page: { media, pageInfo: { hasNextPage: options.more ?? true, lastPage: 100 } } } })
     }
     const { value } = await openMediaPage({ fetch } as never, {
-      formats: options.formats ?? ['MANGA', 'ONE_SHOT'], bookShelf: options.shelf ?? 'TRENDING',
+      formats: options.formats ?? ['MANGA', 'ONE_SHOT'], categories: options.categories, bookShelf: options.shelf ?? 'TRENDING',
     })
     return { requests, ids: value.mediaPage.nodes.map((node: { id: string }) => Number(node.id)) }
   }
@@ -1057,9 +1057,84 @@ describe('a browse of books', () => {
     const failed = await mangaRanking(first)
     expect(failed.requests.map(r => r.page)).toEqual([1, 2])
     expect(failed.ids).toEqual([8])
-    for (const options of [{ more: false }, { formats: ['MANGA'] }, { shelf: 'POPULAR' }, { shelf: 'RECENT' }]) {
+    for (const options of [{ more: false }, { shelf: 'POPULAR' }, { shelf: 'RECENT' }]) {
       expect((await mangaRanking(first, options)).requests).toHaveLength(1)
     }
+  })
+
+  test.each(['TRENDING', 'POPULAR', 'RECENT'])('Webtoons %s stops at the first page with a matching comic', async shelf => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-03-31T15:00:00Z'))
+    const options = { formats: ['MANGA'], shelf }
+    const book = (id: number, country: string) => ({ ...bookWithArt(id, country), startDate: { year: 2026, month: 3, day: 31 } })
+    const first = [book(1, 'JP'), { ...book(2, 'KR'), isAdult: true }]
+    const next = [book(1, 'JP'), book(3, 'CN'), { ...book(4, 'KR'), bannerImage: null }]
+    const { requests, ids } = await mangaRanking([first, next, [book(5, 'KR')]], options)
+    expect(requests.map(r => r.page)).toEqual([1, 2])
+    expect(requests[1]).toMatchObject({ sort: requests[0]!.sort, retry: false })
+    expect(ids).toEqual([1, 3, 4])
+    expect((await mangaRanking([next], options)).requests).toHaveLength(1)
+    expect((await mangaRanking([first], { ...options, more: false })).requests).toHaveLength(1)
+  })
+
+  test('a Trending Manga search with a single format continues past a page of webtoons', async () => {
+    const { requests, ids } = await mangaRanking([
+      [bookWithArt(1, 'KR')], [bookWithArt(2, 'JP')], [bookWithArt(3, 'CN')],
+    ], { formats: ['MANGA'], categories: ['MANGA'] })
+    expect(requests.map(r => r.page)).toEqual([1, 2, 3])
+    expect(ids).toContain(2)
+  })
+
+  test('Webtoons skips ineligible recent titles and retains earlier answers if a later page fails', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-03-31T15:00:00Z'))
+    const options = { formats: ['MANGA'], shelf: 'RECENT' }
+    const book = { ...bookWithArt(1, 'KR'), startDate: { year: 2026, month: 3, day: 24 } }
+    const pages = [
+      [{ ...book, status: 'NOT_YET_RELEASED' }, { ...book, id: 2, countryOfOrigin: 'JP' }],
+      [{ ...book, id: 3, startDate: { year: 2020, month: 3, day: 24 } }, { ...book, id: 4, startDate: { year: 2026, month: 3, day: null } }],
+    ]
+    const { requests, ids } = await mangaRanking(pages, options)
+    expect(requests.map(r => r.page)).toEqual([1, 2, 3])
+    expect(ids).toEqual([2])
+    const capped = await mangaRanking([...pages, [{ ...book, id: 5, countryOfOrigin: 'JP' }], [book]], options)
+    expect(capped.requests.map(r => r.page)).toEqual([1, 2, 3])
+    expect(capped.ids).toEqual([2, 5])
+  })
+
+  test.each([
+    { status: 0, wait: 0 },
+    { status: 503, wait: 0 },
+    { status: 403, wait: 300 },
+    { status: 429, wait: 300 },
+    { status: 200, error: 429, wait: 300 },
+    { status: 503, retry: '12', wait: 12 },
+    { status: 429, retry: 'Wed, 01 Jan 2020 00:07:00 GMT', wait: 420 },
+  ])('reading shelf retries after $status with a $wait second pause when both sources fail', async ({ status, error, retry, wait }) => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2020-01-01T00:00:00Z'))
+    vi.resetModules()
+    const { resolvers: isolated } = await import('../../../../src/sources/anilist/extractor')
+    let calls = 0
+    const fetch = async (url: string) => {
+      if (url !== ANILIST) return new Response('', { status: 503 })
+      if (++calls === 1) {
+        if (!status) throw new Error('Network interrupted')
+        return Response.json({ data: null, errors: [{ status: error ?? status }] }, { status, headers: retry ? { 'Retry-After': retry } : {} })
+      }
+      return Response.json({ data: { Page: { media: [bookWithArt(1, 'KR')] } } })
+    }
+    const input = { formats: ['MANGA'], bookShelf: 'TRENDING' }
+    const read = async () => (await (isolated.Subscription as any).mediaPage.subscribe(undefined, { input }, { fetch }).next()).value.mediaPage.nodes
+    expect(await read()).toHaveLength(0)
+    if (wait) {
+      vi.advanceTimersByTime(wait * 1000 - 1)
+      expect(await read()).toHaveLength(0)
+      expect(calls).toBe(1)
+      vi.advanceTimersByTime(1)
+    }
+    expect(await read()).toHaveLength(1)
+    expect(calls).toBe(2)
   })
 
   test('an incomplete date, an upcoming work or an older book cannot pass as a recent release', async () => {
