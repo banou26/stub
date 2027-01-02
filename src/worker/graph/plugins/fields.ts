@@ -159,6 +159,7 @@ export type ClusterCard = {
   shortDescriptions: unknown[]
   covers: unknown[]
   banners: unknown[]
+  titleLogo?: string
   trailers: unknown[]
   popularity: number | null
   followers: number | null
@@ -179,7 +180,7 @@ export type ClusterCard = {
   tags: string[]
   categories: string[]
   startDate: string | null
-  /** A book's, which home's card tags Webtoon by and its preview counts: each only where a member answered one (`BOOK_SCALARS`). */
+  /** A book's, which home's card tags Webtoon by and its preview counts: each only where a member answered one. */
   countryOfOrigin?: string | null
   chapterCount?: number | null
   volumeCount?: number | null
@@ -413,13 +414,12 @@ const nodeOf = (member: MemberRow): Record<string, unknown> => ({
   recommendations: undefined,
 })
 
-// only a book answers these, so they stay unset where no member has one: a video row and its listing card gain no key,
-// and stored previews and the merge digests (merge-order.test.ts) stay as they are
-const BOOK_SCALARS = new Set<string>(['chapterCount', 'volumeCount', 'countryOfOrigin'])
+// Keep sparse fields absent on rows and cached cards where no source supplied them.
+const OPTIONAL_SCALARS = new Set<string>(['chapterCount', 'volumeCount', 'countryOfOrigin', 'titleLogo'])
 
 const SCALARS = [
   'url', 'type', 'status', 'averageScore', 'popularity', 'followers', 'popularityRank', 'startDate', 'endDate', 'isAdult',
-  'nextAiringEpisode', 'airingSchedule', 'duration', 'sourceMaterial', ...BOOK_SCALARS,
+  'nextAiringEpisode', 'airingSchedule', 'duration', 'sourceMaterial', ...OPTIONAL_SCALARS,
 ]
 
 // kitsu counts its own, smaller following: its user count is about 80 times smaller than MyAnimeList's for the same
@@ -541,7 +541,7 @@ export const aggregateFields = (options: {
       ? present.reduce((best, member) =>
         !COERCING_ORIGINS.has(member.origin) && refinesDate(best.raw[field] as string, member.raw[field] as string) ? member : best, first)
       : first
-    if (supplier || !BOOK_SCALARS.has(field)) row[field] = supplier ? supplier.raw[field] : null
+    if (supplier || !OPTIONAL_SCALARS.has(field)) row[field] = supplier ? supplier.raw[field] : null
     if (supplier) {
       provenance.push({ field, uri: supplier.uri, answerSeq: supplier.fieldSeq[field] ?? null, rule: supplier === first ? 'first-non-null' : 'day-in-partial' })
     }
@@ -752,7 +752,7 @@ export const cardOf = (media: AggregatedMedia, members: readonly string[]): Clus
   tags: stringsOf(media.tags),
   categories: stringsOf(media.categories),
   startDate: (media.startDate as string | null) ?? null,
-  ...Object.fromEntries([...BOOK_SCALARS].flatMap(field => field in media ? [[field, media[field]]] : [])),
+  ...Object.fromEntries([...OPTIONAL_SCALARS].flatMap(field => field in media ? [[field, media[field]]] : [])),
   members: [...members].sort(),
 })
 

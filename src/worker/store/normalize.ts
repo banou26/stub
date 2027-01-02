@@ -23,6 +23,7 @@ export const normalizeToStoreMedia = (media: Media): StoreMedia => ({
   trailers: media.trailers ?? [],
   covers: media.covers ?? [],
   banners: media.banners ?? [],
+  ...media.titleLogo ? { titleLogo: media.titleLogo } : {},
   averageScore: media.averageScore ?? null,
   popularity: media.popularity ?? null,
   followers: media.followers ?? null,

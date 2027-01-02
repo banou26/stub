@@ -76,6 +76,7 @@ export const GET_MEDIA_DETAILS = gql(`
         language
         url
       }
+      titleLogo
       trailers {
         uri
         origin

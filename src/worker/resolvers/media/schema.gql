@@ -377,6 +377,8 @@ type Media {
   trailers: [MediaTrailer!]!
   covers: [MediaCover!]!
   banners: [MediaBanner!]!
+  """Transparent title artwork. A missing or unreadable image falls back to the preferred title."""
+  titleLogo: String
   averageScore: Int
   """
   How popular the work is in its broadcast season, from 0 to 1: its follower count over the largest

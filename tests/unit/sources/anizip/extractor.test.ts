@@ -41,6 +41,13 @@ test('a series\' TMDB, TheTVDB and IMDb ids are links to the show', async () => 
 })
 
 // its `themoviedb_id` 30991 is the series': /movie/30991 is a 1964 horror film, /tv/30991 Cowboy Bebop
+test('a transparent title logo is separate from backdrops and posters', async () => {
+  const media = await normalized(FRIEREN)
+  const logo = FRIEREN.images.find(image => image.coverType === 'Clearlogo')!.url
+  expect(media.titleLogo).toBe(logo)
+  expect([...media.banners, ...media.covers].some(image => image.url === logo)).toBe(false)
+})
+
 test('a film gets no TMDB link, since AniZip often gives its series\' id', async () => {
   expect(await links(COWBOY_BEBOP_MOVIE)).toEqual([
     'SAME_AS RUN mal:5 https://myanimelist.net/anime/5',

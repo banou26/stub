@@ -100,6 +100,7 @@ export type Media = {
   trailers: Trailer[]
   covers: Cover[]
   banners: Banner[]
+  titleLogo?: string
   averageScore: number | null
   popularity: number | null
   followers: number | null

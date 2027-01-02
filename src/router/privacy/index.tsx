@@ -278,8 +278,10 @@ const Privacy = () => (
       player, the provider handles access and can receive your IP address and sign-in information.
     </p>
     <p>
-      Artwork loads from each service's own image servers,
-      trailers and the opening or ending previews you choose from FTube (ftube.fkn.app), and fonts from Google Fonts (fonts.googleapis.com and
+      Artwork loads from each service's own image servers. The featured movie and series shelves
+      also load title logos from images.metahub.space using the title’s public IMDb ID.
+      Your browser loads trailers and the opening or ending previews you choose from FTube (ftube.fkn.app),
+      and fonts from Google Fonts (fonts.googleapis.com and
       fonts.gstatic.com), and each of these sees your IP address too. Inside fkn.app, stub adds FTube to its
       packages there to play trailers and previews, and FKN shows a notice when it does. When you pick, paste or drop a picture
       to search by scene, stub also opens SauceNAO (saucenao.com) in an attached frame and sends that picture

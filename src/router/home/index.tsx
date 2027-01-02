@@ -35,6 +35,8 @@ const GET_RELEASING_MEDIA_PAGE = gql(`
         isAdult
         episodeCount
         duration
+        startDate
+        titleLogo
         studios
         genres
         ratings { source value scale }

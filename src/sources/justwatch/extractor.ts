@@ -462,6 +462,11 @@ const resolveImageUrl = (url: string | null | undefined) =>
 const bannersOf = ({ content }: JWSearchNode) =>
   (content.backdrops ?? []).flatMap(({ backdropUrl }) => img(resolveImageUrl(backdropUrl), BACKDROP_SCORE))
 
+const titleLogoOf = ({ content }: JWSearchNode) => {
+  const id = content.externalIds?.imdbId
+  return id && /^tt\d+$/.test(id) ? `https://images.metahub.space/logo/medium/${id}/img` : undefined
+}
+
 // the first clip only: the ones after it are often a trailer in another language, or not this title's at all (South
 // Park's second is a video game's). The first was in another language on 2 of 79 titles and unnamed on 8, and a
 // clip's `language` only echoes the one asked (2026-10-26)
@@ -680,6 +685,7 @@ export const showAsContainer = async (
     ...desc(node.content.shortDescription ?? undefined, SCORE),
     covers: img(resolveImageUrl(node.content.posterUrl), SCORE),
     banners: bannersOf(node),
+    titleLogo: titleLogoOf(node),
     trailers: trailersOf(node),
     // the SHOW's own day, which is the right subject here and only here: this media IS the show
     startDate: dayOrYear(node.content.originalReleaseDate, node.content.originalReleaseYear)
@@ -788,6 +794,7 @@ const normalizeMedia = async (
     // a show's runtime is an episode's, which the episodes already carry
     duration: node.objectType === 'MOVIE' ? node.content.runtime ?? undefined : undefined,
     banners: bannersOf(node),
+    titleLogo: titleLogoOf(node),
     trailers: trailersOf(node),
     ratings: ratingsOf(node.content.scoring),
     streamingLinks: streamingLinksOf(node.offers),

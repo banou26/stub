@@ -91,6 +91,18 @@ test('the series site\'s home row is JustWatch\'s most popular shows, each a CON
   expect(row.map((media: any) => [media.scope, media.categories, media.handles])).toEqual(Array(4).fill(['CONTAINER', ['SERIES'], []]))
 })
 
+test('a ranked film or show can display its title art without adding a provider or an identity link', async () => {
+  const films = await listing({ categories: ['MOVIE'] }, POPULAR_MOVIES)
+  const series = await listing({ categories: ['SERIES'] }, POPULAR_SHOWS)
+  expect(films.nodes[0].titleLogo).toBe('https://images.metahub.space/logo/medium/tt26657236/img')
+  expect(series.nodes[1].titleLogo).toBe('https://images.metahub.space/logo/medium/tt10986410/img')
+  expect(series.nodes[1].handles).toEqual([])
+  const show = POPULAR_SHOWS.data.popularTitles.edges[0]!.node
+  const content = { ...show.content, externalIds: { imdbId: 'unavailable' } }
+  const missing = await listing({ categories: ['SERIES'] }, { data: { popularTitles: { edges: [{ node: { ...show, content } }] } } })
+  expect(missing.nodes[0].titleLogo).toBeUndefined()
+})
+
 test('a missing or malformed JustWatch hit costs only its own card', async () => {
   const [first, second, third, last] = POPULAR_SHOWS.data.popularTitles.edges
   const edges = [first, null, { node: null }, { node: { ...second!.node, content: null } },

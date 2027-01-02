@@ -102,6 +102,7 @@ export const normalizeMedia = (media: AnimeSeries, language?: string) => {
       ?.filter(image => image.coverType === 'Fanart')
       .map(image => ({ url: image.url, score: SCORE }))
       ?? [],
+    titleLogo: media.images?.find(image => image.coverType === 'Clearlogo')?.url,
     episodeCount: media.episodeCount,
     episodes:
       Object
